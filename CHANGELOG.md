@@ -47,6 +47,12 @@ konkreten Fehlern nachgewiesen, danach behoben.
   (ALDI Nord) → nur echte Adressen, nach Relevanz sortiert, Karriere/Login/Rezepte ausgeschlossen; PENNY-Startpfad
   war falsch (404) → Suche zusätzlich ab Start- und Angebotsseite; HTTP-Status, Server, Kandidaten und übersprungene
   fremde Hosts im Abrufbericht; `--bericht`; eigene Quellen in `zustand/quellen-eigene.json`; Prospekt-Viewer-Hosts.
+* Zweiter echter Abruf ausgewertet: Lidl lieferte Spielwarenmagazin/Tarif-Flyer statt Aktionsprospekt, vermutlich als
+  Vorschaubilder; PENNY-Prospektlink steckte hinter einem Teaserbild; ALDI-Nord-PDF liegt auf prd.an-pcm.com →
+  Wochen-/Aktionsprospekte bevorzugt, Sonderprospekte (Reisen, Tarife, Mobilfunk, Spielwaren, Urlaub …) ausgeschlossen,
+  Teaserbilder beschreiben den umschließenden Link, Skript-/Bilddateien nie verfolgt, Bildfolgen erst ab 1200 px,
+  bis zu 3 Prospekte je Händler, eigenes Anfragebudget für Seitenbilder, an-pcm.com für ALDI Nord,
+  Lidl-Datenschnittstelle als Versuch; frühere Vorschaubild-Seiten werden nicht mehr ausgewählt.
 * Die Versionsnummer bleibt 0.6.0, damit Archiv, verwendete Seiten und Jetson-Einheit weiter genutzt werden.
 
 ## Messung

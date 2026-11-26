@@ -126,6 +126,12 @@ class _Links(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
+        if tag in ('img', 'source', 'picture') and self._anchor is not None:
+            # Teaserbild im Link ("prospekt_KW_48.png", alt="Zum Prospekt") beschreibt den Link.
+            value, context = self.links[self._anchor]
+            extra = ' '.join(str(values.get(k) or '') for k in ('src', 'srcset', 'alt', 'title'))
+            self.links[self._anchor] = (value, (context + ' ' + extra)[:600])
+            return
         for key, value in values.items():
             if not value:
                 continue
@@ -147,6 +153,11 @@ class _Links(HTMLParser):
 STRONG = re.compile(r'prospekt|handzettel|flyer|leaflet|bl(?:ae|ä)tter|katalog|beilage', re.I)
 WEAK = re.compile(r'angebot|magazin|wochen|aktuell', re.I)
 AVOID = re.compile(r'login|konto|account|karriere|jobs?\b|newsletter|rezept|impressum|datenschutz|kontakt|cookie|app-?store|play\.google', re.I)
+# Lebensmittel-Wochenprospekte bevorzugen, Sonderprospekte ohne Haushaltsbezug ausschließen.
+PREFER = re.compile(r'aktionsprospekt|wochenangebot|filialangebot|angebote-ab|aktuell|kw[-_ ]?\d{1,2}|cw\d{1,2}|handzettel|wochenprospekt', re.I)
+EXCLUDE = re.compile(r'reisen|urlaub|talk|tarif|connect|mobilfunk|multimedia|spielwaren|plus-vorteile|fotoservice|'
+                     r'blumenversand|weinversand|moebel|möbel|kueche|küche', re.I)
+ASSET = re.compile(r'\.(?:js|mjs|css|png|jpe?g|gif|svg|webp|avif|woff2?|ttf|otf|ico|mp4|webm|map)(?:$|[?#])', re.I)
 
 
 def looks_like_url(value):
@@ -158,18 +169,26 @@ def looks_like_url(value):
     return '/' in value or bool(re.search(r'\.(?:pdf|html?|jsp|php|aspx?|json)(?:$|[?#])', value, re.I))
 
 
-def link_score(url, context=''):
+def link_score(url, context='', exclude=None):
     """Relevanz eines Links für die Prospektsuche (0 = nicht folgen)."""
-    if AVOID.search(url):
+    if AVOID.search(url) or ASSET.search(url) or EXCLUDE.search(url) or (exclude and exclude.search(url)):
         return 0
-    return 3 * bool(STRONG.search(url)) + 2 * bool(STRONG.search(context)) + bool(WEAK.search(url)) + .5 * bool(WEAK.search(context))
+    score = 3 * bool(STRONG.search(url)) + 2 * bool(STRONG.search(context)) + bool(WEAK.search(url)) + .5 * bool(WEAK.search(context))
+    if score and (PREFER.search(url) or PREFER.search(context)):
+        score += 2
+    return score
+
+
+def flyer_relevant(*urls, exclude=None):
+    """False für Sonderprospekte (Reisen, Tarife, Spielwaren, ...)."""
+    return not any(u and (EXCLUDE.search(u) or (exclude and exclude.search(u))) for u in urls)
 
 
 def _clean(value):
     return html.unescape(value).replace('\\/', '/').replace('\\u002F', '/').strip()
 
 
-def extract(raw, base, content_type=''):
+def extract(raw, base, content_type='', exclude=None):
     """Liefert (pdf_urls, follow_urls, image_sequences) aus HTML oder JSON."""
     text = raw.decode('utf-8', errors='replace')
     pdfs, follow, sequences = [], [], []
@@ -203,7 +222,7 @@ def extract(raw, base, content_type=''):
             if re.search(r'\.pdf(?:$|[?#])', url, re.I):
                 add(pdfs, url)
                 continue
-            score = link_score(url, context)
+            score = link_score(url, context, exclude)
             if score > 0:
                 scored[url] = max(score, scored.get(url, 0))
         for url in sorted(scored, key=lambda u: (-scored[u], len(u))):
@@ -259,12 +278,24 @@ def _walk_json(node, base, pdfs, follow, sequences, key=''):
 def discover(source, fetcher, max_depth=2):
     """Breitensuche ab den Startadressen einer Quelle.
 
-    Liefert {'pdfs': [(url, bytes)], 'sequences': [[bild-urls]], 'visited': [...]}.
-    PDFs werden bereits hier geladen, weil nur ihr Inhalt über die Verwendbarkeit entscheidet.
+    Liefert {'pdfs': [(url, bytes, seite)], 'sequences': [{'page', 'images'}], 'visited', 'errors',
+    'kandidaten', 'fremde_hosts'}. PDFs werden hier geladen, weil nur ihr Inhalt über die Verwendbarkeit
+    entscheidet. `source['api']`: Datenschnittstellen-Vorlagen [{"muster": regex, "url": "…{0}…"}], die
+    für jede passende besuchte oder gefundene Adresse zusätzlich abgefragt werden.
     """
+    exclude = re.compile(source['ausschluss'], re.I) if source.get('ausschluss') else None
     queue = [(u, 0) for u in source.get('start', [])]
     seen, pdf_seen = set(), set()
-    found = {'pdfs': [], 'sequences': [], 'visited': [], 'errors': [], 'kandidaten': {}, 'fremde_hosts': {}}
+    found = {'pdfs': [], 'sequences': [], 'visited': [], 'errors': [], 'kandidaten': {}, 'fremde_hosts': {}, 'api': []}
+
+    def api_targets(url):
+        out = []
+        for tpl in source.get('api', []):
+            m = re.search(tpl['muster'], url)
+            if m:
+                out.append(tpl['url'].format(*m.groups()))
+        return out
+
     while queue and fetcher.requests < fetcher.max_requests:
         url, depth = queue.pop(0)
         if url in seen:
@@ -277,13 +308,14 @@ def discover(source, fetcher, max_depth=2):
             continue
         found['visited'].append(final)
         if raw[:5] == b'%PDF-':
-            found['pdfs'].append((final, raw))
+            found['pdfs'].append((final, raw, final))
             continue
-        pdfs, follow, sequences = extract(raw, final, kind)
-        found['sequences'] += sequences
-        found['kandidaten'][final] = {'pdfs': pdfs[:10], 'links': follow[:15], 'bildfolgen': [len(q) for q in sequences][:5]}
+        pdfs, follow, sequences = extract(raw, final, kind, exclude)
+        found['sequences'] += [{'page': final, 'images': q} for q in sequences]
+        if not ASSET.search(final):
+            found['kandidaten'][final] = {'pdfs': pdfs[:10], 'links': follow[:15], 'bildfolgen': [len(q) for q in sequences][:5]}
         for pdf in pdfs:
-            if pdf in pdf_seen or fetcher.requests >= fetcher.max_requests:
+            if pdf in pdf_seen or fetcher.requests >= fetcher.max_requests or not flyer_relevant(pdf, exclude=exclude):
                 continue
             pdf_seen.add(pdf)
             try:
@@ -294,9 +326,14 @@ def discover(source, fetcher, max_depth=2):
             try:
                 data, pdf_final, _ = fetcher.get(pdf, MAX_PDF_BYTES)
                 if data[:5] == b'%PDF-':
-                    found['pdfs'].append((pdf_final, data))
+                    found['pdfs'].append((pdf_final, data, final))
             except FetchError as exc:
                 found['errors'].append({'url': pdf, 'error': str(exc)})
+        # Datenschnittstellen zuerst (z. B. Prospekt-JSON mit PDF- und Seitenbildadressen).
+        for target in api_targets(final) + [t for link in follow for t in api_targets(link)]:
+            if target not in seen and all(target != q for q, _ in queue):
+                found['api'].append(target)
+                queue.insert(0, (target, depth + 1))
         if depth < max_depth:
             taken = 0
             for nxt in follow:

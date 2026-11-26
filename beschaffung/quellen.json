@@ -15,7 +15,9 @@
       ],
       "min_seiten": 6,
       "tiefe": 3,
-      "max_anfragen": 40
+      "max_anfragen": 40,
+      "max_prospekte": 3,
+      "min_bildhoehe": 1200
     },
     "REWE": {
       "aktiv": true,
@@ -34,7 +36,9 @@
       "min_seiten": 6,
       "_markt": "REWE-Prospekte sind marktbezogen. Falls die Startseite einen Markt verlangt, hier die Handzettel-Adresse des Markts für 21354 Bleckede eintragen.",
       "tiefe": 3,
-      "max_anfragen": 40
+      "max_anfragen": 40,
+      "max_prospekte": 3,
+      "min_bildhoehe": 1200
     },
     "EDEKA": {
       "aktiv": true,
@@ -51,7 +55,9 @@
       "min_seiten": 6,
       "_markt": "EDEKA-Handzettel sind marktbezogen (z. B. EDEKA Schreib). Marktseite als zusätzliche Startadresse eintragen.",
       "tiefe": 3,
-      "max_anfragen": 40
+      "max_anfragen": 40,
+      "max_prospekte": 3,
+      "min_bildhoehe": 1200
     },
     "LIDL": {
       "aktiv": true,
@@ -67,7 +73,16 @@
       ],
       "min_seiten": 6,
       "tiefe": 3,
-      "max_anfragen": 40
+      "max_anfragen": 40,
+      "api": [
+        {
+          "muster": "/l/prospekte/([^/?#]+)/",
+          "url": "https://endpoints.leaflets.schwarz/v4/flyer?flyer_identifier={0}&region_id=0&region_code=0"
+        }
+      ],
+      "_api": "Prospekt-Datenschnittstelle aus Erfahrungswissen, nicht live geprüft; der Abrufbericht zeigt, ob sie antwortet.",
+      "max_prospekte": 3,
+      "min_bildhoehe": 1200
     },
     "ALDI_NORD": {
       "aktiv": true,
@@ -76,14 +91,17 @@
         "https://www.aldi-nord.de/"
       ],
       "hosts": [
-        "aldi-nord.de"
+        "aldi-nord.de",
+        "an-pcm.com"
       ],
       "erkennung": [
         "aldi"
       ],
       "min_seiten": 6,
       "tiefe": 3,
-      "max_anfragen": 40
+      "max_anfragen": 40,
+      "max_prospekte": 3,
+      "min_bildhoehe": 1200
     },
     "NETTO": {
       "aktiv": false,
@@ -98,7 +116,9 @@
       ],
       "min_seiten": 6,
       "tiefe": 3,
-      "max_anfragen": 40
+      "max_anfragen": 40,
+      "max_prospekte": 3,
+      "min_bildhoehe": 1200
     },
     "ROSSMANN": {
       "aktiv": false,
@@ -113,7 +133,9 @@
       ],
       "min_seiten": 4,
       "tiefe": 3,
-      "max_anfragen": 40
+      "max_anfragen": 40,
+      "max_prospekte": 3,
+      "min_bildhoehe": 1200
     }
   },
   "zeitplan": {
@@ -139,5 +161,6 @@
     "blaetterkatalog.de"
   ],
   "_viewer_hosts": "Plattformen, auf denen Händler Prospekte einbetten. Nur erreichbar über Links von Händlerseiten; ein PDF muss den Händlernamen enthalten.",
-  "_eigene_quellen": "Eigene Startadressen (z. B. Handzettel-Seite eines Markts) in ~/angebotsfinder-mehrseiten-060/zustand/quellen-eigene.json eintragen, Format siehe README."
+  "_eigene_quellen": "Eigene Startadressen (z. B. Handzettel-Seite eines Markts) in ~/angebotsfinder-mehrseiten-060/zustand/quellen-eigene.json eintragen, Format siehe README.",
+  "_ausschluss": "Sonderprospekte (Reisen, Tarife, Mobilfunk, Spielwaren, ...) sind fest ausgeschlossen; je Händler mit 'ausschluss' (regulärer Ausdruck) erweiterbar."
 }

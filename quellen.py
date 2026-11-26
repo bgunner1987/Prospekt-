@@ -740,6 +740,16 @@ def offer_density(fitz, page, state, engine_factory=None, cache=None):
     return count
 
 
+def _usable_flyer_page(page):
+    """Sonderprospekte und Bildfolgen ohne bekannte, ausreichende Auflösung nicht auswählen."""
+    from beschaffung.abruf import flyer_relevant
+    if not flyer_relevant(page.get("prospekt_url"), page.get("source_url")):
+        return False
+    if str(page.get("source_url", "")).startswith("bilder:") and page.get("bildhoehe", 0) < 1200:
+        return False
+    return True
+
+
 def _week_pages(state):
     """Alle neuen Seiten der jüngsten Woche aus sämtlichen Aufträgen (Händler kommen zu verschiedenen Zeiten)."""
     jobs = [_json(p) for p in sorted((state / "auftraege").glob("*.json"))] if (state / "auftraege").is_dir() else []
@@ -753,6 +763,8 @@ def _week_pages(state):
             continue
         for page in job["seiten"]:
             key = (page["pdf_sha256"], page["pdf_page_1based"])
+            if not _usable_flyer_page(page):
+                continue
             if key not in seen and Path(page["pdf_path"]).is_file():
                 seen.add(key)
                 pages.append(page)

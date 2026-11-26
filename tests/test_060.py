@@ -199,7 +199,7 @@ class WeeklyFetchTests(unittest.TestCase):
         import io
         for i in range(5):
             buf = io.BytesIO()
-            Image.new('RGB', (200, 280), (40 * i, 100, 200)).save(buf, 'JPEG')
+            Image.new('RGB', (900, 1300), (40 * i, 100, 200)).save(buf, 'JPEG')
             self.site.files[f'/lidl/img/{i}.jpg'] = (buf.getvalue(), 'image/jpeg')
             imgs.append({'number': i + 1, 'image': f'{b}/lidl/img/{i}.jpg', 'thumb': f'{b}/lidl/img/{i}.jpg?t=1'})
         self.site.files['/lidl/'] = (b'<html><a href="/lidl/api/flyer?id=kw48" class="flyer">Prospekt ansehen</a></html>', 'text/html')
@@ -225,7 +225,7 @@ class WeeklyFetchTests(unittest.TestCase):
         self.assertEqual(report['haendler']['PENNY']['status'], 'neu')
         self.assertEqual(report['haendler']['LIDL']['status'], 'neu')
         self.assertEqual(report['haendler']['REWE']['status'], 'keine_quelle')
-        self.assertEqual(report['haendler']['LIDL']['bildfolge']['seiten'], 5)
+        self.assertEqual(report['haendler']['LIDL']['bildfolgen'][0]['seiten'], 5)
         pdf = report['haendler']['PENNY']['pdfs'][0]
         self.assertEqual((pdf['valid_from'], pdf['valid_to']), ('2026-11-24', '2026-11-29'))
         self.assertEqual(report['neue_seiten'], 13)
@@ -325,6 +325,62 @@ class LinkExtractionTests(unittest.TestCase):
             self.assertIn('edeka.de', config['haendler']['EDEKA']['hosts'])
             self.assertIn('edeka-markt.example', config['haendler']['EDEKA']['hosts'])
             self.assertTrue(config['haendler']['NETTO']['aktiv'])
+
+
+class RealSiteTests(unittest.TestCase):
+    """Muster aus dem zweiten echten Abruf auf dem Pi (26.11.2026)."""
+
+    def test_teaser_image_makes_enclosing_link_a_candidate(self):
+        html = (b'<a href="/angebote/produkte/pepsi">Pepsi</a>'
+                b'<a href="/aktuell/wochenangebote"><img src="https://cdn.penny.de/dam/prospekt_KW_48.png" alt="Zum Prospekt"></a>')
+        _, follow, _ = abruf.extract(html, 'https://www.penny.de/angebote', 'text/html')
+        self.assertEqual(follow[0], 'https://www.penny.de/aktuell/wochenangebote')
+        self.assertFalse([u for u in follow if u.endswith('.png')], 'Bilddateien sind keine Seiten')
+
+    def test_special_flyers_and_assets_are_not_followed(self):
+        html = (b'<a href="/l/prospekte/spielwarenmagazin-2026/ar/0">Spielwaren</a>'
+                b'<a href="/l/prospekte/lidl-connect-tarifflyer/ar/0">Tarife</a>'
+                b'<a href="/l/prospekte/urlaubmithund-29-07-2026/ar/0">Urlaub</a>'
+                b'<a href="/l/prospekte/aktionsprospekt-23-11-2026-28-11-2026/ar/0">Aktionsprospekt</a>'
+                b'<script src="https://esi.leaflets.schwarz/assets/build/3836.7031ca38.js"></script>')
+        _, follow, _ = abruf.extract(html, 'https://www.lidl.de/c/online-prospekte/s10005610', 'text/html')
+        self.assertEqual(follow, ['https://www.lidl.de/l/prospekte/aktionsprospekt-23-11-2026-28-11-2026/ar/0'])
+
+    def test_api_template_and_small_image_sequence(self):
+        site = FakeRetailer()
+        try:
+            b = site.base
+            from PIL import Image
+            import io
+            small = io.BytesIO()
+            Image.new('RGB', (180, 250)).save(small, 'JPEG')
+            site.files['/lidl/'] = (b'<a href="/l/prospekte/aktionsprospekt-kw48/ar/0">Aktionsprospekt</a>', 'text/html')
+            site.files['/l/prospekte/aktionsprospekt-kw48/ar/0'] = (b'<html>Viewer</html>', 'text/html')
+            pages = [{'image': f'{b}/thumb/{i}.jpg'} for i in range(6)]
+            site.files['/api/flyer?id=aktionsprospekt-kw48'] = (json.dumps({'flyer': {'pages': pages}}).encode(), 'application/json')
+            for i in range(6):
+                site.files[f'/thumb/{i}.jpg'] = (small.getvalue(), 'image/jpeg')
+            with tempfile.TemporaryDirectory() as folder:
+                state = Path(folder)
+                (state / 'q.json').write_text(json.dumps({'haendler': {'LIDL': {
+                    'start': [b + '/lidl/'], 'hosts': ['127.0.0.1'], 'erkennung': ['lidl'], 'min_seiten': 4,
+                    'api': [{'muster': '/l/prospekte/([^/?#]+)/', 'url': b + '/api/flyer?id={0}'}]}}}))
+                report = woche.run(state, state / 'q.json', fitz=fitz, log=lambda *_: None,
+                                   fetcher_factory=lambda hosts, max_requests=30: abruf.Fetcher(hosts, max_requests=max_requests, sleep=0, verify=lambda u, a: u))
+                e = report['haendler']['LIDL']
+                self.assertEqual(e['api_versuche'], [b + '/api/flyer?id=aktionsprospekt-kw48'])
+                self.assertEqual(e['status'], 'keine_quelle')
+                self.assertIn('Bildfolge zu klein', e['abgelehnt'][0]['grund'])
+        finally:
+            site.close()
+
+    def test_legacy_thumbnail_and_special_flyer_pages_are_not_selected(self):
+        import quellen
+        self.assertFalse(quellen._usable_flyer_page({'source_url': 'bilder:https://imgproxy.leaflets.schwarz/x'}))
+        self.assertTrue(quellen._usable_flyer_page({'source_url': 'bilder:https://imgproxy.leaflets.schwarz/x', 'bildhoehe': 1800}))
+        self.assertFalse(quellen._usable_flyer_page({'source_url': 'https://x/a.pdf', 'prospekt_url': 'https://www.aldi-nord.de/prospekte/aldi-reisen.html'}))
+        self.assertTrue(quellen._usable_flyer_page({'source_url': 'https://prd.an-pcm.com/dam/prospekte/leaflet-kw48.pdf',
+                                                    'prospekt_url': 'https://magazine.aldi-nord.de/aldi-nord/aldi-aktuell/2026/2026cw48'}))
 
 
 class ReselectionTests(unittest.TestCase):

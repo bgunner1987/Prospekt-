@@ -93,6 +93,20 @@ def count_prices(texts):
     return sum(len(PRICE_TOKEN.findall(t)) for t in texts if isinstance(t, str))
 
 
+PREFER_PAGE = re.compile(r'aktionsprospekt|wochenangebot|filialangebot|angebote-ab|aktuell|kw[-_ ]?\d{1,2}|cw\d{1,2}|handzettel', re.I)
+
+
+def image_size(raw):
+    """(Breite, Höhe) eines Bildes oder None."""
+    import io
+    from PIL import Image
+    try:
+        with Image.open(io.BytesIO(raw)) as im:
+            return im.size
+    except Exception:
+        return None
+
+
 def dhash(image):
     """64-Bit-Differenz-Hash einer Seitenansicht (robust gegen Neukodierung)."""
     small = image.convert('L').resize((9, 8))
@@ -212,40 +226,64 @@ def _run(state, sources_path, only, fitz, fetcher_factory, today, log):
         entry['fehler'] += found['errors']
         entry['kandidaten'] = found.get('kandidaten', {})
         entry['fremde_hosts'] = found.get('fremde_hosts', {})
-        candidates = list(found['pdfs'])
-        # Seitenbildfolgen nur, wenn kein PDF gefunden wurde.
-        sequences = sorted(found['sequences'], key=len, reverse=True)
-        while not candidates and sequences:
+        from .abruf import flyer_relevant
+        exclude = re.compile(source['ausschluss'], re.I) if source.get('ausschluss') else None
+        entry['api_versuche'] = found.get('api', [])
+        # Kandidat: (adresse, pdf-bytes, prospektseite, zusatz). Sonderprospekte werden verworfen.
+        candidates = []
+        for url, raw, page in found['pdfs']:
+            if flyer_relevant(url, page, exclude=exclude):
+                candidates.append((url, raw, page, {}))
+            else:
+                entry['abgelehnt'].append({'url': url, 'sha256': sha(raw), 'grund': 'Sonderprospekt (Ausschlussliste)'})
+        # Seitenbildfolgen, wenn kein PDF vorliegt: nur hochaufgelöste Seiten, bis zu max_prospekte Prospekte.
+        min_height = source.get('min_bildhoehe', 1200)
+        sequences = [q for q in found['sequences'] if flyer_relevant(q['page'], *q['images'][:1], exclude=exclude)]
+        sequences.sort(key=lambda q: (-bool(PREFER_PAGE.search(q['page'])), -len(q['images'])))
+        used_pages = set()
+        while not candidates and sequences or (sequences and len(candidates) < source.get('max_prospekte', 3) and all(c[3].get('bildfolge') for c in candidates)):
             best = sequences.pop(0)
+            if best['page'] in used_pages:
+                continue
             images = []
-            for url in best[:source.get('max_bildseiten', 80)]:
+            wanted = best['images'][:source.get('max_bildseiten', 80)]
+            # Seitenbilder haben ein eigenes Anfragebudget (die Linksuche hat ihres ggf. verbraucht).
+            fetcher.max_requests = max(fetcher.max_requests, fetcher.requests + len(wanted))
+            for url in wanted:
                 try:
                     data, _, _ = fetcher.get(url, 25 * 1024 ** 2)
-                    images.append(data)
                 except FetchError as exc:
                     entry['fehler'].append({'url': url, 'error': str(exc)})
                     images = []
                     break
+                if not images:
+                    size = image_size(data)
+                    if not size or max(size) < min_height:
+                        entry['abgelehnt'].append({'url': url, 'sha256': sha(data), 'grund': f'Bildfolge zu klein ({size}), mindestens {min_height} px'})
+                        break
+                images.append(data)
             if len(images) >= source.get('min_seiten', 4):
+                used_pages.add(best['page'])
+                height = max(image_size(images[0]))
                 # Identität der Bildfolge aus den Originalbildern, nicht aus dem erzeugten PDF.
                 identity = sha(''.join(sha(raw) for raw in images).encode())
                 if identity in index.get('sequences', {}):
                     known = index['sequences'][identity]
-                    entry['pdfs'].append({'url': 'bilder:' + best[0], 'sha256': known, 'status': 'bekannt'})
+                    entry['pdfs'].append({'url': 'bilder:' + best['images'][0], 'sha256': known, 'status': 'bekannt', 'prospekt_url': best['page']})
                     entry['status'] = 'bekannt'
-                    break
+                    continue
                 pdf = images_to_pdf(images)
                 index.setdefault('sequences', {})[identity] = sha(pdf)
-                candidates.append(('bilder:' + best[0], pdf))
-                entry['bildfolge'] = {'seiten': len(images), 'erste_url': best[0]}
+                candidates.append(('bilder:' + best['images'][0], pdf, best['page'], {'bildfolge': True, 'bildhoehe': height}))
+                entry.setdefault('bildfolgen', []).append({'seiten': len(images), 'erste_url': best['images'][0], 'prospekt_url': best['page'], 'bildhoehe': height})
                 for i, raw in enumerate(images, 1):
                     path = archive / 'bilder' / retailer / f'{sha(images[0])[:12]}-{i:03d}.jpg'
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_bytes(raw)
-        for url, raw in candidates:
+        for url, raw, flyer_page, extra in candidates:
             digest = sha(raw)
             if digest in index['pdfs']:
-                entry['pdfs'].append({'url': url, 'sha256': digest, 'status': 'bekannt'})
+                entry['pdfs'].append({'url': url, 'sha256': digest, 'status': 'bekannt', 'prospekt_url': flyer_page})
                 entry['status'] = 'bekannt'
                 continue
             meta, reason = check_pdf(fitz, raw, source)
@@ -265,9 +303,11 @@ def _run(state, sources_path, only, fitz, fetcher_factory, today, log):
                     report['unveraenderte_seiten'] += 1
                 else:
                     pages_new += 1
-                    job_pages.append({'retailer': retailer, 'pdf_sha256': digest, 'pdf_path': str(path), 'pdf_page_1based': fp['page'],
-                                      'valid_from': meta['valid_from'], 'valid_to': meta['valid_to'], 'source_url': url})
-            item = dict(meta, url=url, sha256=digest, path=str(path), week=week, retailer=retailer, fetched=time.time(), new_pages=pages_new)
+                    job_pages.append(dict({'retailer': retailer, 'pdf_sha256': digest, 'pdf_path': str(path), 'pdf_page_1based': fp['page'],
+                                           'valid_from': meta['valid_from'], 'valid_to': meta['valid_to'], 'source_url': url,
+                                           'prospekt_url': flyer_page}, **({'bildhoehe': extra['bildhoehe']} if 'bildhoehe' in extra else {})))
+            item = dict(meta, url=url, sha256=digest, path=str(path), week=week, retailer=retailer, fetched=time.time(), new_pages=pages_new,
+                        prospekt_url=flyer_page, **extra)
             index['pdfs'][digest] = item
             entry['pdfs'].append(dict(item, status='neu'))
             entry['status'] = 'neu'
@@ -368,18 +408,28 @@ def summary(state):
     out = [f"Abruf {report['woche']} · neue Seiten {report['neue_seiten']} · unverändert {report['unveraenderte_seiten']}"]
     for retailer, e in report['haendler'].items():
         out.append(f"== {retailer}: {e['status']}")
-        for a in e.get('abrufe', [])[:12]:
-            out.append(f"   {a.get('status')} {a.get('server', '')} {a.get('url', '')[:110]} {a.get('error', '')[:70]}".rstrip())
-        for url, k in list(e.get('kandidaten', {}).items())[:3]:
-            out.append(f"   Kandidaten auf {url[:80]}: PDFs {len(k['pdfs'])}, Bildfolgen {k['bildfolgen']}")
-            for link in k['links'][:8]:
+        for a in e.get('abrufe', [])[:14]:
+            out.append(f"   {a.get('status')} {a.get('server', '')} {a.get('url', '')[:110]} {a.get('error', '')[:60]}".rstrip())
+        if len(e.get('abrufe', [])) > 14:
+            out.append(f"   … {len(e['abrufe']) - 14} weitere Anfragen")
+        for url in e.get('api_versuche', [])[:4]:
+            out.append(f"   Datenschnittstelle: {url[:120]}")
+        shown = 0
+        for url, k in e.get('kandidaten', {}).items():
+            if not (k['links'] or k['pdfs'] or k['bildfolgen']) or shown >= 5:
+                continue
+            shown += 1
+            out.append(f"   Seite {url[:100]}: PDFs {len(k['pdfs'])}, Bildfolgen {k['bildfolgen']}")
+            for link in (k['pdfs'] + k['links'])[:6]:
                 out.append(f"      -> {link[:120]}")
         for host, url in list(e.get('fremde_hosts', {}).items())[:8]:
-            out.append(f"   übersprungener fremder Host: {host} ({url[:90]})")
-        for r in e.get('abgelehnt', [])[:5]:
+            out.append(f"   übersprungener fremder Host: {host} ({url[:100]})")
+        for b in e.get('bildfolgen', [])[:3]:
+            out.append(f"   Bildfolge: {b['seiten']} Seiten, {b['bildhoehe']} px, aus {b['prospekt_url'][:90]}")
+        for r in e.get('abgelehnt', [])[:6]:
             out.append(f"   abgelehnt: {r['grund']} ({r['url'][:90]})")
-        for p in e.get('pdfs', [])[:3]:
-            out.append(f"   PDF {p.get('status')}: {p.get('pages', '?')} Seiten {p.get('valid_from')}–{p.get('valid_to')} {p.get('url', '')[:90]}")
+        for p in e.get('pdfs', [])[:4]:
+            out.append(f"   Prospekt {p.get('status')}: {p.get('pages', '?')} Seiten {p.get('valid_from')}–{p.get('valid_to')} {(p.get('prospekt_url') or p.get('url', ''))[:90]}")
     return '\n'.join(out)
 
 

@@ -58,6 +58,10 @@ zeigt je Händler Anfragen mit Status und Server, gefundene Prospekt-Kandidaten,
 abgelehnte PDFs. `--nur PENNY,ALDI_NORD` (ohne `--bericht`) ruft gezielt einzelne Händler ab.
 Zugriffssperren (HTTP 403) werden protokolliert, aber nicht umgangen.
 
+**Welche Prospekte:** Bevorzugt werden Wochen-/Aktionsprospekte. Sonderprospekte (Reisen, Tarife, Mobilfunk, Spielwaren,
+Urlaub, Möbel/Küche …) werden nicht verwendet (je Händler mit `"ausschluss"` erweiterbar). Seitenbildfolgen müssen
+mindestens 1200 px hoch sein, Vorschaubilder werden verworfen. Bis zu 3 Prospekte je Händler und Woche.
+
 **Nur Angebotsseiten:** Vor der Auswahl zählt der Pi die gedruckten Preise je Seite (aus dem PDF-Text, sonst mit
 einer einzelnen Schnell-OCR). Seiten mit weniger als 4 Preisen (Titel, Rezepte, Marken-, Coupon- und Serviceseiten)
 werden übersprungen. Geprüft wird über den Prospekt verteilt, bis je Händler genug Angebotsseiten gefunden sind.
@@ -118,7 +122,7 @@ Eigener Pi-Zustand: `~/angebotsfinder-mehrseiten-060/zustand/`. Eigene Jetson-Ei
 
 ## Was wurde geprüft – und was nicht
 
-* 184 automatisierte Tests (156 aus 0.5.9 + 28 neue), alle bestanden. Darunter das Regressionsorakel mit
+* 188 automatisierte Tests (156 aus 0.5.9 + 32 neue), alle bestanden. Darunter das Regressionsorakel mit
   35/35 Preisankern auf sechs echten Altseiten (PENNY, REWE, EDEKA).
 * **Prüfstand** (`pruefstand/`): echte OCR- und Zuordnungskette auf synthetischen Prospektseiten mit
   exakt bekannter Referenz, inklusive eines zurückgehaltenen Seitensatzes, der nicht zur Entwicklung verwendet wurde.
