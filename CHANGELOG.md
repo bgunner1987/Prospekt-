@@ -53,6 +53,13 @@ konkreten Fehlern nachgewiesen, danach behoben.
   Teaserbilder beschreiben den umschließenden Link, Skript-/Bilddateien nie verfolgt, Bildfolgen erst ab 1200 px,
   bis zu 3 Prospekte je Händler, eigenes Anfragebudget für Seitenbilder, an-pcm.com für ALDI Nord,
   Lidl-Datenschnittstelle als Versuch; frühere Vorschaubild-Seiten werden nicht mehr ausgewählt.
+* Prospektart am Inhalt (beschaffung/einordnung.py): Reise-, Tarif-, Spielwaren- und andere Sonderprospekte werden
+  beim Abruf abgelehnt und aus dem Archiv nicht ausgewählt, unabhängig vom Dateinamen; je Seite zusätzlich per OCR-Text.
+* Angebotsdatenbank `angebote.db` (datenbank.py): alle Artikel/Varianten mit Preisen, Status, Quelle, Belegverweis;
+  Suche, Statistik, CSV-Export, Download auf der Webseite; bleibt bei Neuauswahl erhalten.
+* Zweite Quelle: Angebotslisten der Händler-Webseiten (beschaffung/angebotsliste.py) per schema.org/JSON/Microdata,
+  Abgleich mit der Prospekterkennung (Bestätigung bei gleichem Preis und Namen; Lücken werden gezählt).
+* Standard-Auswahl „alle“ Angebotsseiten der Wochenprospekte statt 3 Stichprobenseiten.
 * Die Versionsnummer bleibt 0.6.0, damit Archiv, verwendete Seiten und Jetson-Einheit weiter genutzt werden.
 
 ## Messung

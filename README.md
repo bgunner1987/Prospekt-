@@ -83,6 +83,33 @@ und in der Diagnose-ZIP, welche Anfrage welchen Status lieferte. REWE und EDEKA 
 Dort ggf. die Handzettel-Adresse des Markts in Bleckede bzw. EDEKA Schreib als Startadresse ergänzen.
 Gelingt kein Abruf, greift der bisherige Weg (vorhandene Original-PDFs bzw. Upload über die Website).
 
+## Angebotsdatenbank (für Speisepläne und Einkaufslisten)
+
+Alle Artikel mit Preisen landen in `~/angebotsfinder-mehrseiten-060/zustand/angebote.db` (SQLite, bleibt über alle
+Läufe erhalten) und als `angebote.csv`. Beides ist auch auf der Webseite herunterladbar. Je Datensatz: Woche, Händler,
+Artikel, Variante, Menge, Preis, App-Preis, Streichpreis, Grundpreis, Gültigkeit, **Status** (`bestaetigt`/`offen`),
+**Quelle** (`prospekt` = Prospekterkennung, `webseite` = Angebotsliste der Händler-Webseite), Prospektseite und Belegverweis.
+
+Zwei unabhängige Quellen:
+1. **Prospekterkennung** (OCR, Zuordnung, Widerspruchsprüfung, Bildmodelle) – alle Angebotsseiten der normalen
+   Wochenprospekte (Standard `auswahl.modus = "alle"`).
+2. **Angebotslisten der Händler-Webseiten** (schema.org-Produktdaten, eingebettete Seitendaten, Microdata; Produktkacheln
+   nur als „offen“) – exakte Namen und Preise, sofern der Händler sie veröffentlicht.
+
+Der **Abgleich** bestätigt Prospekt-Datensätze, wenn Preis und Artikelname mit der Webseite übereinstimmen, und zählt
+Webseiten-Angebote, die in der Prospekterkennung fehlen (Messgröße für Vollständigkeit auf echten Daten).
+
+```
+python3 -I -B <paketordner>/datenbank.py --zustand ~/angebotsfinder-mehrseiten-060/zustand statistik
+python3 -I -B <paketordner>/datenbank.py --zustand ~/angebotsfinder-mehrseiten-060/zustand abgleich
+python3 -I -B <paketordner>/datenbank.py --zustand ~/angebotsfinder-mehrseiten-060/zustand suche butter
+python3 -I -B <paketordner>/datenbank.py --zustand ~/angebotsfinder-mehrseiten-060/zustand suche --nur-bestaetigt milch
+```
+
+**Nur normale Wochenprospekte:** Die Prospektart wird am Inhalt erkannt (Lebensmittelbegriffe und Grundpreise gegen
+Reise-, Tarif-, Mobilfunk- und Spielwarenbegriffe), nicht am Dateinamen. Sonderprospekte werden beim Abruf abgelehnt und
+auch aus dem Archiv nicht ausgewählt.
+
 ## Wie die Verfahren zusammenspielen
 
 1. **Original und Geometrie:** Seitenbilder aus dem Original-PDF, native PDF-Texte mit Koordinaten (kein zweites OCR-Verfahren).
@@ -122,7 +149,7 @@ Eigener Pi-Zustand: `~/angebotsfinder-mehrseiten-060/zustand/`. Eigene Jetson-Ei
 
 ## Was wurde geprüft – und was nicht
 
-* 188 automatisierte Tests (156 aus 0.5.9 + 32 neue), alle bestanden. Darunter das Regressionsorakel mit
+* 197 automatisierte Tests (156 aus 0.5.9 + 41 neue), alle bestanden. Darunter das Regressionsorakel mit
   35/35 Preisankern auf sechs echten Altseiten (PENNY, REWE, EDEKA).
 * **Prüfstand** (`pruefstand/`): echte OCR- und Zuordnungskette auf synthetischen Prospektseiten mit
   exakt bekannter Referenz, inklusive eines zurückgehaltenen Seitensatzes, der nicht zur Entwicklung verwendet wurde.

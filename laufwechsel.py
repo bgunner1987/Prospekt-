@@ -20,7 +20,7 @@ from pathlib import Path
 REQUEST = 'neue-auswahl-angefordert'
 KEEP = {'archiv', 'auftraege', 'verwendete-seiten.json', 'angebotsdichte.json', 'uploads', 'sources', 'download-cache',
         'fresh-checkpoints', 'preview-060.json', 'server.log', 'preview-server.lock', 'ssh.json', 'fruehere-laeufe',
-        'client.lock', 'process-client.json', REQUEST}
+        'client.lock', 'process-client.json', REQUEST, 'angebote.db', 'angebote.csv', 'prospektart.json', 'quellen-eigene.json'}
 KEEP_PREFIX = ('pdf-runtime', 'python-pakete', '.quellen-')
 
 

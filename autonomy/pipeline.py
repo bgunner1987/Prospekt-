@@ -158,6 +158,12 @@ def analyse(root, state):
     report['iteration']=read(state/'iteration.json',{})
     report['runtime']=read(state/'runtime.json',{})
     report['gpu']=read(state/'jetson-status.json',{})
+    try:
+        # Angebotsdatenbank für Suche, Speisepläne und Einkaufslisten (Fehler hier stoppen nie die Erkennung).
+        import datenbank
+        report['datenbank']={'datensaetze':datenbank.import_analysis(state,report,lauf=(report.get('source') or {}).get('id'))}
+    except Exception as exc:
+        report['datenbank']={'fehler':str(exc)[:300]}
     atomic(state/'analysis.json',report)
     write_csv(state,report)
     from .ui import write_html
@@ -199,7 +205,8 @@ def bundle(state,root=None,code_root=None):
         for n in ('analysis.json','source.json','status.json','iteration.json','runtime.json','vision-observations.json',
                   'jetson-status.json','index.html','preisuebersicht.csv','complete.json','error.json','vision-plan.json','connection-status.json','fresh-status.json','input-manifest.json',
                   'source_inventory.json','selected-sources-plan.json','dataset-ready.json','weekly-error.json',
-                  'verwendete-seiten.json','archiv/letzter-abruf.json','archiv/abrufprotokoll.json','archiv/index.json'):
+                  'verwendete-seiten.json','archiv/letzter-abruf.json','archiv/abrufprotokoll.json','archiv/index.json',
+                  'angebote.csv','angebotsdichte.json','prospektart.json'):
             p=state/n
             if p.is_file():add(p,n)
         for folder in ('input','ocr-checkpoints','description-checkpoints','vision-evidence'):

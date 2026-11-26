@@ -712,7 +712,8 @@ def offer_density(fitz, page, state, engine_factory=None, cache=None):
         return cache[key]["preise"]
     with fitz.open(page["pdf_path"]) as document:
         pdf_page = document[page["pdf_page_1based"] - 1]
-        count, method = count_prices([pdf_page.get_text()]), "pdf_text"
+        page_text = pdf_page.get_text()
+        count, method = count_prices([page_text]), "pdf_text"
         if count < MIN_PRICES and engine_factory is not None:
             try:
                 engine = engine_factory()
@@ -730,12 +731,19 @@ def offer_density(fitz, page, state, engine_factory=None, cache=None):
                                       "box": [min(q[0] for q in pts), min(q[1] for q in pts), max(q[0] for q in pts), max(q[1] for q in pts)]})
                 from autonomy.textnorm import assemble_superscripts, normalize_lines
                 lines = assemble_superscripts(normalize_lines(lines))
-                ocr = count_prices([l["text"] for l in lines if not l.get("superscript_part_of")])
+                ocr_texts = [l["text"] for l in lines if not l.get("superscript_part_of")]
+                ocr = count_prices(ocr_texts)
+                page_text += " " + " ".join(ocr_texts)
                 if ocr > count:
                     count, method = ocr, "schnell_ocr"
             except Exception as exc:  # OCR nicht verfügbar: Textzählung bleibt maßgeblich
                 method = "pdf_text; OCR nicht möglich: " + str(exc)[:120]
-    cache[key] = {"preise": count, "methode": method, "retailer": page.get("retailer")}
+    from beschaffung.einordnung import classify
+    kind = classify([page_text])
+    if kind["art"] == "sonderprospekt":
+        # Reise-/Tarif-/Spielwarenseite: Preise ja, aber kein normales Wochenangebot.
+        count, method = 0, "sonderseite (" + str(kind["sonder"]) + " Reise/Tarif/Spielwaren-Begriffe)"
+    cache[key] = {"preise": count, "methode": method, "retailer": page.get("retailer"), "art": kind}
     _atomic(path, cache)
     return count
 
@@ -750,8 +758,26 @@ def _usable_flyer_page(page):
     return True
 
 
-def _week_pages(state):
+def _flyer_kind(state, page, cache, fitz=None):
+    """Prospektart eines archivierten PDFs am Inhalt (auch für vor dieser Prüfung archivierte Prospekte)."""
+    from beschaffung.einordnung import classify
+    sha = page["pdf_sha256"]
+    if sha not in cache:
+        texts = []
+        if fitz is not None:
+            try:
+                with fitz.open(page["pdf_path"]) as document:
+                    texts = [document[i].get_text() for i in range(min(len(document), 10))]
+            except Exception:
+                texts = []
+        cache[sha] = classify(texts)
+        _atomic(state / "prospektart.json", cache)
+    return cache[sha]
+
+
+def _week_pages(state, fitz=None):
     """Alle neuen Seiten der jüngsten Woche aus sämtlichen Aufträgen (Händler kommen zu verschiedenen Zeiten)."""
+    kinds = _json(state / "prospektart.json", {})
     jobs = [_json(p) for p in sorted((state / "auftraege").glob("*.json"))] if (state / "auftraege").is_dir() else []
     jobs = [j for j in jobs if isinstance(j, dict) and j.get("seiten")]
     if not jobs:
@@ -763,7 +789,8 @@ def _week_pages(state):
             continue
         for page in job["seiten"]:
             key = (page["pdf_sha256"], page["pdf_page_1based"])
-            if not _usable_flyer_page(page):
+            from beschaffung.einordnung import acceptable
+            if not _usable_flyer_page(page) or not acceptable(_flyer_kind(state, page, kinds, fitz)):
                 continue
             if key not in seen and Path(page["pdf_path"]).is_file():
                 seen.add(key)
@@ -787,14 +814,14 @@ def prepare_weekly_sources(code_root, state, progress=None, fetch=None, engine_f
         config = _json(code_root / "beschaffung" / "quellen.json", {})
         _emit(progress, "Aktuelle Prospekte der Händler selbstständig abrufen")
         report = (fetch or woche.run)(state, log=lambda text: _emit(progress, text))
-        job = _week_pages(state)
+        fitz_density = _fitz(code_root, state, progress)
+        job = _week_pages(state, fitz_density)
         if not job:
             _emit(progress, "Kein neuer Prospekt abrufbar · Abrufprotokoll in archiv/letzter-abruf.json",
                   weekly_fetch={r: e["status"] for r, e in report.get("haendler", {}).items()})
             return None
         used = {(p["pdf_sha256"], p["pdf_page_1based"]) for p in _json(state / "verwendete-seiten.json", [])}
         choice = config.get("auswahl", {})
-        fitz_density = _fitz(code_root, state, progress)
         if engine_factory is None:
             holder = {}
 

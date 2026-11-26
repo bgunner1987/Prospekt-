@@ -151,6 +151,9 @@ class FakeOCR:
     """Schnell-OCR-Ersatz für Seiten ohne PDF-Text: liefert vier Preise."""
     def __call__(self, array, **kw):
         import types
+        if array.mean() > 180:
+            # Überwiegend weiße Seite ohne gedruckte Preise (Titel/Rezept): nichts gefunden.
+            return types.SimpleNamespace(boxes=None, txts=[], scores=[])
         texts = ['1.99', '2.49', '(1 kg = 3.98)', '-.79']
         boxes = [__import__('numpy').array([[10, 10 + 30 * i], [90, 10 + 30 * i], [90, 35 + 30 * i], [10, 35 + 30 * i]]) for i in range(4)]
         return types.SimpleNamespace(boxes=boxes, txts=texts, scores=[.99] * 4)
@@ -276,11 +279,12 @@ class WeeklyFetchTests(unittest.TestCase):
         self.run_week()
         result = quellen.prepare_weekly_sources(ROOT, self.state, None, fetch=lambda *a, **k: {'haendler': {}}, engine_factory=FakeOCR)
         self.assertEqual(result['mode'], 'weekly_download')
-        self.assertEqual(len(result['pages']), 6)
+        # Standard 'alle': alle Angebotsseiten (PENNY 8 - Titel - Rezeptseite = 6, LIDL 5 Bildseiten).
+        self.assertEqual(len(result['pages']), 11)
         penny = sorted(p['page'] for p in result['pages'] if p['retailer'] == 'PENNY')
-        self.assertFalse(set(penny) & {1, 4}, 'Titel- und Rezeptseite ohne Preise dürfen nicht gewählt werden')
+        self.assertEqual(penny, [2, 3, 5, 6, 7, 8], 'Titel- und Rezeptseite ohne Preise dürfen nicht gewählt werden')
         files = sorted(p.name for p in (self.state / 'work/inputs').glob('seite-*.jpg'))
-        self.assertEqual(len(files), 6)
+        self.assertEqual(len(files), 11)
         plan = json.loads((self.state / 'selected-sources-plan.json').read_text())
         self.assertTrue(plan['selection_frozen_before_inference'])
         again = quellen.prepare_weekly_sources(ROOT, self.state, None, fetch=lambda *a, **k: self.fail('kein erneuter Abruf'), engine_factory=FakeOCR)
@@ -383,6 +387,122 @@ class RealSiteTests(unittest.TestCase):
                                                     'prospekt_url': 'https://magazine.aldi-nord.de/aldi-nord/aldi-aktuell/2026/2026cw48'}))
 
 
+class FlyerKindTests(unittest.TestCase):
+    def test_weekly_food_flyer_vs_travel_and_tariff(self):
+        from beschaffung.einordnung import classify
+        food = ['Speisekartoffeln festkochend 2,5-kg-Beutel (1 kg = 2.00) 4.99 Butter 250 g (1 kg = 7.56) 1.89',
+                'Frische Hähnchenbrust 600 g (1 kg = 9.98) Bio Vollmilch 1 l Joghurt mild Gouda jung Bananen Tomaten']
+        travel = ['ALDI Reisen: 7 Übernachtungen im Hotel mit Halbpension, Flug ab Hamburg, p. P. im Doppelzimmer 899.- '
+                  'Rundreise Kreuzfahrt Reiseziel Mallorca, Anreise samstags, All-inclusive Urlaub 1299.-']
+        tariff = ['LIDL Connect Tarif: 10 GB Datenvolumen, Flatrate Telefonie, 5G, SIM-Karte, Prepaid 9.99 Smartphone Tarife Tarifoptionen']
+        self.assertEqual(classify(food)['art'], 'wochenprospekt')
+        self.assertEqual(classify(travel)['art'], 'sonderprospekt')
+        self.assertEqual(classify(tariff)['art'], 'sonderprospekt')
+        self.assertEqual(classify(['']) ['art'], 'unbekannt')
+
+    def test_travel_pdf_is_rejected_on_fetch_even_with_neutral_name(self):
+        with fitz.open() as doc:
+            for i in range(6):
+                page = doc.new_page(width=300, height=420)
+                page.insert_text((10, 30), 'ALDI Reisen Hotel Übernachtung Halbpension p. P. Flug Urlaub Reiseziel Kreuzfahrt 899.-', fontsize=6)
+            raw = doc.tobytes()
+        meta, reason = woche.check_pdf(fitz, raw, {'erkennung': ['aldi'], 'min_seiten': 4})
+        self.assertIsNone(meta)
+        self.assertIn('Sonderprospekt laut Inhalt', reason)
+
+
+class WebOfferTests(unittest.TestCase):
+    def offers(self, html, url='https://www.penny.de/angebote'):
+        from beschaffung.angebotsliste import extract_offers
+        return sorted((o['artikel'], o['preis_cent'], o.get('streichpreis_cent'), o.get('grundpreis_cent'), o['beleg']['methode'], o['strukturiert'])
+                      for o in extract_offers(html.encode(), url))
+
+    def test_json_ld_product_and_item_list(self):
+        html = """<script type="application/ld+json">{"@type":"ItemList","itemListElement":[
+          {"@type":"ListItem","item":{"@type":"Product","name":"Bio Vollmilch 3,8 %","brand":{"name":"Weihenstephan"},
+           "offers":{"@type":"Offer","price":"1.19","priceCurrency":"EUR","priceValidUntil":"2026-11-29"}}},
+          {"@type":"ListItem","item":{"@type":"Product","name":"Butter","offers":[{"price":1.89}]}}]}</script>"""
+        self.assertEqual(self.offers(html), [('Butter', 189, None, None, 'json-ld', True),
+                                             ('Weihenstephan Bio Vollmilch 3,8 %', 119, None, None, 'json-ld', True)])
+
+    def test_embedded_page_data_with_nested_price_objects(self):
+        html = """<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"offers":[
+          {"title":"Speisekartoffeln festkochend","price":{"value":4.99},"oldPrice":5.99,"grammage":"2,5-kg-Beutel (1 kg = 2,00)"},
+          {"title":"Rote Bete","price":"0,99","packageSize":"500 g"}]}}}</script>"""
+        self.assertEqual(self.offers(html), [('Rote Bete', 99, None, None, 'seitendaten', True),
+                                             ('Speisekartoffeln festkochend', 499, 599, 200, 'seitendaten', True)])
+
+    def test_data_attribute_json_and_microdata(self):
+        html = """<div data-product='{"productName":"Gouda jung","price":2.79,"basePrice":"1 kg = 6,98"}'></div>
+          <div itemscope itemtype="https://schema.org/Product"><span itemprop="name">Tomaten</span>
+          <div itemprop="offers" itemscope itemtype="https://schema.org/Offer"><meta itemprop="price" content="1.29"></div></div>"""
+        self.assertEqual(self.offers(html), [('Gouda jung', 279, None, 698, 'datenattribut', True), ('Tomaten', 129, None, None, 'microdata', True)])
+
+    def test_tiles_are_only_heuristic(self):
+        html = """<ul><li class="product-tile"><h3 class="product-tile__title">Mineralwasser still</h3>
+          <span class="product-tile__price">-.49</span></li>
+          <li class="product-tile"><h3 class="product-tile__title">Kaffee Crema</h3><span class="product-tile__price"><b>12.</b><sup>99</sup></span></li></ul>"""
+        self.assertEqual(self.offers(html), [('Kaffee Crema', 1299, None, None, 'kachel', False), ('Mineralwasser still', 49, None, None, 'kachel', False)])
+
+    def test_offer_pages_are_crawled_and_stored(self):
+        import datenbank
+        site = FakeRetailer()
+        try:
+            b = site.base
+            site.files['/angebote'] = (b'<a href="/angebote/obst-gemuese">Obst</a><a href="/karriere/angebote">Jobs</a>'
+                                       b'<script type="application/ld+json">{"@type":"Product","name":"Butter","offers":{"price":"1.89"}}</script>', 'text/html')
+            site.files['/angebote/obst-gemuese'] = (b'<script type="application/ld+json">[{"@type":"Product","name":"Bananen","offers":{"price":"1.49"}}]</script>', 'text/html')
+            from beschaffung import angebotsliste
+            offers, report = angebotsliste.collect({'angebotsseiten': [b + '/angebote']}, abruf.Fetcher(['127.0.0.1'], sleep=0, verify=lambda u, a: u))
+            self.assertEqual(sorted(o['artikel'] for o in offers), ['Bananen', 'Butter'])
+            self.assertEqual(len(report['seiten']), 2, 'Karriere-Link wird nicht verfolgt')
+            with tempfile.TemporaryDirectory() as folder:
+                datenbank.import_web_offers(folder, 'PENNY', offers, week='2026-KW48')
+                hits = datenbank.search(folder, ['banane'], current=False)
+                self.assertEqual([(h['haendler'], h['preis_cent'], h['status'], h['quelle']) for h in hits], [('PENNY', 149, 'bestaetigt', 'webseite')])
+        finally:
+            site.close()
+
+
+class DatabaseTests(unittest.TestCase):
+    def test_cross_check_confirms_and_reports_gaps(self):
+        import datenbank
+        with tempfile.TemporaryDirectory() as folder:
+            with datenbank.connect(folder) as db:
+                datenbank.upsert(db, {'woche': '2026-KW48', 'haendler': 'PENNY', 'artikel': 'Butter mild gesäuert', 'preis_cent': 189,
+                                      'status': 'offen', 'quelle': 'prospekt', 'prospekt_pdf': 'x', 'prospekt_seite': 3})
+                datenbank.upsert(db, {'woche': '2026-KW48', 'haendler': 'PENNY', 'artikel': 'Gouda jung', 'preis_cent': 279,
+                                      'status': 'offen', 'quelle': 'prospekt', 'prospekt_pdf': 'x', 'prospekt_seite': 3})
+            datenbank.import_web_offers(folder, 'PENNY', [
+                {'artikel': 'Butter', 'preis_cent': 189, 'strukturiert': True, 'url': 'u1'},
+                {'artikel': 'Gouda jung', 'preis_cent': 299, 'strukturiert': True, 'url': 'u2'},
+                {'artikel': 'Bananen', 'preis_cent': 149, 'strukturiert': True, 'url': 'u3'}], week='2026-KW48')
+            result = datenbank.abgleich(folder)['2026-KW48 PENNY']
+            self.assertEqual((result['uebereinstimmend'], result['nur_webseite']), (1, 2), 'anderer Preis (Gouda) ist keine Bestätigung')
+            rows = {r['artikel']: r for r in datenbank.search(folder, [], current=False) if r['quelle'] == 'prospekt'}
+            self.assertEqual(rows['Butter mild gesäuert']['status'], 'bestaetigt')
+            self.assertEqual(rows['Gouda jung']['status'], 'offen')
+
+    def test_records_from_analysis_variants_and_status(self):
+        import datenbank
+        report = {'pages': [{'retailer': 'REWE', 'printed_page': 8, 'metadata': {'valid_from': '2026-11-23', 'valid_to': '2026-11-28', 'original_pdf_sha256': 'p'},
+                             'descriptions': [{'id': 'd1', 'reading_rows': [{'text': 'Edelstahl-Pfanne'}], 'quantities': [], 'unit_prices': []},
+                                              {'id': 'd2', 'reading_rows': [{'text': 'Butter'}], 'quantities': [{'amount': '0.25', 'unit': 'kg'}],
+                                               'unit_prices': [{'per_unit_cents': 756, 'unit': 'kg'}]}],
+                             'rows': [{'description_id': 'd1', 'text': 'Pfanne', 'status': 'pending', 'price_ids': [],
+                                       'variant_group': {'product_title': 'Edelstahl-Pfanne', 'variants': [
+                                           {'id': 'v1', 'label': 'Ø 20 cm', 'sale_price_cents': 999, 'reference_price_cents': 1499, 'status': 'auto_validated', 'sale_price_ids': [], 'reference_price_ids': []},
+                                           {'id': 'v2', 'label': 'Ø 24 cm', 'sale_price_cents': 1299, 'reference_price_cents': None, 'status': 'pending', 'sale_price_ids': [], 'reference_price_ids': []}]}},
+                                      {'description_id': 'd2', 'text': 'Butter mild', 'status': 'auto_validated', 'price_ids': ['a'],
+                                       'without_app': [{'value_cents': 189}], 'with_app': [{'value_cents': 149}], 'reference': [], 'bonus': []}],
+                             'unlinked_prices': [], 'prices': []}]}
+        records = datenbank.records_from_analysis(report)
+        summary = sorted((r['artikel'], r['variante'], r['preis_cent'], r.get('app_preis_cent'), r.get('streichpreis_cent'), r['status'], r['woche']) for r in records)
+        self.assertEqual(summary, [('Butter', None, 189, 149, None, 'bestaetigt', '2026-KW48'),
+                                   ('Edelstahl-Pfanne', 'Ø 20 cm', 999, None, 1499, 'bestaetigt', '2026-KW48'),
+                                   ('Edelstahl-Pfanne', 'Ø 24 cm', 1299, None, None, 'offen', '2026-KW48')])
+
+
 class ReselectionTests(unittest.TestCase):
     def test_select_skips_pages_without_offers_and_spreads(self):
         pages = [{'retailer': 'LIDL', 'pdf_sha256': 'a' * 64, 'pdf_page_1based': n} for n in range(1, 21)]
@@ -416,9 +536,16 @@ class ReselectionTests(unittest.TestCase):
             self.assertGreaterEqual(quellen.offer_density(fitz, page, state), 4)
             title = dict(page, pdf_page_1based=1)
             self.assertEqual(quellen.offer_density(fitz, title, state), 0)
-            self.assertEqual(quellen.offer_density(fitz, dict(title, pdf_page_1based=4), state, FakeOCR), 4, 'Schnell-OCR, wenn der PDF-Text keine Preise hat')
+            self.assertEqual(quellen.offer_density(fitz, dict(title, pdf_page_1based=4), state, FakeOCR), 0, 'Rezeptseite ohne Preise')
+            image_pdf = state / 'bild.pdf'
+            with fitz.open() as doc:
+                page_obj = doc.new_page(width=300, height=420)
+                page_obj.draw_rect(fitz.Rect(0, 0, 300, 420), color=(.2, .2, .5), fill=(.2, .2, .5))
+                image_pdf.write_bytes(doc.tobytes())
+            image_page = {'pdf_sha256': 'e' * 64, 'pdf_path': str(image_pdf), 'pdf_page_1based': 1, 'retailer': 'LIDL'}
+            self.assertEqual(quellen.offer_density(fitz, image_page, state, FakeOCR), 4, 'Schnell-OCR, wenn die Seite keinen Text hat')
             cached = json.loads((state / 'angebotsdichte.json').read_text())
-            self.assertEqual(cached['c' * 64 + ':4']['methode'], 'schnell_ocr')
+            self.assertEqual(cached['e' * 64 + ':1']['methode'], 'schnell_ocr')
 
     def test_archive_run_keeps_knowledge_and_marks_pages_used(self):
         import laufwechsel

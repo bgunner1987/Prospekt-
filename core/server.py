@@ -44,12 +44,13 @@ def serve(state,host):
     except Exception as exc:return self.send(503,str(exc).encode())
    if name in ('','index.html'):
     p=state/'index.html';return self.send(200,p.read_bytes() if p.is_file() else PENDING.encode(),'text/html; charset=utf-8')
-   allowed={'analysis.json':'application/json','preisuebersicht.csv':'text/csv; charset=utf-8'}
+   allowed={'analysis.json':'application/json','preisuebersicht.csv':'text/csv; charset=utf-8',
+            'angebote.csv':'text/csv; charset=utf-8','angebote.db':'application/vnd.sqlite3'}
    if re.fullmatch(r'input/seite-[1-9][0-9]*\.jpg',name):allowed[name]='image/jpeg'
    if name not in allowed:return self.send_error(404)
    p=state/name
    if not p.is_file():return self.send_error(404)
-   return self.send(200,p.read_bytes(),allowed[name],'preisuebersicht.csv' if name.endswith('.csv') else None)
+   return self.send(200,p.read_bytes(),allowed[name],name if name in ('preisuebersicht.csv','angebote.csv','angebote.db') else None)
   def do_POST(self):
    if urlsplit(self.path).path==prefix+'neue-auswahl':
     # Nur vormerken; ausgeführt wird beim nächsten Start (Prozesse beenden, Lauf archivieren).

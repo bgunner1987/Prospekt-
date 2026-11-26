@@ -17,7 +17,10 @@
       "tiefe": 3,
       "max_anfragen": 40,
       "max_prospekte": 3,
-      "min_bildhoehe": 1200
+      "min_bildhoehe": 1200,
+      "angebotsseiten": [
+        "https://www.penny.de/angebote"
+      ]
     },
     "REWE": {
       "aktiv": true,
@@ -38,7 +41,10 @@
       "tiefe": 3,
       "max_anfragen": 40,
       "max_prospekte": 3,
-      "min_bildhoehe": 1200
+      "min_bildhoehe": 1200,
+      "angebotsseiten": [
+        "https://www.rewe.de/angebote/"
+      ]
     },
     "EDEKA": {
       "aktiv": true,
@@ -57,7 +63,10 @@
       "tiefe": 3,
       "max_anfragen": 40,
       "max_prospekte": 3,
-      "min_bildhoehe": 1200
+      "min_bildhoehe": 1200,
+      "angebotsseiten": [
+        "https://www.edeka.de/eh/angebote.jsp"
+      ]
     },
     "LIDL": {
       "aktiv": true,
@@ -82,7 +91,10 @@
       ],
       "_api": "Prospekt-Datenschnittstelle aus Erfahrungswissen, nicht live geprüft; der Abrufbericht zeigt, ob sie antwortet.",
       "max_prospekte": 3,
-      "min_bildhoehe": 1200
+      "min_bildhoehe": 1200,
+      "angebotsseiten": [
+        "https://www.lidl.de/"
+      ]
     },
     "ALDI_NORD": {
       "aktiv": true,
@@ -101,7 +113,10 @@
       "tiefe": 3,
       "max_anfragen": 40,
       "max_prospekte": 3,
-      "min_bildhoehe": 1200
+      "min_bildhoehe": 1200,
+      "angebotsseiten": [
+        "https://www.aldi-nord.de/angebote.html"
+      ]
     },
     "NETTO": {
       "aktiv": false,
@@ -118,7 +133,10 @@
       "tiefe": 3,
       "max_anfragen": 40,
       "max_prospekte": 3,
-      "min_bildhoehe": 1200
+      "min_bildhoehe": 1200,
+      "angebotsseiten": [
+        "https://www.netto-online.de/angebote"
+      ]
     },
     "ROSSMANN": {
       "aktiv": false,
@@ -147,11 +165,11 @@
     "zeitzone": "Europe/Berlin"
   },
   "auswahl": {
-    "modus": "stichprobe",
+    "modus": "alle",
     "seiten_je_haendler": 3,
     "nur_angebotsseiten": true,
     "mindestpreise_je_seite": 4,
-    "_modi": "stichprobe = je Händler 3 neue, bisher unbenutzte Angebotsseiten (Bewertungslauf); alle = sämtliche neuen Seiten der Woche. nur_angebotsseiten: Seiten mit weniger als mindestpreise_je_seite gedruckten Preisen (Titel, Rezepte, Coupons) werden übersprungen."
+    "_modi": "alle = sämtliche neuen Seiten der normalen Wochenprospekte (Standard, für die vollständige Angebotsdatenbank); stichprobe = je Händler seiten_je_haendler Angebotsseiten (Bewertungslauf). Seiten ohne Preise werden in beiden Modi übersprungen."
   },
   "viewer_hosts": [
     "publitas.com",
@@ -162,5 +180,6 @@
   ],
   "_viewer_hosts": "Plattformen, auf denen Händler Prospekte einbetten. Nur erreichbar über Links von Händlerseiten; ein PDF muss den Händlernamen enthalten.",
   "_eigene_quellen": "Eigene Startadressen (z. B. Handzettel-Seite eines Markts) in ~/angebotsfinder-mehrseiten-060/zustand/quellen-eigene.json eintragen, Format siehe README.",
-  "_ausschluss": "Sonderprospekte (Reisen, Tarife, Mobilfunk, Spielwaren, ...) sind fest ausgeschlossen; je Händler mit 'ausschluss' (regulärer Ausdruck) erweiterbar."
+  "_ausschluss": "Sonderprospekte (Reisen, Tarife, Mobilfunk, Spielwaren, ...) sind fest ausgeschlossen; je Händler mit 'ausschluss' (regulärer Ausdruck) erweiterbar.",
+  "_angebotsseiten": "Angebotslisten der Händler-Webseiten (zweite Quelle, strukturierte Produktdaten) werden direkt in die Angebotsdatenbank geschrieben und mit der Prospekterkennung abgeglichen."
 }

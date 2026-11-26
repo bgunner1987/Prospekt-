@@ -150,7 +150,8 @@ def check_pdf(fitz, raw, source):
             if doc.needs_pass:
                 return None, 'verschlüsselt'
             pages = len(doc)
-            text = ' '.join(doc[i].get_text() for i in range(min(pages, 4)))
+            texts = [doc[i].get_text() for i in range(min(pages, 10))]
+            text = ' '.join(texts[:4])
     except Exception as exc:
         return None, 'nicht lesbar: ' + str(exc)[:120]
     if pages < source.get('min_seiten', 4):
@@ -159,8 +160,14 @@ def check_pdf(fitz, raw, source):
     has_text = len(text.strip()) >= 200
     if words and has_text and not any(w.casefold() in text.casefold() for w in words):
         return None, 'Händlername nicht im Prospekttext'
+    from .einordnung import classify, acceptable
+    kind = classify(texts)
+    if kind['art'] == 'sonderprospekt':
+        return None, f"Sonderprospekt laut Inhalt (Reise/Tarif/Spielwaren: {kind['sonder']} Begriffe, Lebensmittel: {kind['lebensmittel']})"
+    if not acceptable(kind):
+        return None, f"kein Lebensmittel-Wochenprospekt laut Inhalt (Lebensmittelbegriffe {kind['lebensmittel']}, Grundpreise {kind['grundpreise']})"
     start, end = validity(text)
-    return {'pages': pages, 'valid_from': start, 'valid_to': end, 'text_checked': has_text and bool(words)}, None
+    return {'pages': pages, 'valid_from': start, 'valid_to': end, 'text_checked': has_text and bool(words), 'art': kind}, None
 
 
 def run(state, sources_path=None, only=None, fitz=None, fetcher_factory=None, today=None, log=print):
@@ -316,6 +323,18 @@ def _run(state, sources_path, only, fitz, fetcher_factory, today, log):
             log(f'{retailer}: neuer Prospekt {meta["pages"]} Seiten, {pages_new} neue Seiten ({url[:80]})')
         if entry['status'] == 'keine_quelle':
             log(f'{retailer}: kein verwendbarer Prospekt gefunden ({len(entry["fehler"])} Fehler, {len(entry["abgelehnt"])} abgelehnt)')
+        if source.get('angebotsseiten'):
+            # Zweite, unabhängige Quelle: Angebotsliste der Händler-Webseite direkt in die Datenbank.
+            from .angebotsliste import collect
+            web_fetcher = (fetcher_factory or Fetcher)(hosts, max_requests=source.get('max_angebotsanfragen', 80))
+            try:
+                offers, web = collect(source, web_fetcher, max_pages=source.get('max_angebotsseiten', 60))
+                import datenbank
+                datenbank.import_web_offers(state, retailer, offers, week=week)
+                entry['webangebote'] = web
+                log(f'{retailer}: {len(offers)} Angebote von der Händler-Webseite ({len(web["seiten"])} Seiten)')
+            except Exception as exc:
+                entry['webangebote'] = {'fehler': [{'fehler': str(exc)[:200]}], 'seiten': [], 'angebote': 0}
     write_json(archive / 'index.json', index)
     if job_pages:
         job_id = week + '-' + sha(json.dumps(job_pages, sort_keys=True).encode())[:10]
@@ -369,7 +388,21 @@ def select(job, mode='alle', per_retailer=3, done=(), density=None, min_prices=M
     done = set(done)
     pages = [p for p in job['seiten'] if (p['pdf_sha256'], p['pdf_page_1based']) not in done]
     if mode == 'alle':
-        return pages
+        if density is None:
+            return pages
+        kept, skipped = [], []
+        for page in pages:
+            count = density(page)
+            if count is not None and count >= min_prices:
+                kept.append(dict(page, preise_auf_seite=count))
+            else:
+                skipped.append((page['retailer'], page['pdf_page_1based'], count))
+        if log:
+            for retailer in sorted({p['retailer'] for p in pages}):
+                own = [s for s in skipped if s[0] == retailer]
+                log(f"{retailer}: {sum(p['retailer'] == retailer for p in kept)} Angebotsseiten, {len(own)} Seiten ohne Angebote übersprungen "
+                    f"({', '.join(f'S.{n}: {c}' for _, n, c in sorted(own)[:12])})")
+        return kept
     chosen = []
     for retailer in sorted({p['retailer'] for p in pages}):
         own = sorted((p for p in pages if p['retailer'] == retailer), key=lambda p: (p['pdf_sha256'], p['pdf_page_1based']))
@@ -430,6 +463,15 @@ def summary(state):
             out.append(f"   abgelehnt: {r['grund']} ({r['url'][:90]})")
         for p in e.get('pdfs', [])[:4]:
             out.append(f"   Prospekt {p.get('status')}: {p.get('pages', '?')} Seiten {p.get('valid_from')}–{p.get('valid_to')} {(p.get('prospekt_url') or p.get('url', ''))[:90]}")
+        web = e.get('webangebote')
+        if web:
+            out.append(f"   Webseiten-Angebote: {web.get('angebote', 0)} aus {len(web.get('seiten', []))} Seiten")
+            for page in web.get('seiten', [])[:6]:
+                out.append(f"      {page['angebote']:>4} {','.join(page['methoden']) or '-'} {page['url'][:100]}")
+            for f in web.get('fehler', [])[:3]:
+                out.append(f"      Fehler: {f.get('url', '')[:80]} {f.get('fehler', '')[:80]}")
+            for example in web.get('beispiele', [])[:5]:
+                out.append(f"      z. B. {example}")
     return '\n'.join(out)
 
 
