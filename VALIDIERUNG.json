@@ -1,0 +1,27 @@
+{
+  "software": "Angebotsfinder",
+  "version": "0.5.9",
+  "date": "2026-11-26",
+  "validation": "automated_checks_required_before_delivery",
+  "test_count": 156,
+  "tests_command": "python3 -W ignore::DeprecationWarning -B -m unittest discover -s tests -q",
+  "live_local_http_tested": true,
+  "bootstrap_install_and_cold_start_tested": true,
+  "javascript_syntax_checked_with_node": true,
+  "pdf_rendering_tested_with_generated_full_pdfs": true,
+  "new_uploaded_pdf_selection_and_frozen_resume_tested": true,
+  "old_results_imported_at_runtime": false,
+  "test_fixtures_only": "tests/fixtures/seed",
+  "ocr_integration_tests": "simulated_engine_outputs; real parsing, source hashes, geometry, JPEG crops and workflow",
+  "gpu_and_ollama_tests": "simulated_responses_and_service_control",
+  "actual_user_pi_jetson_run_tested": false,
+  "new_original_pages_accuracy_percentage": null,
+  "completeness_certified": false,
+  "manual_item_approval_required": false,
+  "notes": [
+    "No START text file; copyable bootstrap supplied in chat.",
+    "The software ZIP contains no complete original brochures.",
+    "The run locates its full sources or accepts three explicitly named new PDFs via its website.",
+    "The final archive must pass its own CRC, complete SHA manifest and the full extracted test suite before delivery."
+  ]
+}

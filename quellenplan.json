@@ -1,0 +1,177 @@
+{
+  "sources": [
+    {
+      "retailer": "PENNY",
+      "sha256": "13e49b6452cfbc596baf0549e92beeebc135d63a7396f07143fe5296790a79c4",
+      "page_count": 46
+    },
+    {
+      "retailer": "REWE",
+      "sha256": "06e44a27e2df65d6469191b54151729f1cb9c679fb2e751dbce7101923708ca0",
+      "page_count": 32
+    },
+    {
+      "retailer": "EDEKA",
+      "sha256": "cf307bfd73ee389b63f39f59e959b781c0d0319a8a967c9908bde615bcce837e",
+      "page_count": 26
+    }
+  ],
+  "pages": [
+    {
+      "retailer": "EDEKA",
+      "pdf_sha256": "cf307bfd73ee389b63f39f59e959b781c0d0319a8a967c9908bde615bcce837e",
+      "pdf_page_1based": 7
+    },
+    {
+      "retailer": "EDEKA",
+      "pdf_sha256": "cf307bfd73ee389b63f39f59e959b781c0d0319a8a967c9908bde615bcce837e",
+      "pdf_page_1based": 15
+    },
+    {
+      "retailer": "EDEKA",
+      "pdf_sha256": "cf307bfd73ee389b63f39f59e959b781c0d0319a8a967c9908bde615bcce837e",
+      "pdf_page_1based": 22
+    },
+    {
+      "retailer": "PENNY",
+      "pdf_sha256": "13e49b6452cfbc596baf0549e92beeebc135d63a7396f07143fe5296790a79c4",
+      "pdf_page_1based": 11
+    },
+    {
+      "retailer": "PENNY",
+      "pdf_sha256": "13e49b6452cfbc596baf0549e92beeebc135d63a7396f07143fe5296790a79c4",
+      "pdf_page_1based": 25
+    },
+    {
+      "retailer": "PENNY",
+      "pdf_sha256": "13e49b6452cfbc596baf0549e92beeebc135d63a7396f07143fe5296790a79c4",
+      "pdf_page_1based": 38
+    },
+    {
+      "retailer": "REWE",
+      "pdf_sha256": "06e44a27e2df65d6469191b54151729f1cb9c679fb2e751dbce7101923708ca0",
+      "pdf_page_1based": 8
+    },
+    {
+      "retailer": "REWE",
+      "pdf_sha256": "06e44a27e2df65d6469191b54151729f1cb9c679fb2e751dbce7101923708ca0",
+      "pdf_page_1based": 16
+    },
+    {
+      "retailer": "REWE",
+      "pdf_sha256": "06e44a27e2df65d6469191b54151729f1cb9c679fb2e751dbce7101923708ca0",
+      "pdf_page_1based": 26
+    }
+  ],
+  "excluded_pages": [
+    [
+      "EDEKA",
+      1
+    ],
+    [
+      "EDEKA",
+      5
+    ],
+    [
+      "EDEKA",
+      8
+    ],
+    [
+      "EDEKA",
+      14
+    ],
+    [
+      "EDEKA",
+      17
+    ],
+    [
+      "EDEKA",
+      21
+    ],
+    [
+      "PENNY",
+      1
+    ],
+    [
+      "PENNY",
+      6
+    ],
+    [
+      "PENNY",
+      12
+    ],
+    [
+      "PENNY",
+      23
+    ],
+    [
+      "PENNY",
+      31
+    ],
+    [
+      "REWE",
+      1
+    ],
+    [
+      "REWE",
+      5
+    ],
+    [
+      "REWE",
+      9
+    ],
+    [
+      "REWE",
+      17
+    ],
+    [
+      "REWE",
+      24
+    ],
+    [
+      "REWE",
+      28
+    ]
+  ],
+  "selection_method": "three_fixed_quantiles_of_unused_indices_per_retailer_before_inference",
+  "required_pages": 9,
+  "selection_frozen_before_inference": true,
+  "plan_id": "c7052a125ad1723b2f3d50bed5953f193ac34af787efa365278eac28489322fb",
+  "source_metadata": {
+    "PENNY": {
+      "retailer": "PENNY",
+      "valid_from": "2026-11-16",
+      "valid_to": "2026-11-21",
+      "source_url": "https://www.weekli.de/prospekt/a2-b1-c13-d5440404-fDE-h84611?page=31",
+      "brochure_id": "6648a559208646d1bc106bd8b414698c",
+      "region_id": "archive-test",
+      "original_pdf_sha256": "13e49b6452cfbc596baf0549e92beeebc135d63a7396f07143fe5296790a79c4",
+      "pdf_page_count": 46
+    },
+    "REWE": {
+      "retailer": "REWE",
+      "valid_from": "2026-11-16",
+      "valid_to": "2026-11-21",
+      "source_url": "https://www.weekli.de/prospekt/a2-b1-c11-d5429589-fDE-h205343?page=28",
+      "brochure_id": "5ade484cb3554cfe8a5b249b9067382c",
+      "region_id": "archive-test",
+      "original_pdf_sha256": "06e44a27e2df65d6469191b54151729f1cb9c679fb2e751dbce7101923708ca0",
+      "pdf_page_count": 32
+    },
+    "EDEKA": {
+      "retailer": "EDEKA",
+      "valid_from": "2026-11-16",
+      "valid_to": "2026-11-21",
+      "source_url": "https://www.weekli.de/prospekt/a2-b1-c27-d5431722-h134891?page=17",
+      "brochure_id": "9bd89e232a624fd9906d87c73bbfe1bf",
+      "region_id": "archive-test",
+      "original_pdf_sha256": "cf307bfd73ee389b63f39f59e959b781c0d0319a8a967c9908bde615bcce837e",
+      "pdf_page_count": 26
+    }
+  },
+  "source_urls": {
+    "PENNY": "https://www.weekli.de/prospekt/a2-b1-c13-d5440404-fDE-h84611?page=31",
+    "REWE": "https://www.weekli.de/prospekt/a2-b1-c11-d5429589-fDE-h205343?page=28",
+    "EDEKA": "https://www.weekli.de/prospekt/a2-b1-c27-d5431722-h134891?page=17"
+  }
+}

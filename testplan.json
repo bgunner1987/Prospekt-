@@ -1,0 +1,142 @@
+{
+  "algorithm_sha256": "d89ba9187b5f4e9ef67945170bd28ea5e29c5ff0d9b2b752d74ef6485cb57f6b",
+  "execution": {
+    "overnight_authorized": true,
+    "paperless_windows": [
+      {
+        "end": "04:15",
+        "start": "01:55"
+      }
+    ]
+  },
+  "frozen_code_sha256": {
+    "autonomy/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "autonomy/activity.py": "16c41c260a8e1f6375ae2e6d9a1b05b1d274e06743ac58f327e1dd87747760c1",
+    "autonomy/common.py": "f34d3fa2492712f55c3282dfe9b01c00f9ffb2cbc0d9c821f0dff6141e0ba3c5",
+    "autonomy/controller.py": "ead9e410487ff8de3839e2de792f170f4b3d91cc1ffa0f7f2cc0f5e6ca9994dc",
+    "autonomy/graph.py": "4596f635458e540745e54c5d7ae31dc37a7bf32d4de2f8f349cf57f602094a67",
+    "autonomy/ledger.py": "86b1ce8ba5fa75b7ee0b98cf056b433adc03a2f0562a147c25ef9afdd39d6633",
+    "autonomy/pipeline.py": "f25f2c5ab9704b40d6606b642dd4bf956c0efa9c70f18d5b0d4e51b9368d55d5",
+    "autonomy/refine.py": "6ded8eb0f1291f295bb1a6674fd4bab4e38603f72f6026fa41720762c2db28f3",
+    "autonomy/ui.py": "54e06fab1f17e6511bf4b12b33dd69296d07c767f247c072a2b621130c321b0c",
+    "autonomy/variant_export.py": "48eef8894f6e5bd6a5115159c8d8e18b4343405d800274caf6ac456a8333f998",
+    "autonomy/variants.py": "d430b0189559b542aec761355db4bd55441c746d1c2da68c39e2cc44d79af490",
+    "build.py": "30e3a3b7cf4b8fcdf0dac7f7befd9d2cb109bb3bb4d9f502e4b4344d2816d927",
+    "client.py": "41a9f9bb9a3c0b8baa979531e06237f2fa375db8d42f885fd35492ecdce58fa7",
+    "core/server.py": "205bca23539e9fbeb861fe6164b4c93a91709454d76d8d35dc7294976713e6e2",
+    "fresh.py": "dc11232bc4e3492afafcc97a135504de7aa441c66a5d1964e631aa86672f54ee",
+    "jetson/base_worker.py": "a5606064fa84b95820e30b2dd2a00b95c4e4159f92dba48d6ece22a3c202ff9b",
+    "jetson/common.py": "a6f48aca85ff11bfc1628737c1c62406ed10e16a1da87187ee59f68904cbd35c",
+    "jetson/export.py": "b2e1698e9121d28990373a9a9fa40eccf58a3e7633596a94671ba5eacf13757a",
+    "jetson/focus_logic_0463.py": "b84ddd9aac2bd355de719636b32f3ae436d24f5c91e6e5d86cfed369641620f8",
+    "jetson/focus_request.py": "6676e52027362addd46aa335a43ef8fba5a2d2403d292fa2db8b5a9319208346",
+    "jetson/handoff.py": "97655e54ae574faf4441cd2dc45776c467a76b2eb162636b802b3a69b07a8144",
+    "jetson/install.py": "f62665672cc46da64b4a92d0e3d6e241d0fad7d18a6c5d7b9011ab5de128417c",
+    "jetson/night.py": "b0091da1a0278ededc4a54b68af5a6ee1d48187a8171923f23d56cb51c988415",
+    "jetson/prompts.py": "5c6f370b098d8f43c77bbc395ee2e1013d11ed123574e4036e031b9e4f8b49b3",
+    "jetson/retry_worker.py": "2b4429e41a821a38728deba31ceaff0d6fa4a50fda617ba5eb2de171c19a9bca",
+    "jetson/vision.py": "898ce6f4a66d3cab5c4bce170f60e8ed671d6b5300789b96bddabfbd1c753395",
+    "jetson/worker.py": "a320d38498773191a7cd623327cf87da2fed40daf010212cdbfad0a34d846759",
+    "ocr/observations.py": "214e4b4e206989a9070b62c981c70dee9d7a6e3993968d76e8852c86b2969c87",
+    "ocr/ocr_engine.py": "4b1036513ce9e83d1f50d1771046c6b242d15977fbcd4c76a7576e50b353ed9e",
+    "ocr/panels.py": "7d0f24171cb69d2e72c4437aff89569987fc6028cdbf316fb4555bfaad8a0563",
+    "ocr/price_pipeline.py": "858df28e154d9d42dc0a95a3538880472e7455814172445d072636d19ca4c370",
+    "ocr/runtime.json": "b8e8923062b853e2312a0ca7c94ecd78a13b1548ba2f8c18fd50f80b0ff0a24a",
+    "quellen.py": "63c1d4e715d04eb956186af5d41a32081fc87c771bb0b8946bec09e44e60d452",
+    "quellenplan.json": "0bcc555951a37ac1f585bfb01e57c1d25122dd229ffcc2532672aee475cba26f",
+    "selection.json": "15d433155f7713d8fec7bd2889288fa19d65da7e007784277cee435a294d1928",
+    "start.py": "eb83a6e1c86579d0c44c99285f160fea8d8ac56f13ad627851d82a6d47788306",
+    "tests/test_autonomy.py": "466f4d6390301d02101a107042ff37e209783aa3d3b2991e7bf6427fb58a4dfe",
+    "tests/test_bootstrap.py": "a5d3b59a5d5b5a26242adfc35ffb4b2776cf59bdcee2ba679eda9d9af98650dd",
+    "tests/test_delivery.py": "98bac4bee449624532c44e2d1bcd829a6ed3490f7b518082e2774aebc3596a20",
+    "tests/test_fresh.py": "4087671d5b4d4862a98a13d393aa4254df91f7601ecb0401be9fe1c1c5a9aa77",
+    "tests/test_graph.py": "508d6394f185db6292ca716840f078485a9601f9fbddd203641d46bc489ce71d",
+    "tests/test_http.py": "0e8e1f4df768dd1daf70eb2e5dadcd142e3374617766ad5fb7c7dcadcb52c6d2",
+    "tests/test_jetson.py": "9dc2988e3e895fda019517d866743eab8febb8676f527e54501252d2d95f4f80",
+    "tests/test_live.py": "6c0673e6bfa06f35ae8e818e750e36d7c33aa4d5c468bac1592223a463129f3e",
+    "tests/test_multimodal.py": "eac7dd28ca4862ea81075e9152ed494f9ab87d73e1fcd662ae667628381f9674",
+    "tests/test_night.py": "7c3f12138c4d096782c846019590b606cfb7dbcc183b26f54b9414f4a93bf722",
+    "tests/test_quellen.py": "826f7745202895ed1167d63b300ccdaa37859896834e8597b29cbb2826d0c61f",
+    "tests/test_retry.py": "922556964801df4244181d2950061daba99d866f353912d2e9a7ed2daaf17598",
+    "tests/test_variants.py": "5dc7ef495d171f4ea63274d41136d7d4d3ff1aaf505184810cbd62d18c88d31f",
+    "util.py": "82aacfcadd2bdedc25fda1f1d0e324cc28935f884c910db4f78210f6b6579c87"
+  },
+  "models": {
+    "gemma4:e2b-it-qat": "07ea59a474013479c8b6b802bef095c40e964a1d776ba02f264c0e30e1aede0c",
+    "qwen3.5:4b-q4_K_M": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04"
+  },
+  "page_count": 9,
+  "pages": [],
+  "planned_pages": [
+    {
+      "pdf_page_1based": 7,
+      "pdf_sha256": "cf307bfd73ee389b63f39f59e959b781c0d0319a8a967c9908bde615bcce837e",
+      "retailer": "EDEKA"
+    },
+    {
+      "pdf_page_1based": 15,
+      "pdf_sha256": "cf307bfd73ee389b63f39f59e959b781c0d0319a8a967c9908bde615bcce837e",
+      "retailer": "EDEKA"
+    },
+    {
+      "pdf_page_1based": 22,
+      "pdf_sha256": "cf307bfd73ee389b63f39f59e959b781c0d0319a8a967c9908bde615bcce837e",
+      "retailer": "EDEKA"
+    },
+    {
+      "pdf_page_1based": 11,
+      "pdf_sha256": "13e49b6452cfbc596baf0549e92beeebc135d63a7396f07143fe5296790a79c4",
+      "retailer": "PENNY"
+    },
+    {
+      "pdf_page_1based": 25,
+      "pdf_sha256": "13e49b6452cfbc596baf0549e92beeebc135d63a7396f07143fe5296790a79c4",
+      "retailer": "PENNY"
+    },
+    {
+      "pdf_page_1based": 38,
+      "pdf_sha256": "13e49b6452cfbc596baf0549e92beeebc135d63a7396f07143fe5296790a79c4",
+      "retailer": "PENNY"
+    },
+    {
+      "pdf_page_1based": 8,
+      "pdf_sha256": "06e44a27e2df65d6469191b54151729f1cb9c679fb2e751dbce7101923708ca0",
+      "retailer": "REWE"
+    },
+    {
+      "pdf_page_1based": 16,
+      "pdf_sha256": "06e44a27e2df65d6469191b54151729f1cb9c679fb2e751dbce7101923708ca0",
+      "retailer": "REWE"
+    },
+    {
+      "pdf_page_1based": 26,
+      "pdf_sha256": "06e44a27e2df65d6469191b54151729f1cb9c679fb2e751dbce7101923708ca0",
+      "retailer": "REWE"
+    }
+  ],
+  "protocol": {
+    "all_measured_articles_audited": true,
+    "amount_role_owner_separate": true,
+    "automatic_production_import": false,
+    "double_page_matching": false,
+    "expected_amounts_in_model_prompts": false,
+    "local_ocr_stages": [
+      "coverage",
+      "context",
+      "detail",
+      "contrast",
+      "post_vision"
+    ],
+    "manual_offer_approval": false,
+    "max_vision_rounds": 2,
+    "new_vision_tasks": "coverage_objects_all_articles_and_disputes",
+    "old_assignments_imported": false,
+    "previous_full_audits_reused": false,
+    "recorded_observations_reused": false,
+    "vision_inputs": "original_pixels; declared text masks only for separate object mode",
+    "vision_models": 2
+  },
+  "purpose": "Frischer Neunseitenlauf mit OCR, Preisabdeckung, Objektbeschreibung und getrennten Zuordnungsbelegen",
+  "selection_frozen_before_inference": true,
+  "version": "0.5.9"
+}

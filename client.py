@@ -1,0 +1,189 @@
+"""One interactive installation, then detached autonomous local processing."""
+import fcntl,importlib.util,io,json,os,re,shlex,subprocess,sys,time,zipfile
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from util import ROOT,STATE,WORK,verify_inputs,verify_dataset
+from autonomy.common import VERSION,atomic,digest,read
+from autonomy.pipeline import analyse,initialize,bundle
+from autonomy.activity import register
+HOST='user@192.168.178.210'
+REMOTE='/home/user/.angebotsfinder-mehrseiten-059-stage'
+VAR='/var/lib/angebotsfinder-mehrseiten-059';APP='/opt/angebotsfinder-mehrseiten-059'
+
+
+def progress(text,state='running',**extra):
+    atomic(STATE/'status.json',dict(version=VERSION,state=state,text=text,updated=time.time(),**extra))
+
+
+def transport():
+    path=Path.home()/'jetson-whisper/deploy.py'
+    if not path.is_file():raise RuntimeError('Die vorhandene Jetson-Verbindung fehlt')
+    spec=importlib.util.spec_from_file_location('af_existing_ssh',path)
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    if module.HOST!=HOST or not hasattr(module,'Admin'):raise RuntimeError('Unbekannte bestehende SSH-Verbindung')
+    return module,module.Admin()
+
+
+def package():
+    data={p.name:p.read_bytes() for p in (ROOT/'jetson').iterdir() if p.is_file() and p.suffix in ('.py','.ttf','.txt')}
+    data['testplan.json']=(WORK/'testplan.json').read_bytes()
+    data['vision-plan.json']=(STATE/'vision-plan.json').read_bytes()
+    meta=read(STATE/'cpu-ready.json')
+    if digest(data['vision-plan.json'])!=meta['plan_sha256']:raise ValueError('Automatischer Prüfplan wurde verändert')
+    for p in read(WORK/'inputs/input.json'):data[p['file']]=(WORK/'inputs'/p['file']).read_bytes()
+    hashes={n:digest(b) for n,b in data.items()};jobid=digest(json.dumps(hashes,sort_keys=True).encode())
+    data['manifest.json']=json.dumps(hashes,sort_keys=True).encode();buffer=io.BytesIO()
+    with zipfile.ZipFile(buffer,'w',zipfile.ZIP_DEFLATED,compresslevel=3) as z:
+        for n,b in data.items():z.writestr(n,b)
+    path=STATE/'auftrag.zip';path.write_bytes(buffer.getvalue());atomic(STATE/'auftrag-id.json',{'id':jobid})
+    return path,digest(buffer.getvalue())
+
+
+def collected(raw,jobid):
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        names=z.namelist()
+        if len(names)!=len(set(names)) or len(names)>8000 or sum(i.file_size for i in z.infolist())>512*1024**2 or z.testzip():raise ValueError('Ungültiger Ergebnisumfang')
+        if any(not(n in ('bericht.json','status.json','control.json','Pruefsummen.json','control.jpg') or
+                   re.fullmatch(r's\d+-v-[a-f0-9]{20}-r[01]\.jpg',n)) for n in names):raise ValueError('Ungültiger Ergebnisdateiname')
+        hashes=json.loads(z.read('Pruefsummen.json'))
+        if set(hashes)!=set(names)-{'Pruefsummen.json'} or any(digest(z.read(n))!=sha for n,sha in hashes.items()):raise ValueError('Ergebnisprüfsumme falsch')
+        status=json.loads(z.read('status.json'))
+        if status.get('id')!=jobid:raise ValueError('Export gehört zu einem anderen Auftrag')
+        if 'bericht.json' in names and json.loads(z.read('bericht.json')).get('id')!=jobid:raise ValueError('Bericht gehört zu einem anderen Auftrag')
+        directory=STATE/'vision-evidence';directory.mkdir(exist_ok=True)
+        for name in names:
+            dest=directory/name
+            if dest.is_symlink():raise ValueError('Verknüpfter Ergebnispfad')
+            temp=dest.with_suffix('.tmp');temp.write_bytes(z.read(name));temp.replace(dest)
+    return status
+
+
+def launch(kind):
+    file=ROOT/'client.py' if kind=='collect' else ROOT/'autonomy/controller.py'
+    with (STATE/(kind+'.log')).open('ab',buffering=0) as log:
+        child=subprocess.Popen([sys.executable,'-I','-B','-u',str(file),kind],stdin=subprocess.DEVNULL,
+                               stdout=log,stderr=log,start_new_session=True,close_fds=True)
+        register(STATE,kind,child.pid)
+        return child
+
+
+def collect():
+    register(STATE,'collect')
+    with (STATE/'collector.lock').open('a') as lock:
+        try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:return
+        jobid=read(STATE/'auftrag-id.json')['id'];last_export=0;last_terminal=None
+        while True:
+            try:
+                options=read(STATE/'ssh.json')['options'];base=['ssh',*options,'-o','BatchMode=yes','-o','ConnectTimeout=8',HOST]
+                code='from pathlib import Path;print(Path('+repr(VAR+'/report.json')+').read_text())'
+                p=subprocess.run(base+['python3 -I -B -c '+shlex.quote(code)],capture_output=True,text=True,timeout=25)
+                if p.returncode:raise ConnectionError('Jetson vorübergehend nicht erreichbar; automatischer nächster Versuch')
+                status=json.loads(p.stdout)
+                if status.get('id')!=jobid:raise ValueError('Jetson meldet einen anderen Auftrag')
+                atomic(STATE/'jetson-status.json',status)
+                atomic(STATE/'connection-status.json',{'connected':True,'checked':time.time()})
+                progress(status.get('phase','Bildmodelle laufen'),stage='vision',jetson_state=status['status'],progress=status.get('progress',{}))
+                terminal=status['status'] in ('done','error','paused','restoration_pending','interrupted')
+                signature=[status['status'],status.get('finished')]
+                if time.monotonic()-last_export>120 or (terminal and signature!=last_terminal):
+                    p=subprocess.run(base+['python3 -I -B '+shlex.quote(APP+'/export.py')+' '+shlex.quote(REMOTE+'/diagnose.zip')],capture_output=True,text=True,timeout=90)
+                    if p.returncode:raise ConnectionError('Bildzwischenstand noch nicht abrufbar')
+                    local=STATE/'download.part'
+                    p=subprocess.run(['scp',*options,'-o','BatchMode=yes','-o','ConnectTimeout=8',HOST+':'+REMOTE+'/diagnose.zip',str(local)],capture_output=True,text=True,timeout=120)
+                    if p.returncode:raise ConnectionError('Abholung wird automatisch wiederholt')
+                    snap=collected(local.read_bytes(),jobid);local.unlink(missing_ok=True)
+                    last_export=time.monotonic();last_terminal=signature
+                    if snap.get('status')=='done' and not snap.get('restoration',{}).get('needed'):
+                        atomic(STATE/'jetson-status.json',snap)
+                        progress('Bildmodelle fertig · Widersprüche abgleichen und abschließend nachlesen')
+                        subprocess.run([sys.executable,'-I','-B','-u',str(ROOT/'autonomy/controller.py'),'finish'],check=True)
+                        return
+                if status['status']=='error' and not status.get('restoration',{}).get('needed'):
+                    progress('Bildnachprüfung angehalten: '+str(status.get('error')),state='error');bundle(STATE,WORK,code_root=ROOT);return
+            except (ConnectionError,subprocess.TimeoutExpired,OSError) as exc:
+                atomic(STATE/'connection-status.json',{'connected':False,'message':str(exc),'checked':time.time()})
+            except Exception as exc:
+                progress('Auswertung angehalten: '+str(exc),state='error');bundle(STATE,WORK,code_root=ROOT);return
+            time.sleep(8)
+
+
+def main():
+    if os.geteuid()==0:raise RuntimeError('Auf dem Server-Pi als user ohne sudo starten')
+    register(STATE,'client')
+    if not read(STATE/'complete.json'):
+        progress('Start läuft · Originalbelege prüfen und Webansicht vorbereiten',state='starting')
+    verify_inputs()
+    from start import preview
+    url=preview()
+    print('\nANGEBOTSFINDER · AUTOMATISCHE SELBSTPRÜFUNG 0.5.9',flush=True)
+    print('FORTSCHRITT UND ERGEBNIS: '+url,flush=True)
+    if read(STATE/'complete.json',{}).get('version')==VERSION:
+        print('ERKENNUNG BEENDET: Der gespeicherte Bericht zeigt verbleibende Befunde oder bestandene Belegprüfungen.',flush=True);return
+    from quellen import prepare_sources,SourceUnavailable
+    from fresh import prepare_observations
+    while not read(STATE/'dataset-ready.json'):
+        try:
+            sources=prepare_sources(ROOT,STATE,progress)
+            prepare_observations(ROOT,STATE,sources['pages'],progress)
+            plan=dict(read(ROOT/'testplan.json'),pages=sources['pages'],execution={'overnight_authorized':True,'paperless_windows':[{'start':'01:55','end':'04:15'}]})
+            plan['source_selection']={'mode':sources.get('mode','fixed_original_sources'),'plan_id':sources['plan_id']}
+            if sources.get('mode')=='uploaded_new_sources':
+                plan['source_selection']['selected_plan_sha256']=digest((STATE/'selected-sources-plan.json').read_bytes())
+            atomic(WORK/'testplan.json',plan)
+            verify_dataset();atomic(STATE/'dataset-ready.json',{'version':VERSION,'pages':9})
+        except SourceUnavailable as exc:
+            progress('Vollständige Originalprospekte noch nicht gefunden. Die Webansicht zeigt fehlende Quellen und nimmt PDF/ZIP-Uploads an.',state='waiting_for_sources',details=exc.details)
+            print('QUELLEN FEHLEN: '+str(exc)+'. Fortschrittsseite öffnen; Quellen können dort hochgeladen werden.',flush=True)
+            while not (STATE/'sources-changed').exists():time.sleep(2)
+            (STATE/'sources-changed').unlink(missing_ok=True)
+    verify_dataset();initialize(WORK,STATE)
+    analyse(WORK,STATE)
+    if not read(STATE/'cpu-ready.json'):
+        print('Lokale Nachprüfung läuft. Bis zum einmaligen Jetson-Start Terminal offen lassen.',flush=True)
+        child=launch('cpu')
+        while not read(STATE/'cpu-ready.json'):
+            if child.poll() is not None:
+                status=read(STATE/'status.json',{})
+                if status.get('state')=='resource_wait':
+                    print('Freier RAM wird erneut geprüft; gespeicherte Ausschnitte bleiben erhalten.',flush=True)
+                    time.sleep(20);child=launch('cpu');continue
+                with (STATE/'cpu.lock').open('a') as probe:
+                    try:fcntl.flock(probe,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                    except BlockingIOError:pass
+                    else:raise RuntimeError(status.get('text','Lokale Nachprüfung unerwartet beendet'))
+            time.sleep(1)
+    plan=read(STATE/'vision-plan.json',{})
+    if not plan.get('tasks'):
+        from autonomy.controller import finish
+        finish(WORK,STATE,skip_vision=True)
+        print('ERKENNUNG BEENDET: Alle bekannten Aufgaben sind lokal geprüft. Ergebnis im Weblink.',flush=True);return
+    progress('Lokale Nachprüfung beendet. Der einmalige Jetson-Start läuft im Terminal; dieses bis zur Startbestätigung offen lassen.',state='waiting_for_terminal')
+    print('JETSON-START: Gegebenenfalls SSH-/sudo-Passwort eingeben. Das Terminal bis zur Startbestätigung offen lassen.',flush=True)
+    module,admin=transport();admin.ssh('true');path,sha=package()
+    prepare='from pathlib import Path;p=Path('+repr(REMOTE)+');assert not p.is_symlink();p.mkdir(mode=0o700,exist_ok=True)'
+    admin.ssh('python3 -I -B -c '+shlex.quote(prepare))
+    module.call(['scp',*admin.options,str(path),HOST+':'+REMOTE+'/auftrag.zip'],tty=True)
+    code='from pathlib import Path;import hashlib,zipfile;p=Path('+repr(REMOTE)+');z=zipfile.ZipFile(p/"auftrag.zip");b=z.read("install.py");assert hashlib.sha256(b).hexdigest()=='+repr(digest((ROOT/'jetson/install.py').read_bytes()))+';(p/"install.py").write_bytes(b)'
+    admin.ssh('python3 -I -B -c '+shlex.quote(code))
+    print('Jetzt gegebenenfalls das Jetson-sudo-Passwort eingeben.',flush=True)
+    admin.ssh('sudo /usr/bin/python3 -I -B -u '+shlex.quote(REMOTE+'/install.py')+' '+shlex.quote(REMOTE+'/auftrag.zip')+' '+sha)
+    atomic(STATE/'ssh.json',{'options':list(admin.options),'updated':time.time()});os.chmod(STATE/'ssh.json',0o600)
+    launch('collect')
+    progress('Jetson gestartet · Fortschritt wird automatisch abgeholt',stage='vision')
+    print('ERKENNUNG LÄUFT: Selbstprüfung und Abholung laufen nun unabhängig vom Terminal weiter.',flush=True)
+    print('Offene Zuordnungen werden automatisch untersucht. Nachtjobs behalten Vorrang; Whisper wird danach wiederhergestellt.',flush=True)
+
+
+if __name__=='__main__':
+    STATE.mkdir(mode=0o700,parents=True,exist_ok=True)
+    try:
+        if sys.argv[1:]==['collect']:collect()
+        else:
+            with (STATE/'client.lock').open('a') as lock:
+                try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                except BlockingIOError:raise RuntimeError('Der Start läuft bereits in einem anderen Terminal') from None
+                main()
+    except Exception as exc:
+        progress('Start angehalten: '+str(exc),state='error')
+        print('START ANGEHALTEN: '+str(exc),flush=True);raise SystemExit(2)
