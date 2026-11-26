@@ -18,7 +18,7 @@ def main(archive,sha):
     if hashlib.sha256(raw).hexdigest()!=sha:raise ValueError('Übertragenes Paket verändert.')
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
         names=z.namelist()
-        if len(names)!=len(set(names)) or len(names)>2000 or any(Path(n).name!=n or n in ('.','..') for n in names) or sum(i.file_size for i in z.infolist())>1536*1024**2:raise ValueError('Ungültiger Auftrag.')
+        if len(names)!=len(set(names)) or len(names)>800 or any(Path(n).name!=n or n in ('.','..') for n in names) or sum(i.file_size for i in z.infolist())>384*1024**2:raise ValueError('Ungültiger Auftrag.')
         content={n:z.read(n) for n in names};manifest=json.loads(content.pop('manifest.json'))
     if set(content)!=set(manifest) or any(hashlib.sha256(b).hexdigest()!=manifest[n] for n,b in content.items()):raise ValueError('Auftragsdateien verändert.')
     jobid=hashlib.sha256(json.dumps(manifest,sort_keys=True).encode()).hexdigest()

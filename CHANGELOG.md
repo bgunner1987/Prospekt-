@@ -29,6 +29,9 @@ konkreten Fehlern nachgewiesen, danach behoben.
 * Hauptlauf ruft zuerst selbst ab; der Prüfsummen-/Upload-Weg aus 0.5.9 ist nur noch Rückfall.
 * Bindung an genau 9 Seiten / 3 Händler aufgehoben (N Seiten, beliebige Händler). Jetson-Auftragsgrenzen angehoben.
 * Bildmodell-Aufgaben: Vollprüfung bis 12 Seiten, darüber gezielt nur offene Befunde und Widersprüche.
+* Jetson-Speicher: Der Pi schickt nur Seiten mit Bildmodell-Aufgaben; Auftragsgrenze 384 MB / 800 Dateien
+  (das Installationsskript hält den Auftrag im RAM); die Ergebnisabholung nimmt Ausschnittbilder nur bis
+  48 MB mit, Bericht und Status immer vollständig.
 
 ## Messung
 

@@ -2,11 +2,21 @@
 import hashlib,json,re,sys,zipfile
 from pathlib import Path
 VAR=Path('/var/lib/angebotsfinder-mehrseiten-060')
-def main(target):
+CROP_BUDGET=48*1024**2  # Ausschnittbilder nur zur Diagnose; Bericht und Status immer vollständig.
+def main(target,crop_budget=CROP_BUDGET):
     data={'status.json':(VAR/'report.json').read_bytes()}
+    crops=[]
     for p in (VAR/'results').iterdir():
-        if p.is_file() and not p.is_symlink() and (p.name=='bericht.json' or re.fullmatch(r's\d+-v-[a-f0-9]{20}-r[01]\.jpg|control\.(?:json|jpg)',p.name)):
-            data[p.name]=p.read_bytes()
+        if not p.is_file() or p.is_symlink():continue
+        if p.name=='bericht.json' or re.fullmatch(r'control\.(?:json|jpg)',p.name):data[p.name]=p.read_bytes()
+        elif re.fullmatch(r's\d+-v-[a-f0-9]{20}-r[01]\.jpg',p.name):crops.append(p)
+    # Neueste Ausschnitte zuerst, bis zum festen Budget: begrenzt den RAM-Bedarf auf dem
+    # Jetson auch bei Wochenläufen mit vielen Seiten.
+    used=0
+    for p in sorted(crops,key=lambda p:(-p.stat().st_mtime,p.name)):
+        size=p.stat().st_size
+        if used+size>crop_budget:continue
+        data[p.name]=p.read_bytes();used+=size
     if sum(map(len,data.values()))>128*1024**2:raise ValueError('Ergebnisumfang überschritten.')
     data['Pruefsummen.json']=json.dumps({n:hashlib.sha256(b).hexdigest() for n,b in data.items()},sort_keys=True).encode()
     target=Path(target);temp=target.with_suffix('.part')

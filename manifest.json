@@ -101,8 +101,8 @@
       "sha256": "eeea4b9ba48f3741c28a8cf9d0e6ff9aadeed29ea2c1d76f5544738335b36169"
     },
     "client.py": {
-      "bytes": 14337,
-      "sha256": "e3c6fc50c571d2fef9959ecae27300c7f414fd9fcbcc379c58bcddbb275ddd0c"
+      "bytes": 14786,
+      "sha256": "163d176a32d097a30df224619970ec4ab6eac3773a6e9e361d83a583a0f4ed4b"
     },
     "core/server.py": {
       "bytes": 8251,
@@ -137,8 +137,8 @@
       "sha256": "a6f48aca85ff11bfc1628737c1c62406ed10e16a1da87187ee59f68904cbd35c"
     },
     "jetson/export.py": {
-      "bytes": 1064,
-      "sha256": "b38771db05aa981d89c3e4bd7eded90eb857baab84e049f5962c7de0b8ec97e0"
+      "bytes": 1597,
+      "sha256": "754be70e6bb1f3663e51035cc9fae263c988b906240bc2a6def3770111f2f863"
     },
     "jetson/focus_logic_0463.py": {
       "bytes": 7371,
@@ -153,8 +153,8 @@
       "sha256": "726a086c4246119ce029a133d858b34ebf2be232e3fb63a4bb344960a9f7d747"
     },
     "jetson/install.py": {
-      "bytes": 5492,
-      "sha256": "3d96ad6e2c0b128fb4662fd2bc6cd2d23f534a0e4faa6146f2412c616c64d340"
+      "bytes": 5490,
+      "sha256": "d49d09266fa178b99354dd13229bd37bb61c05f23197d995912ce1a2de161347"
     },
     "jetson/night.py": {
       "bytes": 5719,
@@ -298,7 +298,7 @@
     },
     "testplan.json": {
       "bytes": 8602,
-      "sha256": "2a3354a6a222c8ced75c664b372b1bee795b1a2430cf33155eb527fe9dc3ef09"
+      "sha256": "9a155f2f78f035ccaf7383c5b76366590575dce354d8177482a20f7a564cfae4"
     },
     "tests/fixtures/seed/baseline.json": {
       "bytes": 1405893,
@@ -345,8 +345,8 @@
       "sha256": "1f14304b2360c0ad51d81be4758e603296d5d6c2dd3433950ddbc592c30c9036"
     },
     "tests/test_delivery.py": {
-      "bytes": 5011,
-      "sha256": "98bac4bee449624532c44e2d1bcd829a6ed3490f7b518082e2774aebc3596a20"
+      "bytes": 5313,
+      "sha256": "0ada9c464dc2abdb577484d43d758574430de3501d66f535dd91a5d444127e07"
     },
     "tests/test_fresh.py": {
       "bytes": 8614,

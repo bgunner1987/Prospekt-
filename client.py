@@ -30,7 +30,12 @@ def package():
     data['vision-plan.json']=(STATE/'vision-plan.json').read_bytes()
     meta=read(STATE/'cpu-ready.json')
     if digest(data['vision-plan.json'])!=meta['plan_sha256']:raise ValueError('Automatischer Prüfplan wurde verändert')
-    for p in read(WORK/'inputs/input.json'):data[p['file']]=(WORK/'inputs'/p['file']).read_bytes()
+    # Nur Seiten mit Bildmodell-Aufgaben zum Jetson: weniger Übertragung und weniger RAM beim
+    # Entpacken dort (das Installationsskript hält den Auftrag vollständig im Speicher).
+    needed={t['original'] for t in read(STATE/'vision-plan.json',{}).get('tasks',[])}
+    for p in read(WORK/'inputs/input.json'):
+        if p['file'] in needed:data[p['file']]=(WORK/'inputs'/p['file']).read_bytes()
+    if sum(map(len,data.values()))>320*1024**2:raise ValueError('Jetson-Auftrag zu groß; Seitenauswahl verkleinern (quellen.json → auswahl)')
     hashes={n:digest(b) for n,b in data.items()};jobid=digest(json.dumps(hashes,sort_keys=True).encode())
     data['manifest.json']=json.dumps(hashes,sort_keys=True).encode();buffer=io.BytesIO()
     with zipfile.ZipFile(buffer,'w',zipfile.ZIP_DEFLATED,compresslevel=3) as z:

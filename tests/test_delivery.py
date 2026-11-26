@@ -41,19 +41,22 @@ class DatasetBoundaries(unittest.TestCase):
 
 
 class TransportBoundaries(unittest.TestCase):
- def test_package_carries_all_nine_images_and_binds_the_exact_plan(self):
+ def test_package_carries_only_pages_with_tasks_and_binds_the_exact_plan(self):
   with tempfile.TemporaryDirectory() as folder:
    state=Path(folder);work=state/'work';(work/'inputs').mkdir(parents=True)
    pages=[]
    for i in range(1,10):
     name=f'seite-{i}.jpg';(work/'inputs'/name).write_bytes(str(i).encode());pages.append({'file':name})
    atomic(work/'inputs/input.json',pages);atomic(work/'testplan.json',{'pages':pages,'models':{}})
-   atomic(state/'vision-plan.json',{'tasks':[]});atomic(state/'cpu-ready.json',{'plan_sha256':digest((state/'vision-plan.json').read_bytes())})
+   tasks=[{'id':'s2-v-1','original':'seite-2.jpg'},{'id':'s9-v-1','original':'seite-9.jpg'}]
+   atomic(state/'vision-plan.json',{'tasks':tasks});atomic(state/'cpu-ready.json',{'plan_sha256':digest((state/'vision-plan.json').read_bytes())})
    with patch.multiple(client,STATE=state,WORK=work):
     path,sha=client.package()
     self.assertEqual(digest(path.read_bytes()),sha)
     with zipfile.ZipFile(path) as z:
      manifest=json.loads(z.read('manifest.json'));self.assertIn('seite-9.jpg',manifest);self.assertIn('night.py',manifest)
+     # 0.6.0: nur Seiten mit Bildmodell-Aufgaben gehen zum Jetson (RAM beim Entpacken dort).
+     self.assertEqual(sorted(n for n in manifest if n.startswith('seite-')),['seite-2.jpg','seite-9.jpg'])
      self.assertEqual(len(json.loads(z.read('testplan.json'))['pages']),9)
      self.assertTrue(all(digest(z.read(n))==v for n,v in manifest.items()))
     atomic(state/'vision-plan.json',{'tasks':['changed']})
