@@ -287,6 +287,46 @@ class WeeklyFetchTests(unittest.TestCase):
         self.assertEqual([p['sha256'] for p in again['pages']], [p['sha256'] for p in result['pages']])
 
 
+class LinkExtractionTests(unittest.TestCase):
+    def test_alt_texts_ids_and_flags_are_not_links(self):
+        # Muster aus dem ersten echten Abruf auf dem Pi (ALDI Nord / Lidl).
+        html = ('<html><img alt="Entdecke alle ALDI Nord Prospekte online: ALDI Aktuell" data-title="Alle ALDI Nord Prospekte online blättern">'
+                '<input id="search-box-input-field" data-label="Search Filter"><div data-app="app-id=1238611143" data-flag="true" '
+                'data-id="69e68ef1-031c-48f1-a21c-3f4ae72b4a47" data-layer="dataLayerNext"></div>'
+                '<a href="/karriere/prospekt-jobs.html">Jobs</a><a href="/angebote.html">Angebote</a>'
+                '<a href="/prospekte/aldi-aktuell-kw48.html">ALDI Aktuell ansehen</a>'
+                '<a href="https://aldi-nord.publitas.com/kw48/">Prospekt blättern</a></html>').encode()
+        pdfs, follow, _ = abruf.extract(html, 'https://www.aldi-nord.de/prospekte.html', 'text/html')
+        self.assertEqual(follow[:2], ['https://www.aldi-nord.de/prospekte/aldi-aktuell-kw48.html', 'https://aldi-nord.publitas.com/kw48/'])
+        self.assertIn('https://www.aldi-nord.de/angebote.html', follow)
+        self.assertFalse([u for u in follow if ' ' in u or 'search-box' in u or u.endswith(('/true', '/dataLayerNext'))])
+        self.assertNotIn('https://www.aldi-nord.de/karriere/prospekt-jobs.html', follow)
+
+    def test_http_error_status_and_foreign_hosts_are_reported(self):
+        site = FakeRetailer()
+        try:
+            site.files['/start'] = (b'<a href="https://elsewhere.example/prospekt.pdf">PDF</a><a href="/prospekt">Prospekt</a>', 'text/html')
+            fetcher = abruf.Fetcher(['127.0.0.1'], sleep=0, verify=lambda url, allowed: abruf.check_https(url.replace('http://', 'https://'), allowed))
+            fetcher.verify = lambda url, allowed: url if url.startswith(site.base) else abruf.check_https(url, allowed)
+            found = abruf.discover({'start': [site.base + '/start']}, fetcher)
+            self.assertIn('elsewhere.example', found['fremde_hosts'])
+            self.assertEqual([a.get('status') for a in fetcher.log], [200, 404])
+        finally:
+            site.close()
+
+    def test_own_sources_file_extends_package_config(self):
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder)
+            (state / 'quellen-eigene.json').write_text(json.dumps({'haendler': {
+                'EDEKA': {'start': ['https://www.edeka-markt.example/handzettel.pdf'], 'hosts': ['edeka-markt.example']},
+                'NETTO': {'aktiv': True}}}))
+            config = woche.load_config(state)
+            self.assertEqual(config['haendler']['EDEKA']['start'][0], 'https://www.edeka-markt.example/handzettel.pdf')
+            self.assertIn('edeka.de', config['haendler']['EDEKA']['hosts'])
+            self.assertIn('edeka-markt.example', config['haendler']['EDEKA']['hosts'])
+            self.assertTrue(config['haendler']['NETTO']['aktiv'])
+
+
 class ReselectionTests(unittest.TestCase):
     def test_select_skips_pages_without_offers_and_spreads(self):
         pages = [{'retailer': 'LIDL', 'pdf_sha256': 'a' * 64, 'pdf_page_1based': n} for n in range(1, 21)]

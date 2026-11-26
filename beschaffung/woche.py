@@ -159,9 +159,35 @@ def run(state, sources_path=None, only=None, fitz=None, fetcher_factory=None, to
         return _run(state, sources_path, only, fitz, fetcher_factory, today, log)
 
 
+def load_config(state, sources_path=None):
+    """Paketkonfiguration plus eigene Ergänzungen aus <zustand>/quellen-eigene.json.
+
+    Die Programmdateien sind per Prüfsumme geschützt. Eigene Startadressen (z. B. die
+    Handzettel-Seite eines bestimmten Markts) gehören deshalb in den Zustandsordner:
+      {"haendler": {"EDEKA": {"start": ["https://…"], "hosts": ["…"]}, "NETTO": {"aktiv": true}}}
+    Eigene Startadressen werden zuerst versucht; Hosts werden ergänzt.
+    """
+    config = read_json(sources_path or HERE / 'quellen.json')
+    own = read_json(Path(state) / 'quellen-eigene.json', {}) or {}
+    for retailer, extra in (own.get('haendler') or {}).items():
+        if not isinstance(extra, dict):
+            continue
+        base = config['haendler'].setdefault(retailer, {'aktiv': True, 'start': [], 'hosts': [], 'erkennung': [retailer.lower()]})
+        if extra.get('start'):
+            base['start'] = list(dict.fromkeys(list(extra['start']) + base.get('start', [])))
+        if extra.get('hosts'):
+            base['hosts'] = list(dict.fromkeys(base.get('hosts', []) + list(extra['hosts'])))
+        for key in ('aktiv', 'erkennung', 'min_seiten', 'max_anfragen', 'tiefe'):
+            if key in extra:
+                base[key] = extra[key]
+    if own.get('viewer_hosts'):
+        config['viewer_hosts'] = list(dict.fromkeys(config.get('viewer_hosts', []) + list(own['viewer_hosts'])))
+    return config
+
+
 def _run(state, sources_path, only, fitz, fetcher_factory, today, log):
     archive = state / 'archiv'
-    config = read_json(sources_path or HERE / 'quellen.json')
+    config = load_config(state, sources_path)
     if fitz is None:
         # Dieselbe private PDF-Laufzeit wie der Hauptlauf (wird bei Bedarf installiert).
         from quellen import _fitz
@@ -175,7 +201,8 @@ def _run(state, sources_path, only, fitz, fetcher_factory, today, log):
             continue
         entry = {'status': 'keine_quelle', 'pdfs': [], 'abgelehnt': [], 'fehler': []}
         report['haendler'][retailer] = entry
-        fetcher = (fetcher_factory or Fetcher)(source.get('hosts', []), max_requests=source.get('max_anfragen', 30))
+        hosts = list(dict.fromkeys(source.get('hosts', []) + config.get('viewer_hosts', [])))
+        fetcher = (fetcher_factory or Fetcher)(hosts, max_requests=source.get('max_anfragen', 30))
         try:
             found = discover(source, fetcher, max_depth=source.get('tiefe', 2))
         except FetchError as exc:
@@ -183,6 +210,8 @@ def _run(state, sources_path, only, fitz, fetcher_factory, today, log):
             continue
         entry['abrufe'] = fetcher.log
         entry['fehler'] += found['errors']
+        entry['kandidaten'] = found.get('kandidaten', {})
+        entry['fremde_hosts'] = found.get('fremde_hosts', {})
         candidates = list(found['pdfs'])
         # Seitenbildfolgen nur, wenn kein PDF gefunden wurde.
         sequences = sorted(found['sequences'], key=len, reverse=True)
@@ -331,15 +360,41 @@ def select(job, mode='alle', per_retailer=3, done=(), density=None, min_prices=M
     return chosen
 
 
+def summary(state):
+    """Lesbare Zusammenfassung des letzten Abrufs (zum Kopieren in den Chat)."""
+    report = read_json(Path(state) / 'archiv' / 'letzter-abruf.json')
+    if not report:
+        return 'Noch kein Abruf protokolliert.'
+    out = [f"Abruf {report['woche']} · neue Seiten {report['neue_seiten']} · unverändert {report['unveraenderte_seiten']}"]
+    for retailer, e in report['haendler'].items():
+        out.append(f"== {retailer}: {e['status']}")
+        for a in e.get('abrufe', [])[:12]:
+            out.append(f"   {a.get('status')} {a.get('server', '')} {a.get('url', '')[:110]} {a.get('error', '')[:70]}".rstrip())
+        for url, k in list(e.get('kandidaten', {}).items())[:3]:
+            out.append(f"   Kandidaten auf {url[:80]}: PDFs {len(k['pdfs'])}, Bildfolgen {k['bildfolgen']}")
+            for link in k['links'][:8]:
+                out.append(f"      -> {link[:120]}")
+        for host, url in list(e.get('fremde_hosts', {}).items())[:8]:
+            out.append(f"   übersprungener fremder Host: {host} ({url[:90]})")
+        for r in e.get('abgelehnt', [])[:5]:
+            out.append(f"   abgelehnt: {r['grund']} ({r['url'][:90]})")
+        for p in e.get('pdfs', [])[:3]:
+            out.append(f"   PDF {p.get('status')}: {p.get('pages', '?')} Seiten {p.get('valid_from')}–{p.get('valid_to')} {p.get('url', '')[:90]}")
+    return '\n'.join(out)
+
+
 def main():
     ap = argparse.ArgumentParser(description='Prospekte selbstständig abrufen und archivieren')
     ap.add_argument('--zustand', required=True)
     ap.add_argument('--quellen')
     ap.add_argument('--nur')
+    ap.add_argument('--bericht', action='store_true', help='nur den letzten Abruf zusammenfassen')
     args = ap.parse_args()
+    if args.bericht:
+        print(summary(args.zustand))
+        return
     report = run(args.zustand, args.quellen, set(args.nur.split(',')) if args.nur else None)
-    print(json.dumps({'woche': report['woche'], 'neue_seiten': report['neue_seiten'], 'unveraenderte_seiten': report['unveraenderte_seiten'],
-                      'auftrag': report.get('auftrag'), 'haendler': {r: e['status'] for r, e in report['haendler'].items()}}, ensure_ascii=False))
+    print(summary(args.zustand))
 
 
 if __name__ == '__main__':

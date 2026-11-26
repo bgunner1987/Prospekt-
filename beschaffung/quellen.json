@@ -4,7 +4,8 @@
     "PENNY": {
       "aktiv": true,
       "start": [
-        "https://www.penny.de/angebote/prospekte"
+        "https://www.penny.de/angebote",
+        "https://www.penny.de/"
       ],
       "hosts": [
         "penny.de"
@@ -12,12 +13,16 @@
       "erkennung": [
         "penny"
       ],
-      "min_seiten": 6
+      "min_seiten": 6,
+      "tiefe": 3,
+      "max_anfragen": 40
     },
     "REWE": {
       "aktiv": true,
       "start": [
-        "https://www.rewe.de/angebote/handzettel/"
+        "https://www.rewe.de/angebote/handzettel/",
+        "https://www.rewe.de/angebote/",
+        "https://www.rewe.de/"
       ],
       "hosts": [
         "rewe.de",
@@ -27,12 +32,15 @@
         "rewe"
       ],
       "min_seiten": 6,
-      "_markt": "REWE-Prospekte sind marktbezogen. Falls die Startseite einen Markt verlangt, hier die Handzettel-Adresse des Markts für 21354 Bleckede eintragen."
+      "_markt": "REWE-Prospekte sind marktbezogen. Falls die Startseite einen Markt verlangt, hier die Handzettel-Adresse des Markts für 21354 Bleckede eintragen.",
+      "tiefe": 3,
+      "max_anfragen": 40
     },
     "EDEKA": {
       "aktiv": true,
       "start": [
-        "https://www.edeka.de/eh/angebote.jsp"
+        "https://www.edeka.de/eh/angebote.jsp",
+        "https://www.edeka.de/"
       ],
       "hosts": [
         "edeka.de"
@@ -41,7 +49,9 @@
         "edeka"
       ],
       "min_seiten": 6,
-      "_markt": "EDEKA-Handzettel sind marktbezogen (z. B. EDEKA Schreib). Marktseite als zusätzliche Startadresse eintragen."
+      "_markt": "EDEKA-Handzettel sind marktbezogen (z. B. EDEKA Schreib). Marktseite als zusätzliche Startadresse eintragen.",
+      "tiefe": 3,
+      "max_anfragen": 40
     },
     "LIDL": {
       "aktiv": true,
@@ -55,12 +65,15 @@
       "erkennung": [
         "lidl"
       ],
-      "min_seiten": 6
+      "min_seiten": 6,
+      "tiefe": 3,
+      "max_anfragen": 40
     },
     "ALDI_NORD": {
       "aktiv": true,
       "start": [
-        "https://www.aldi-nord.de/prospekte.html"
+        "https://www.aldi-nord.de/prospekte.html",
+        "https://www.aldi-nord.de/"
       ],
       "hosts": [
         "aldi-nord.de"
@@ -68,7 +81,9 @@
       "erkennung": [
         "aldi"
       ],
-      "min_seiten": 6
+      "min_seiten": 6,
+      "tiefe": 3,
+      "max_anfragen": 40
     },
     "NETTO": {
       "aktiv": false,
@@ -81,7 +96,9 @@
       "erkennung": [
         "netto"
       ],
-      "min_seiten": 6
+      "min_seiten": 6,
+      "tiefe": 3,
+      "max_anfragen": 40
     },
     "ROSSMANN": {
       "aktiv": false,
@@ -94,7 +111,9 @@
       "erkennung": [
         "rossmann"
       ],
-      "min_seiten": 4
+      "min_seiten": 4,
+      "tiefe": 3,
+      "max_anfragen": 40
     }
   },
   "zeitplan": {
@@ -111,5 +130,14 @@
     "nur_angebotsseiten": true,
     "mindestpreise_je_seite": 4,
     "_modi": "stichprobe = je Händler 3 neue, bisher unbenutzte Angebotsseiten (Bewertungslauf); alle = sämtliche neuen Seiten der Woche. nur_angebotsseiten: Seiten mit weniger als mindestpreise_je_seite gedruckten Preisen (Titel, Rezepte, Coupons) werden übersprungen."
-  }
+  },
+  "viewer_hosts": [
+    "publitas.com",
+    "issuu.com",
+    "yumpu.com",
+    "flippingbook.com",
+    "blaetterkatalog.de"
+  ],
+  "_viewer_hosts": "Plattformen, auf denen Händler Prospekte einbetten. Nur erreichbar über Links von Händlerseiten; ein PDF muss den Händlernamen enthalten.",
+  "_eigene_quellen": "Eigene Startadressen (z. B. Handzettel-Seite eines Markts) in ~/angebotsfinder-mehrseiten-060/zustand/quellen-eigene.json eintragen, Format siehe README."
 }

@@ -3,7 +3,7 @@
   "version": "0.6.0",
   "date": "2026-11-26",
   "validation": "automated_checks_required_before_delivery",
-  "test_count": 181,
+  "test_count": 184,
   "tests_command": "python3 -W ignore::DeprecationWarning -B -m unittest discover -s tests -q",
   "previous_version_tests_passing": true,
   "recorded_real_pages_anchor_oracle": "35/35 (sechs echte Altseiten PENNY/REWE/EDEKA)",
@@ -18,6 +18,7 @@
   "notes": [
     "Die Händler-Startadressen konnten in der Entwicklungsumgebung nicht abgerufen werden (Netzwerkrichtlinie).",
     "Prüfstandswerte messen OCR, Layout und Zuordnung auf synthetischen Seiten; sie sind kein Nachweis der Quote auf echten Prospekten.",
-    "Die ZIP muss ihre eigene CRC, das vollständige SHA-Manifest und die vollständige Testsuite im entpackten Zustand bestehen."
+    "Die ZIP muss ihre eigene CRC, das vollständige SHA-Manifest und die vollständige Testsuite im entpackten Zustand bestehen.",
+    "Erster echter Abruf (26.11.2026, Pi): LIDL geliefert; ALDI Nord Link-Sammler-Fehler und PENNY-404 behoben; REWE und EDEKA antworten mit 403 (Zugriffssperre, wird nicht umgangen)."
   ]
 }

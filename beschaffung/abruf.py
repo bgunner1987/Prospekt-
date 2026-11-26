@@ -107,6 +107,11 @@ class Fetcher:
             raise
         except Exception as exc:  # Netzfehler, HTTP-Fehler, Zeitüberschreitung
             entry['error'] = type(exc).__name__ + ': ' + str(exc)[:200]
+            if getattr(exc, 'code', None):
+                # HTTP-Status und Server für die Diagnose (z. B. 403 durch eine Zugriffssperre).
+                entry['status'] = exc.code
+                headers = getattr(exc, 'headers', None) or {}
+                entry['server'] = (headers.get('Server') or '')[:60]
             raise FetchError(entry['error']) from exc
         finally:
             entry['seconds'] = round(time.monotonic() - started, 2)
@@ -139,6 +144,27 @@ class _Links(HTMLParser):
             self._anchor = None
 
 
+STRONG = re.compile(r'prospekt|handzettel|flyer|leaflet|bl(?:ae|ä)tter|katalog|beilage', re.I)
+WEAK = re.compile(r'angebot|magazin|wochen|aktuell', re.I)
+AVOID = re.compile(r'login|konto|account|karriere|jobs?\b|newsletter|rezept|impressum|datenschutz|kontakt|cookie|app-?store|play\.google', re.I)
+
+
+def looks_like_url(value):
+    """Nur echte Adressen, keine Bildbeschreibungen, Element-IDs oder Schalterwerte."""
+    if not value or len(value) > 2000 or re.search(r'[\s\x00-\x1f<>"{}|\\^`]', value):
+        return False
+    if re.match(r'(?:https?:)?//|/|\./|\.\./', value):
+        return True
+    return '/' in value or bool(re.search(r'\.(?:pdf|html?|jsp|php|aspx?|json)(?:$|[?#])', value, re.I))
+
+
+def link_score(url, context=''):
+    """Relevanz eines Links für die Prospektsuche (0 = nicht folgen)."""
+    if AVOID.search(url):
+        return 0
+    return 3 * bool(STRONG.search(url)) + 2 * bool(STRONG.search(context)) + bool(WEAK.search(url)) + .5 * bool(WEAK.search(context))
+
+
 def _clean(value):
     return html.unescape(value).replace('\\/', '/').replace('\\u002F', '/').strip()
 
@@ -168,15 +194,20 @@ def extract(raw, base, content_type=''):
             parser.feed(text)
         except Exception:
             pass
+        scored = {}
         for value, context in parser.links:
             value = _clean(value)
-            if value.startswith(('javascript:', 'mailto:', 'tel:', '#')):
+            if value.startswith(('javascript:', 'mailto:', 'tel:', '#', 'data:')) or not looks_like_url(value):
                 continue
-            url = urljoin(base, value)
+            url = urljoin(base, value).split('#')[0]
             if re.search(r'\.pdf(?:$|[?#])', url, re.I):
                 add(pdfs, url)
-            elif KEYWORDS.search(url) or KEYWORDS.search(context):
-                add(follow, url)
+                continue
+            score = link_score(url, context)
+            if score > 0:
+                scored[url] = max(score, scored.get(url, 0))
+        for url in sorted(scored, key=lambda u: (-scored[u], len(u))):
+            add(follow, url)
         # Eingebettete JSON-Zustände (z. B. __NEXT_DATA__) mit Viewer-Adressen.
         for m in re.finditer(r'<script[^>]*type=["\']application/(?:ld\+)?json["\'][^>]*>(.*?)</script>', text, re.S | re.I):
             try:
@@ -216,7 +247,7 @@ def _walk_json(node, base, pdfs, follow, sequences, key=''):
             _walk_json(v, base, pdfs, follow, sequences, key)
     elif isinstance(node, str):
         value = _clean(node)
-        if re.match(r'https?://|/', value):
+        if re.match(r'https?://|/', value) and looks_like_url(value):
             url = urljoin(base, value)
             if re.search(r'\.pdf(?:$|[?#])', url, re.I) or 'pdf' in key.lower() and url.startswith('http'):
                 if url not in pdfs:
@@ -233,7 +264,7 @@ def discover(source, fetcher, max_depth=2):
     """
     queue = [(u, 0) for u in source.get('start', [])]
     seen, pdf_seen = set(), set()
-    found = {'pdfs': [], 'sequences': [], 'visited': [], 'errors': []}
+    found = {'pdfs': [], 'sequences': [], 'visited': [], 'errors': [], 'kandidaten': {}, 'fremde_hosts': {}}
     while queue and fetcher.requests < fetcher.max_requests:
         url, depth = queue.pop(0)
         if url in seen:
@@ -250,10 +281,16 @@ def discover(source, fetcher, max_depth=2):
             continue
         pdfs, follow, sequences = extract(raw, final, kind)
         found['sequences'] += sequences
+        found['kandidaten'][final] = {'pdfs': pdfs[:10], 'links': follow[:15], 'bildfolgen': [len(q) for q in sequences][:5]}
         for pdf in pdfs:
             if pdf in pdf_seen or fetcher.requests >= fetcher.max_requests:
                 continue
             pdf_seen.add(pdf)
+            try:
+                fetcher.verify(pdf, fetcher.allowed)
+            except FetchError:
+                found['fremde_hosts'].setdefault(urlsplit(pdf).hostname or '?', pdf[:160])
+                continue
             try:
                 data, pdf_final, _ = fetcher.get(pdf, MAX_PDF_BYTES)
                 if data[:5] == b'%PDF-':
@@ -261,11 +298,17 @@ def discover(source, fetcher, max_depth=2):
             except FetchError as exc:
                 found['errors'].append({'url': pdf, 'error': str(exc)})
         if depth < max_depth:
-            for nxt in follow[:source.get('max_links', 12)]:
+            taken = 0
+            for nxt in follow:
+                if taken >= source.get('max_links', 12):
+                    break
                 try:
                     fetcher.verify(nxt, fetcher.allowed)
                 except FetchError:
+                    host = urlsplit(nxt).hostname or '?'
+                    found['fremde_hosts'].setdefault(host, nxt[:160])
                     continue
+                taken += 1
                 if nxt not in seen:
                     queue.append((nxt, depth + 1))
     return found

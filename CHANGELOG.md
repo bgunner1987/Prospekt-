@@ -43,6 +43,10 @@ konkreten Fehlern nachgewiesen, danach behoben.
 * Jetson: Folgeauftrag in derselben Version möglich (abgeschlossener Auftrag wird abgelegt, laufender eigener
   geordnet gestoppt; bei ausstehender Whisper-Wiederherstellung wird nichts überschrieben).
 * Webansicht eines früheren Pakets wird beim Start erkannt (Code-Fingerabdruck) und ersetzt.
+* Erster echter Abruf auf dem Pi ausgewertet: Link-Sammler hielt Bildbeschreibungen und Element-IDs für Adressen
+  (ALDI Nord) → nur echte Adressen, nach Relevanz sortiert, Karriere/Login/Rezepte ausgeschlossen; PENNY-Startpfad
+  war falsch (404) → Suche zusätzlich ab Start- und Angebotsseite; HTTP-Status, Server, Kandidaten und übersprungene
+  fremde Hosts im Abrufbericht; `--bericht`; eigene Quellen in `zustand/quellen-eigene.json`; Prospekt-Viewer-Hosts.
 * Die Versionsnummer bleibt 0.6.0, damit Archiv, verwendete Seiten und Jetson-Einheit weiter genutzt werden.
 
 ## Messung

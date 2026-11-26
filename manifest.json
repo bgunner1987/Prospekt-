@@ -5,20 +5,20 @@
       "sha256": "210eccb0b0807a8aeeedb2d7657d3daa64980a240b1d92badd27a73fcc167ee5"
     },
     "CHANGELOG.md": {
-      "bytes": 5231,
-      "sha256": "55a363ce2d5c7245da6c929a89c0237812f73a0fd956e354f81f851332108620"
+      "bytes": 5700,
+      "sha256": "232f8906b7afda1245c3c6b95238285bf80e50c965734bb320fa3be23f25b09c"
     },
     "README.md": {
-      "bytes": 8725,
-      "sha256": "96b48e5ed7f202ccc2213da0b20bffd6001b5a09a3e3754a42d26110fff511b9"
+      "bytes": 9580,
+      "sha256": "8839eab6679c83d4704b9b8901ee0342c90de38d517755caeb2d7322b75da51f"
     },
     "REVIEW.md": {
       "bytes": 7374,
       "sha256": "7be4fd8a2cf2700e86a23272a7483311400c1ed459614e93e43048aeca83183b"
     },
     "VALIDIERUNG.json": {
-      "bytes": 1292,
-      "sha256": "14dd96417e1ab2b6b5a2fa68eed0ddeb28cd3a96cddfe60e78d2012cbf301dda"
+      "bytes": 1478,
+      "sha256": "54e98d60bb0dfedfd43e2da57598ef8928802e9ddba2a648ac8a721eb7abdcf4"
     },
     "autonomy/__init__.py": {
       "bytes": 0,
@@ -81,16 +81,16 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "beschaffung/abruf.py": {
-      "bytes": 12074,
-      "sha256": "205724512774ce4862ab002f8e2b870a21975cb6b4f19735b30f8d37813be2ef"
+      "bytes": 14247,
+      "sha256": "937b53d130d7dd032bb6a71690b5426d8f1f9414ef569c21e8e895b40d3c10af"
     },
     "beschaffung/quellen.json": {
-      "bytes": 2915,
-      "sha256": "ba2787cd2704082c89e5e83ceaa9440a0ae47667f503d960d3e0267aa5da7250"
+      "bytes": 3859,
+      "sha256": "fc1ab7845d9c5967b07563b16462c3321517d118d1b248063185335ddd630c07"
     },
     "beschaffung/woche.py": {
-      "bytes": 15826,
-      "sha256": "ad9728171a7331ab706c7d324bae52e42a6cfee5ad9d98c08cea6edb4f3dcedc"
+      "bytes": 18751,
+      "sha256": "3b1b77a553cb0894f4415785cc168300f6c175c342a24f0b54fe6a9a3c4d5f91"
     },
     "beschaffung/zeitplan.py": {
       "bytes": 2662,
@@ -302,7 +302,7 @@
     },
     "testplan.json": {
       "bytes": 8692,
-      "sha256": "7fa3eb07a50f6807cdb7459e18de306d94a57915df46d08296f5c2eb8c871620"
+      "sha256": "547a79f6626f975dfc74ec1122a297fb66b965ddf60d2587cbc490341b5e236e"
     },
     "tests/fixtures/seed/baseline.json": {
       "bytes": 1405893,
@@ -337,8 +337,8 @@
       "sha256": "adbf446b8928607bb98602aa681443e1a6ceecf225b079db4cdaa11ff7622921"
     },
     "tests/test_060.py": {
-      "bytes": 23800,
-      "sha256": "5a14dd966f5967badc2b21253c66e04abad1ec5c57deb7989951985e41c8d459"
+      "bytes": 26769,
+      "sha256": "431ec967d3d48ae149f9961dfa7899fe5cef597ae90435d6ee82f9b7dd470aac"
     },
     "tests/test_autonomy.py": {
       "bytes": 10841,

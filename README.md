@@ -44,6 +44,20 @@ erlaubte Hosts und Erkennungswörter in `beschaffung/quellen.json`:
 6. Neue Seiten werden als Auftrag abgelegt. Der Abruf läuft Mo–Sa zweimal täglich, damit auch
    später veröffentlichte Prospekte (z. B. REWE) erfasst werden.
 
+**Eigene Startadressen:** Die Programmdateien sind per Prüfsumme geschützt. Zusätzliche Adressen (z. B. die
+Handzettel-Seite eines bestimmten Markts oder ein Prospekt-PDF-Link) gehören in
+`~/angebotsfinder-mehrseiten-060/zustand/quellen-eigene.json` und werden vor den mitgelieferten versucht:
+
+```json
+{"haendler": {"EDEKA": {"start": ["https://…/handzettel"], "hosts": ["beispiel-markt.de"]},
+              "NETTO": {"aktiv": true}}}
+```
+
+**Abrufbericht:** `python3 -I -B <paketordner>/beschaffung/woche.py --zustand ~/angebotsfinder-mehrseiten-060/zustand --bericht`
+zeigt je Händler Anfragen mit Status und Server, gefundene Prospekt-Kandidaten, übersprungene fremde Hosts und
+abgelehnte PDFs. `--nur PENNY,ALDI_NORD` (ohne `--bericht`) ruft gezielt einzelne Händler ab.
+Zugriffssperren (HTTP 403) werden protokolliert, aber nicht umgangen.
+
 **Nur Angebotsseiten:** Vor der Auswahl zählt der Pi die gedruckten Preise je Seite (aus dem PDF-Text, sonst mit
 einer einzelnen Schnell-OCR). Seiten mit weniger als 4 Preisen (Titel, Rezepte, Marken-, Coupon- und Serviceseiten)
 werden übersprungen. Geprüft wird über den Prospekt verteilt, bis je Händler genug Angebotsseiten gefunden sind.
@@ -104,7 +118,7 @@ Eigener Pi-Zustand: `~/angebotsfinder-mehrseiten-060/zustand/`. Eigene Jetson-Ei
 
 ## Was wurde geprüft – und was nicht
 
-* 181 automatisierte Tests (156 aus 0.5.9 + 25 neue), alle bestanden. Darunter das Regressionsorakel mit
+* 184 automatisierte Tests (156 aus 0.5.9 + 28 neue), alle bestanden. Darunter das Regressionsorakel mit
   35/35 Preisankern auf sechs echten Altseiten (PENNY, REWE, EDEKA).
 * **Prüfstand** (`pruefstand/`): echte OCR- und Zuordnungskette auf synthetischen Prospektseiten mit
   exakt bekannter Referenz, inklusive eines zurückgehaltenen Seitensatzes, der nicht zur Entwicklung verwendet wurde.
