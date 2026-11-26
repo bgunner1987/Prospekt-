@@ -44,6 +44,19 @@ erlaubte Hosts und Erkennungswörter in `beschaffung/quellen.json`:
 6. Neue Seiten werden als Auftrag abgelegt. Der Abruf läuft Mo–Sa zweimal täglich, damit auch
    später veröffentlichte Prospekte (z. B. REWE) erfasst werden.
 
+**Nur Angebotsseiten:** Vor der Auswahl zählt der Pi die gedruckten Preise je Seite (aus dem PDF-Text, sonst mit
+einer einzelnen Schnell-OCR). Seiten mit weniger als 4 Preisen (Titel, Rezepte, Marken-, Coupon- und Serviceseiten)
+werden übersprungen. Geprüft wird über den Prospekt verteilt, bis je Händler genug Angebotsseiten gefunden sind.
+Ergebnis je Seite: `zustand/angebotsdichte.json`. Alle Aufträge der aktuellen Woche werden zusammengeführt
+(Händler, die später veröffentlichen, kommen hinzu).
+
+**Andere Seiten auswählen:** Knopf „Andere Seiten auswählen“ auf der Webseite (oder
+`touch ~/angebotsfinder-mehrseiten-060/zustand/neue-auswahl-angefordert`), danach den Startblock erneut ausführen.
+Der bisherige Lauf wird nach `zustand/fruehere-laeufe/` verschoben, seine Seiten gelten als verwendet und werden
+nicht erneut gewählt. Archiv, Laufzeiten und OCR-Speicherpunkte bleiben erhalten. Auf dem Jetson wird ein
+abgeschlossener eigener Auftrag nach `/var/lib/angebotsfinder-mehrseiten-060/fruehere/` verschoben, ein laufender
+eigener Auftrag geordnet angehalten (Whisper-Wiederherstellung wie gewohnt). Modell-Speicherpunkte bleiben erhalten.
+
 **Wichtig – noch nicht live geprüft:** Die Startadressen in `quellen.json` konnten in der
 Entwicklungsumgebung nicht abgerufen werden (Netzwerk dort gesperrt). Der Abruf ist gegen einen
 lokalen Testserver geprüft, der Händlerauftritte mit PDF-Link, eingebettetem PDF und JSON-Seitenbildliste
@@ -91,7 +104,7 @@ Eigener Pi-Zustand: `~/angebotsfinder-mehrseiten-060/zustand/`. Eigene Jetson-Ei
 
 ## Was wurde geprüft – und was nicht
 
-* 174 automatisierte Tests (156 aus 0.5.9 + 18 neue), alle bestanden. Darunter das Regressionsorakel mit
+* 181 automatisierte Tests (156 aus 0.5.9 + 25 neue), alle bestanden. Darunter das Regressionsorakel mit
   35/35 Preisankern auf sechs echten Altseiten (PENNY, REWE, EDEKA).
 * **Prüfstand** (`pruefstand/`): echte OCR- und Zuordnungskette auf synthetischen Prospektseiten mit
   exakt bekannter Referenz, inklusive eines zurückgehaltenen Seitensatzes, der nicht zur Entwicklung verwendet wurde.

@@ -116,6 +116,11 @@ def collect():
 def main():
     if os.geteuid()==0:raise RuntimeError('Auf dem Server-Pi als user ohne sudo starten')
     register(STATE,'client')
+    from laufwechsel import archive_run
+    moved=archive_run(STATE)
+    if moved:
+        print('NEUE SEITENAUSWAHL: Bisheriger Lauf archiviert unter '+str(moved),flush=True)
+        progress('Neue Seitenauswahl · bisheriger Lauf archiviert, andere Angebotsseiten werden gesucht',state='starting')
     if not read(STATE/'complete.json'):
         progress('Start läuft · Originalbelege prüfen und Webansicht vorbereiten',state='starting')
     verify_inputs()

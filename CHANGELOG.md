@@ -33,6 +33,18 @@ konkreten Fehlern nachgewiesen, danach behoben.
   (das Installationsskript hält den Auftrag im RAM); die Ergebnisabholung nimmt Ausschnittbilder nur bis
   48 MB mit, Bericht und Status immer vollständig.
 
+## Nachtrag: Angebotsseiten und Neuauswahl
+
+* Seitenauswahl nur unter Angebotsseiten (≥ 4 gedruckte Preise je Seite; PDF-Text, sonst Schnell-OCR),
+  über den Prospekt verteilt; Händler ohne Angebotsseiten tragen nichts bei.
+* Alle Aufträge der jüngsten Woche werden zusammengeführt (vorher nur der jüngste Auftrag).
+* „Andere Seiten auswählen“: Webknopf bzw. Anforderungsdatei; beim nächsten Start werden eigene Prozesse beendet,
+  der Lauf archiviert, seine Seiten als verwendet markiert (`laufwechsel.py`).
+* Jetson: Folgeauftrag in derselben Version möglich (abgeschlossener Auftrag wird abgelegt, laufender eigener
+  geordnet gestoppt; bei ausstehender Whisper-Wiederherstellung wird nichts überschrieben).
+* Webansicht eines früheren Pakets wird beim Start erkannt (Code-Fingerabdruck) und ersetzt.
+* Die Versionsnummer bleibt 0.6.0, damit Archiv, verwendete Seiten und Jetson-Einheit weiter genutzt werden.
+
 ## Messung
 
 * `pruefstand/erzeugen.py`, `lauf.py`, `auswerten.py`: echte OCR- und Zuordnungskette auf Seiten mit exakter Referenz;

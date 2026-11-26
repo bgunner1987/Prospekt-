@@ -133,14 +133,27 @@ class ContradictionTests(unittest.TestCase):
         self.assertEqual(contradictions(page), [])
 
 
-def flyer(retailer, pages, marker=''):
+def flyer(retailer, pages, marker='', without_offers=(1, 4)):
     with fitz.open() as doc:
         for i in range(1, pages + 1):
             page = doc.new_page(width=300, height=420)
             page.insert_text((20, 30), f'{retailer} Angebote gültig vom 24.11. bis 29.11.2026', fontsize=8)
-            page.insert_text((20, 60), f'Seite {i} Butter 250 g 1.89 Milch 1 l 1.19 {marker if i == pages else ""}', fontsize=8)
+            if i in without_offers:
+                # Titel-/Rezeptseite: kein einziger Preis.
+                page.insert_text((20, 60), f'Seite {i} Rezept: Weihnachtsplätzchen backen {marker if i == pages else ""}', fontsize=8)
+            else:
+                page.insert_text((20, 60), f'Seite {i} Butter 250 g 1.89 (1 kg = 7.56) Milch 1 l 1.19 Käse -.99 {marker if i == pages else ""}', fontsize=8)
             page.draw_rect(fitz.Rect(20, 80 + i * 5, 200, 300), color=(0, 0, 1), fill=(i / pages, .2, .3))
         return doc.tobytes(garbage=4, deflate=True, no_new_id=True)
+
+
+class FakeOCR:
+    """Schnell-OCR-Ersatz für Seiten ohne PDF-Text: liefert vier Preise."""
+    def __call__(self, array, **kw):
+        import types
+        texts = ['1.99', '2.49', '(1 kg = 3.98)', '-.79']
+        boxes = [__import__('numpy').array([[10, 10 + 30 * i], [90, 10 + 30 * i], [90, 35 + 30 * i], [10, 35 + 30 * i]]) for i in range(4)]
+        return types.SimpleNamespace(boxes=boxes, txts=texts, scores=[.99] * 4)
 
 
 class FakeRetailer:
@@ -261,15 +274,140 @@ class WeeklyFetchTests(unittest.TestCase):
     def test_weekly_sources_render_frozen_selection(self):
         import quellen
         self.run_week()
-        result = quellen.prepare_weekly_sources(ROOT, self.state, None, fetch=lambda *a, **k: {'haendler': {}})
+        result = quellen.prepare_weekly_sources(ROOT, self.state, None, fetch=lambda *a, **k: {'haendler': {}}, engine_factory=FakeOCR)
         self.assertEqual(result['mode'], 'weekly_download')
         self.assertEqual(len(result['pages']), 6)
+        penny = sorted(p['page'] for p in result['pages'] if p['retailer'] == 'PENNY')
+        self.assertFalse(set(penny) & {1, 4}, 'Titel- und Rezeptseite ohne Preise dürfen nicht gewählt werden')
         files = sorted(p.name for p in (self.state / 'work/inputs').glob('seite-*.jpg'))
         self.assertEqual(len(files), 6)
         plan = json.loads((self.state / 'selected-sources-plan.json').read_text())
         self.assertTrue(plan['selection_frozen_before_inference'])
-        again = quellen.prepare_weekly_sources(ROOT, self.state, None, fetch=lambda *a, **k: self.fail('kein erneuter Abruf'))
+        again = quellen.prepare_weekly_sources(ROOT, self.state, None, fetch=lambda *a, **k: self.fail('kein erneuter Abruf'), engine_factory=FakeOCR)
         self.assertEqual([p['sha256'] for p in again['pages']], [p['sha256'] for p in result['pages']])
+
+
+class ReselectionTests(unittest.TestCase):
+    def test_select_skips_pages_without_offers_and_spreads(self):
+        pages = [{'retailer': 'LIDL', 'pdf_sha256': 'a' * 64, 'pdf_page_1based': n} for n in range(1, 21)]
+        offers = {3, 4, 9, 10, 11, 16, 17}
+        calls = []
+
+        def density(page):
+            calls.append(page['pdf_page_1based'])
+            return 12 if page['pdf_page_1based'] in offers else 0
+        chosen = woche.select({'seiten': pages}, 'stichprobe', 3, density=density)
+        numbers = [p['pdf_page_1based'] for p in chosen]
+        self.assertEqual(len(numbers), 3)
+        self.assertTrue(set(numbers) <= offers)
+        self.assertGreater(max(numbers) - min(numbers), 5, 'Auswahl soll über den Prospekt verteilt sein')
+        self.assertLess(len(calls), 20, 'Dichte nur bis genug Angebotsseiten gefunden sind')
+        again = woche.select({'seiten': pages}, 'stichprobe', 3, done={('a' * 64, n) for n in numbers}, density=density)
+        self.assertFalse({p['pdf_page_1based'] for p in again} & set(numbers))
+        self.assertTrue({p['pdf_page_1based'] for p in again} <= offers)
+
+    def test_retailer_without_offer_pages_contributes_nothing(self):
+        pages = [{'retailer': 'ROSSMANN', 'pdf_sha256': 'b' * 64, 'pdf_page_1based': n} for n in range(1, 6)]
+        self.assertEqual(woche.select({'seiten': pages}, 'stichprobe', 3, density=lambda p: 1), [])
+
+    def test_density_from_pdf_text_and_cache(self):
+        import quellen
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder)
+            pdf = state / 'p.pdf'
+            pdf.write_bytes(flyer('PENNY', 5))
+            page = {'pdf_sha256': 'c' * 64, 'pdf_path': str(pdf), 'pdf_page_1based': 2, 'retailer': 'PENNY'}
+            self.assertGreaterEqual(quellen.offer_density(fitz, page, state), 4)
+            title = dict(page, pdf_page_1based=1)
+            self.assertEqual(quellen.offer_density(fitz, title, state), 0)
+            self.assertEqual(quellen.offer_density(fitz, dict(title, pdf_page_1based=4), state, FakeOCR), 4, 'Schnell-OCR, wenn der PDF-Text keine Preise hat')
+            cached = json.loads((state / 'angebotsdichte.json').read_text())
+            self.assertEqual(cached['c' * 64 + ':4']['methode'], 'schnell_ocr')
+
+    def test_archive_run_keeps_knowledge_and_marks_pages_used(self):
+        import laufwechsel
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder)
+            self.assertIsNone(laufwechsel.archive_run(state))
+            for name in ('analysis.json', 'status.json', 'dataset-ready.json', 'cpu-ready.json', 'process-cpu.json'):
+                (state / name).write_text('{}')
+            for folder_name in ('work', 'ocr-checkpoints', 'archiv', 'auftraege', 'python-pakete', 'fresh-checkpoints'):
+                (state / folder_name).mkdir()
+            (state / 'verwendete-seiten.json').write_text('[]')
+            (state / 'selected-sources-plan.json').write_text(json.dumps({'pages': [
+                {'retailer': 'PENNY', 'pdf_sha256': 'd' * 64, 'pdf_page_1based': 7}]}))
+            (state / laufwechsel.REQUEST).write_text('{}')
+            dest = laufwechsel.archive_run(state)
+            left = sorted(p.name for p in state.iterdir())
+            self.assertEqual(left, ['archiv', 'auftraege', 'fresh-checkpoints', 'fruehere-laeufe', 'python-pakete', 'verwendete-seiten.json'])
+            self.assertTrue((dest / 'analysis.json').is_file() and (dest / 'ocr-checkpoints').is_dir())
+            used = json.loads((state / 'verwendete-seiten.json').read_text())
+            self.assertEqual(used, [{'pdf_sha256': 'd' * 64, 'pdf_page_1based': 7, 'retailer': 'PENNY'}])
+            self.assertIsNone(laufwechsel.archive_run(state), 'nur auf ausdrückliche Anforderung')
+
+    def test_week_pages_merge_all_jobs_of_newest_week(self):
+        import quellen
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder)
+            (state / 'auftraege').mkdir()
+            pdf = state / 'x.pdf'
+            pdf.write_bytes(b'%PDF-1.4')
+            def job(name, week, retailer, n):
+                (state / 'auftraege' / name).write_text(json.dumps({'id': name, 'woche': week, 'seiten': [
+                    {'retailer': retailer, 'pdf_sha256': retailer * 4, 'pdf_path': str(pdf), 'pdf_page_1based': i} for i in range(1, n + 1)]}))
+            job('a.json', '2026-KW47', 'ALT', 3)
+            job('b.json', '2026-KW48', 'PENNY', 4)
+            job('c.json', '2026-KW48', 'REWE', 2)
+            merged = quellen._week_pages(state)
+            self.assertEqual(merged['woche'], '2026-KW48')
+            self.assertEqual(sorted({p['retailer'] for p in merged['seiten']}), ['PENNY', 'REWE'])
+            self.assertEqual(len(merged['seiten']), 6)
+
+
+class JetsonJobSwitchTests(unittest.TestCase):
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / 'jetson'))
+        import install
+        self.install = install
+        self.tmp = tempfile.TemporaryDirectory()
+        self.var = Path(self.tmp.name)
+        (self.var / 'results').mkdir()
+        (self.var / 'results' / 'bericht.json').write_text('{}')
+        (self.var / 'checkpoints-qwen').mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, **report):
+        (self.var / 'report.json').write_text(json.dumps(dict({'id': 'alt' * 10, 'status': 'done', 'restoration': {'needed': False}}, **report)))
+
+    def test_finished_job_is_archived_checkpoints_kept(self):
+        from unittest.mock import patch
+        self.write()
+        with patch.object(self.install, 'VAR', self.var), patch.object(self.install, 'active', return_value=False):
+            self.assertEqual(self.install.retire(json.loads((self.var / 'report.json').read_text())), {})
+        self.assertFalse((self.var / 'report.json').exists())
+        archived = list((self.var / 'fruehere').iterdir())
+        self.assertEqual(len(archived), 1)
+        self.assertTrue((archived[0] / 'results' / 'bericht.json').is_file())
+        self.assertTrue((self.var / 'checkpoints-qwen').is_dir(), 'Modell-Speicherpunkte bleiben erhalten')
+
+    def test_running_job_is_stopped_but_pending_restoration_blocks(self):
+        from unittest.mock import patch
+        self.write(status='running')
+        states = iter([True, False])
+        calls = []
+
+        def stop(args, **kw):
+            calls.append(args)
+            self.write(status='paused', restoration={'needed': True})
+            return None
+        with patch.object(self.install, 'VAR', self.var), patch.object(self.install, 'active', side_effect=lambda unit: next(states)), \
+                patch.object(self.install.subprocess, 'run', side_effect=stop):
+            with self.assertRaises(ValueError):
+                self.install.retire(json.loads((self.var / 'report.json').read_text()))
+        self.assertEqual(calls, [['systemctl', 'stop', self.install.UNIT]])
+        self.assertTrue((self.var / 'report.json').exists(), 'bei ausstehender Whisper-Wiederherstellung nichts verschieben')
 
 
 class VisionPlanScopeTests(unittest.TestCase):

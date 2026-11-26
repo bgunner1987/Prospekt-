@@ -3,64 +3,113 @@
   "haendler": {
     "PENNY": {
       "aktiv": true,
-      "start": ["https://www.penny.de/angebote/prospekte"],
-      "hosts": ["penny.de"],
-      "erkennung": ["penny"],
+      "start": [
+        "https://www.penny.de/angebote/prospekte"
+      ],
+      "hosts": [
+        "penny.de"
+      ],
+      "erkennung": [
+        "penny"
+      ],
       "min_seiten": 6
     },
     "REWE": {
       "aktiv": true,
-      "start": ["https://www.rewe.de/angebote/handzettel/"],
-      "hosts": ["rewe.de", "rewe-static.de"],
-      "erkennung": ["rewe"],
+      "start": [
+        "https://www.rewe.de/angebote/handzettel/"
+      ],
+      "hosts": [
+        "rewe.de",
+        "rewe-static.de"
+      ],
+      "erkennung": [
+        "rewe"
+      ],
       "min_seiten": 6,
       "_markt": "REWE-Prospekte sind marktbezogen. Falls die Startseite einen Markt verlangt, hier die Handzettel-Adresse des Markts für 21354 Bleckede eintragen."
     },
     "EDEKA": {
       "aktiv": true,
-      "start": ["https://www.edeka.de/eh/angebote.jsp"],
-      "hosts": ["edeka.de"],
-      "erkennung": ["edeka"],
+      "start": [
+        "https://www.edeka.de/eh/angebote.jsp"
+      ],
+      "hosts": [
+        "edeka.de"
+      ],
+      "erkennung": [
+        "edeka"
+      ],
       "min_seiten": 6,
       "_markt": "EDEKA-Handzettel sind marktbezogen (z. B. EDEKA Schreib). Marktseite als zusätzliche Startadresse eintragen."
     },
     "LIDL": {
       "aktiv": true,
-      "start": ["https://www.lidl.de/c/online-prospekte/s10005610"],
-      "hosts": ["lidl.de", "leaflets.schwarz"],
-      "erkennung": ["lidl"],
+      "start": [
+        "https://www.lidl.de/c/online-prospekte/s10005610"
+      ],
+      "hosts": [
+        "lidl.de",
+        "leaflets.schwarz"
+      ],
+      "erkennung": [
+        "lidl"
+      ],
       "min_seiten": 6
     },
     "ALDI_NORD": {
       "aktiv": true,
-      "start": ["https://www.aldi-nord.de/prospekte.html"],
-      "hosts": ["aldi-nord.de"],
-      "erkennung": ["aldi"],
+      "start": [
+        "https://www.aldi-nord.de/prospekte.html"
+      ],
+      "hosts": [
+        "aldi-nord.de"
+      ],
+      "erkennung": [
+        "aldi"
+      ],
       "min_seiten": 6
     },
     "NETTO": {
       "aktiv": false,
-      "start": ["https://www.netto-online.de/prospekte"],
-      "hosts": ["netto-online.de"],
-      "erkennung": ["netto"],
+      "start": [
+        "https://www.netto-online.de/prospekte"
+      ],
+      "hosts": [
+        "netto-online.de"
+      ],
+      "erkennung": [
+        "netto"
+      ],
       "min_seiten": 6
     },
     "ROSSMANN": {
       "aktiv": false,
-      "start": ["https://www.rossmann.de/de/angebote/prospekte"],
-      "hosts": ["rossmann.de"],
-      "erkennung": ["rossmann"],
+      "start": [
+        "https://www.rossmann.de/de/angebote/prospekte"
+      ],
+      "hosts": [
+        "rossmann.de"
+      ],
+      "erkennung": [
+        "rossmann"
+      ],
       "min_seiten": 4
     }
   },
   "zeitplan": {
     "tage": "Mo-Sa",
-    "uhrzeiten": ["06:40", "18:40"],
+    "uhrzeiten": [
+      "06:40",
+      "18:40"
+    ],
     "zeitzone": "Europe/Berlin"
   },
   "auswahl": {
     "modus": "stichprobe",
     "seiten_je_haendler": 3,
-    "_modi": "stichprobe = je Händler 3 neue, bisher unbenutzte Seiten (Bewertungslauf); alle = sämtliche neuen Seiten der Woche"
+    "nur_angebotsseiten": true,
+    "mindestpreise_je_seite": 4,
+    "_modi": "stichprobe = je Händler 3 neue, bisher unbenutzte Angebotsseiten (Bewertungslauf); alle = sämtliche neuen Seiten der Woche. nur_angebotsseiten: Seiten mit weniger als mindestpreise_je_seite gedruckten Preisen (Titel, Rezepte, Coupons) werden übersprungen."
   }
 }

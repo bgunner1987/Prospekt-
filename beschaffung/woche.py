@@ -84,6 +84,15 @@ def validity(text, today=None):
     return (start.isoformat() if start else None), (end.isoformat() if end else None)
 
 
+# Preise wie 1.89, 2,29, -.99, 5.- ; kein Datum (24.11. / 24.11.2026) und keine Versionsnummern.
+PRICE_TOKEN = re.compile(r'(?<![\d.,])(?:\d{1,3}|[-–])\s?[.,]\s?(?:\d{2}|[-–])(?![\d.])')
+
+
+def count_prices(texts):
+    """Anzahl gedruckter Preisangaben (inkl. Grundpreise) in Texten einer Seite."""
+    return sum(len(PRICE_TOKEN.findall(t)) for t in texts if isinstance(t, str))
+
+
 def dhash(image):
     """64-Bit-Differenz-Hash einer Seitenansicht (robust gegen Neukodierung)."""
     small = image.convert('L').resize((9, 8))
@@ -113,7 +122,8 @@ def fingerprints(fitz, raw):
             pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
             image = Image.frombytes('RGB', (pix.width, pix.height), pix.samples)
             text = page.get_text()
-            out.append({'page': index, 'dhash': dhash(image), 'text_sha': text_key(text), 'text_chars': len(text)})
+            out.append({'page': index, 'dhash': dhash(image), 'text_sha': text_key(text), 'text_chars': len(text),
+                        'preise_text': count_prices([text])})
     return out
 
 
@@ -261,22 +271,63 @@ def _same_page(pages, retailer, fp, exclude_pdf=None):
     return None
 
 
-def select(job, mode='alle', per_retailer=3, done=()):
-    """Seitenauswahl für einen Erkennungslauf: alle neuen Seiten oder Stichprobe je Händler."""
-    pages = [p for p in job['seiten'] if (p['pdf_sha256'], p['pdf_page_1based']) not in set(done)]
+def spread_order(n):
+    """Prüfreihenfolge, die einen Prospekt gleichmäßig abdeckt (Mitte, Viertel, Achtel, ...)."""
+    order, seen, denominator = [], set(), 2
+    while len(order) < n:
+        for numerator in range(1, denominator, 2):
+            index = min(n - 1, int(numerator * n / denominator))
+            if index not in seen:
+                seen.add(index)
+                order.append(index)
+        denominator *= 2
+        if denominator > 4 * max(1, n):
+            order += [i for i in range(n) if i not in seen]
+            break
+    return order
+
+
+MIN_PRICES = 4
+
+
+def select(job, mode='alle', per_retailer=3, done=(), density=None, min_prices=MIN_PRICES, log=None):
+    """Seitenauswahl für einen Erkennungslauf: alle neuen Seiten oder Stichprobe je Händler.
+
+    Mit `density(page) -> Anzahl gedruckter Preise` werden Seiten ohne Angebote
+    (Titel, Rezepte, Marken-, Coupon- oder Serviceseiten) übersprungen. Die Dichte wird
+    nur so lange ermittelt, bis je Händler genug Angebotsseiten gefunden sind.
+    """
+    done = set(done)
+    pages = [p for p in job['seiten'] if (p['pdf_sha256'], p['pdf_page_1based']) not in done]
     if mode == 'alle':
         return pages
     chosen = []
     for retailer in sorted({p['retailer'] for p in pages}):
         own = sorted((p for p in pages if p['retailer'] == retailer), key=lambda p: (p['pdf_sha256'], p['pdf_page_1based']))
-        # Titelseite (Seite 1) enthält meist kaum Einzelpreise; Stichprobe beginnt dahinter.
-        if own and own[0]['pdf_page_1based'] == 1 and len(own) > per_retailer + 1:
-            own = own[1:]
-        if len(own) <= per_retailer:
-            chosen += own
+        if density is None:
+            # Titelseite (Seite 1) enthält meist kaum Einzelpreise; Stichprobe beginnt dahinter.
+            if own and own[0]['pdf_page_1based'] == 1 and len(own) > per_retailer + 1:
+                own = own[1:]
+            if len(own) <= per_retailer:
+                chosen += own
+                continue
+            picks = sorted({round((i + 1) * len(own) / (per_retailer + 1)) - 1 for i in range(per_retailer)})
+            chosen += [own[i] for i in picks]
             continue
-        picks = sorted({round((i + 1) * len(own) / (per_retailer + 1)) - 1 for i in range(per_retailer)})
-        chosen += [own[i] for i in picks]
+        found, skipped = [], []
+        for index in spread_order(len(own)):
+            page = own[index]
+            count = density(page)
+            if count is not None and count >= min_prices:
+                found.append(dict(page, preise_auf_seite=count))
+                if len(found) == per_retailer:
+                    break
+            else:
+                skipped.append((page['pdf_page_1based'], count))
+        if log:
+            log(f"{retailer}: {len(found)} Angebotsseiten gewählt, {len(skipped)} Seiten ohne Angebote übersprungen "
+                f"({', '.join(f'S.{n}: {c}' for n, c in sorted(skipped)[:12])})")
+        chosen += sorted(found, key=lambda p: (p['pdf_sha256'], p['pdf_page_1based']))
     return chosen
 
 

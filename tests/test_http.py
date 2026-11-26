@@ -64,7 +64,7 @@ class LocalHTTP(unittest.TestCase):
     def test_missing_state_cold_start_health_fallback_and_reopening(self):
         self.assertTrue(self.state.is_dir());self.assertTrue((self.state/'server.log').is_file())
         status,raw,headers=self.get('health');self.assertEqual(status,200)
-        self.assertEqual(json.loads(raw),{'version':'0.6.0','ready':True})
+        health=json.loads(raw);self.assertEqual({k:health[k] for k in ('version','ready')},{'version':'0.6.0','ready':True});self.assertRegex(health['code'],r'^[0-9a-f]{16}$')
         self.assertEqual(headers['Cache-Control'],'no-store')
         status,raw,_=self.get('');self.assertEqual(status,200);html=raw.decode()
         self.assertIn('0.6.0',html);self.assertRegex(html,r'(Neun|neun|9)')

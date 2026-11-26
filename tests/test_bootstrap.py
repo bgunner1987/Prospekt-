@@ -102,7 +102,7 @@ class ShippedBootstrap(unittest.TestCase):
     def test_actual_copy_block_installs_with_absent_state_and_starts_real_preview(self):
         result=self.run_install(small_release())
         self.assertTrue(result['state_created']);self.assertTrue(result['server_log_exists'])
-        self.assertEqual(result['health'],{'version':'0.6.0','ready':True})
+        self.assertEqual({k:result['health'][k] for k in ('version','ready')},{'version':'0.6.0','ready':True})
         self.assertTrue(result['reopened_same_server']);self.assertEqual(result['children'],1)
     def test_wrong_release_sha_is_rejected_before_extraction(self):
         result=self.run_install(small_release(),'reject',sha='0'*64)

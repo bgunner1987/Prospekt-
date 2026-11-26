@@ -697,7 +697,69 @@ def _load_weekly(state):
     return plan
 
 
-def prepare_weekly_sources(code_root, state, progress=None, fetch=None):
+def offer_density(fitz, page, state, engine_factory=None, cache=None):
+    """Anzahl gedruckter Preise einer Prospektseite (Grundlage der Angebotsseiten-Auswahl).
+
+    Zuerst aus dem PDF-Text. Enthält der kaum Preise (häufig sind Preise Grafiken),
+    liest eine einzelne Schnell-OCR der ganzen Seite nach. Ergebnisse werden je
+    Prospekt und Seite in zustand/angebotsdichte.json gespeichert.
+    """
+    from beschaffung.woche import count_prices, MIN_PRICES
+    path = state / "angebotsdichte.json"
+    cache = cache if cache is not None else _json(path, {})
+    key = f"{page['pdf_sha256']}:{page['pdf_page_1based']}"
+    if key in cache:
+        return cache[key]["preise"]
+    with fitz.open(page["pdf_path"]) as document:
+        pdf_page = document[page["pdf_page_1based"] - 1]
+        count, method = count_prices([pdf_page.get_text()]), "pdf_text"
+        if count < MIN_PRICES and engine_factory is not None:
+            try:
+                engine = engine_factory()
+                scale = 1800 / pdf_page.rect.height
+                pix = pdf_page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+                import numpy as np
+                from PIL import Image
+                image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+                result = engine(np.array(image), use_cls=False, text_score=.35, box_thresh=.4)
+                lines = []
+                if result.boxes is not None:
+                    for i, (poly, text, score) in enumerate(zip(result.boxes, result.txts, result.scores)):
+                        pts = poly.tolist()
+                        lines.append({"id": str(i), "text": str(text), "score": float(score),
+                                      "box": [min(q[0] for q in pts), min(q[1] for q in pts), max(q[0] for q in pts), max(q[1] for q in pts)]})
+                from autonomy.textnorm import assemble_superscripts, normalize_lines
+                lines = assemble_superscripts(normalize_lines(lines))
+                ocr = count_prices([l["text"] for l in lines if not l.get("superscript_part_of")])
+                if ocr > count:
+                    count, method = ocr, "schnell_ocr"
+            except Exception as exc:  # OCR nicht verfügbar: Textzählung bleibt maßgeblich
+                method = "pdf_text; OCR nicht möglich: " + str(exc)[:120]
+    cache[key] = {"preise": count, "methode": method, "retailer": page.get("retailer")}
+    _atomic(path, cache)
+    return count
+
+
+def _week_pages(state):
+    """Alle neuen Seiten der jüngsten Woche aus sämtlichen Aufträgen (Händler kommen zu verschiedenen Zeiten)."""
+    jobs = [_json(p) for p in sorted((state / "auftraege").glob("*.json"))] if (state / "auftraege").is_dir() else []
+    jobs = [j for j in jobs if isinstance(j, dict) and j.get("seiten")]
+    if not jobs:
+        return None
+    week = max(j["woche"] for j in jobs)
+    pages, seen = [], set()
+    for job in jobs:
+        if job["woche"] != week:
+            continue
+        for page in job["seiten"]:
+            key = (page["pdf_sha256"], page["pdf_page_1based"])
+            if key not in seen and Path(page["pdf_path"]).is_file():
+                seen.add(key)
+                pages.append(page)
+    return {"id": week + "-" + _sha(json.dumps(sorted(seen)).encode())[:10], "woche": week, "seiten": pages}
+
+
+def prepare_weekly_sources(code_root, state, progress=None, fetch=None, engine_factory=None):
     """Ruft aktuelle Prospekte selbst ab, wählt Seiten aus und friert die Auswahl ein.
 
     Liefert dasselbe Format wie prepare_sources oder None, wenn kein Abruf eine
@@ -713,19 +775,38 @@ def prepare_weekly_sources(code_root, state, progress=None, fetch=None):
         config = _json(code_root / "beschaffung" / "quellen.json", {})
         _emit(progress, "Aktuelle Prospekte der Händler selbstständig abrufen")
         report = (fetch or woche.run)(state, log=lambda text: _emit(progress, text))
-        jobs = sorted((state / "auftraege").glob("*.json")) if (state / "auftraege").is_dir() else []
-        if not jobs:
+        job = _week_pages(state)
+        if not job:
             _emit(progress, "Kein neuer Prospekt abrufbar · Abrufprotokoll in archiv/letzter-abruf.json",
                   weekly_fetch={r: e["status"] for r, e in report.get("haendler", {}).items()})
             return None
-        job = _json(jobs[-1])
         used = {(p["pdf_sha256"], p["pdf_page_1based"]) for p in _json(state / "verwendete-seiten.json", [])}
         choice = config.get("auswahl", {})
-        pages = woche.select(job, choice.get("modus", "stichprobe"), choice.get("seiten_je_haendler", 3), used)
+        fitz_density = _fitz(code_root, state, progress)
+        if engine_factory is None:
+            holder = {}
+
+            def engine_factory():
+                if "engine" not in holder:
+                    from autonomy.refine import make_runtime
+                    holder["engine"] = make_runtime(code_root, state)
+                return holder["engine"]
+        cache = _json(state / "angebotsdichte.json", {})
+        notes = []
+
+        def density(page):
+            _emit(progress, f"Angebotsseiten suchen · {page['retailer']} Seite {page['pdf_page_1based']}")
+            return offer_density(fitz_density, page, state, engine_factory, cache)
+        pages = woche.select(job, choice.get("modus", "stichprobe"), choice.get("seiten_je_haendler", 3), used,
+                             density=density if choice.get("nur_angebotsseiten", True) else None,
+                             min_prices=choice.get("mindestpreise_je_seite", woche.MIN_PRICES), log=notes.append)
+        for note in notes:
+            _emit(progress, note)
         if not pages:
+            _emit(progress, "Keine unbenutzten Angebotsseiten in den abgerufenen Prospekten · " + " | ".join(notes))
             return None
         plan = {"mode": "weekly_download", "job_id": job["id"], "week": job["woche"], "selection_frozen_before_inference": True,
-                "selection_method": choice.get("modus", "stichprobe"), "pages": pages,
+                "selection_method": choice.get("modus", "stichprobe"), "pages": pages, "selection_notes": notes,
                 "retailers": sorted({p["retailer"] for p in pages}), "allow_network": True}
         plan["plan_id"] = _selected_digest(plan)
         _atomic(state / "selected-sources-plan.json", plan)

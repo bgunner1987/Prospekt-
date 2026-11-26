@@ -1,5 +1,5 @@
 """Own service and recovery timer. Does not replace previous experiment units."""
-import fcntl,hashlib,io,json,os,subprocess,sys,zipfile
+import fcntl,hashlib,io,json,os,shutil,subprocess,sys,zipfile
 from pathlib import Path
 APP=Path('/opt/angebotsfinder-mehrseiten-060');VAR=Path('/var/lib/angebotsfinder-mehrseiten-060')
 UNIT='angebotsfinder-mehrseiten-060.service';RECOVER='angebotsfinder-mehrseiten-060-recover.service';TIMER='angebotsfinder-mehrseiten-060-recover.timer'
@@ -12,6 +12,27 @@ def secure(path):
     if path.is_symlink():raise ValueError('Verknüpfter Projektpfad.')
     path.mkdir(mode=0o755,parents=True,exist_ok=True)
     if path.stat().st_uid!=0 or path.stat().st_mode&0o022:raise ValueError('Projektpfad ist nicht root-geschützt.')
+def retire(previous):
+    """Neuer Auftrag (z. B. neue Seitenauswahl): eigenen vorherigen Auftrag beenden und ablegen.
+
+    Ein laufender eigener Bildlauf wird geordnet gestoppt (SIGTERM -> Speicherpunkte bleiben,
+    Whisper wird im Dienst wiederhergestellt). Steht die Wiederherstellung noch aus, wird
+    nichts überschrieben. Modell-Speicherpunkte bleiben für spätere Aufträge erhalten.
+    """
+    if active(UNIT):
+        print('Vorheriger eigener Bildlauf wird für den neuen Auftrag angehalten …',flush=True)
+        subprocess.run(['systemctl','stop',UNIT],capture_output=True,text=True,timeout=360)
+        previous=json.loads((VAR/'report.json').read_text()) if (VAR/'report.json').is_file() else {}
+    if active(UNIT) or previous.get('restoration',{}).get('needed'):
+        raise ValueError('Der vorherige Bildlauf stellt Whisper noch wieder her; in einigen Minuten den Startblock erneut ausführen.')
+    target=VAR/'fruehere'/(str(previous.get('id') or 'unbekannt')[:16]+'-'+str(int(__import__('time').time())))
+    target.mkdir(parents=True,exist_ok=True)
+    for name in ('report.json','results'):
+        if (VAR/name).exists():shutil.move(str(VAR/name),str(target/name))
+    print('Vorheriger Auftrag abgelegt unter '+str(target),flush=True)
+    return {}
+
+
 def main(archive,sha):
     if os.geteuid()!=0:raise RuntimeError('Installation benötigt sudo.')
     raw=Path(archive).read_bytes()
@@ -23,7 +44,8 @@ def main(archive,sha):
     if set(content)!=set(manifest) or any(hashlib.sha256(b).hexdigest()!=manifest[n] for n,b in content.items()):raise ValueError('Auftragsdateien verändert.')
     jobid=hashlib.sha256(json.dumps(manifest,sort_keys=True).encode()).hexdigest()
     previous=json.loads((VAR/'report.json').read_text()) if (VAR/'report.json').is_file() else {}
-    if previous and previous.get('id')!=jobid:raise ValueError('Anderer Auftrag im Versionsordner; wird nicht überschrieben.')
+    if previous and previous.get('id')!=jobid:
+        previous=retire(previous)
     if previous.get('status')=='done' or active(UNIT):print('Vorhandener Lauf wird abgeholt.',flush=True);return
     if previous.get('restoration',{}).get('needed'):
         print('Wiederherstellung läuft; vorhandener Timer bleibt aktiv.',flush=True);return
