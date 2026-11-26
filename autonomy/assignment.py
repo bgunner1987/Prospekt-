@@ -108,33 +108,57 @@ def global_assign(prices, descriptions, page, body):
     byid = {p['id']: p for p in prices}
     events = []
     for klass in (('sale_price', 'unknown'), ('app_price',)):
-        rows = [p['id'] for p in prices if _participates(p) and p['role'] in klass]
-        if not rows:
+        members = [p for p in prices if _participates(p) and p['role'] in klass]
+        if not members:
             continue
+        # Mehrere Lesungen derselben gedruckten Stelle sind EIN Preisschild. Sie
+        # dürfen nicht als zwei Preise um zwei Beschreibungen konkurrieren.
+        glyphs = []
+        for p in sorted(members, key=lambda p: -(p['box'][2] - p['box'][0]) * (p['box'][3] - p['box'][1])):
+            for g in glyphs:
+                q = g[0]
+                if q['value_cents'] == p['value_cents'] and _overlap_small(q['box'], p['box']) > .5:
+                    g.append(p)
+                    break
+            else:
+                glyphs.append([p])
+        group_of = {g[0]['id']: g for g in glyphs}
+        rows = [g[0]['id'] for g in glyphs]
         cols = [d['id'] for d in descriptions]
         details, scores = {}, {}
         for pid in rows:
             for d in descriptions:
-                r = relationship_score(byid[pid], d, descriptions, page, body)
-                if r is not None:
-                    details[(pid, d['id'])] = r
-                    scores[(pid, d['id'])] = r['score']
+                best_member = None
+                for member in group_of[pid]:
+                    r = relationship_score(member, d, descriptions, page, body)
+                    if r is not None and (best_member is None or r['score'] > best_member['score']):
+                        best_member = r
+                if best_member is not None:
+                    details[(pid, d['id'])] = best_member
+                    scores[(pid, d['id'])] = best_member['score']
         best, total = solve(scores, rows, cols)
+        margins = {}
+        expanded = []
         for pid in rows:
-            p = byid[pid]
+            for member in group_of[pid]:
+                expanded.append((member['id'], pid))
+        for mid, pid in expanded:
+            p = byid[mid]
             chosen = best[pid]
             previous = p.get('description_id')
             if chosen is None:
                 if previous:
-                    events.append({'price_id': pid, 'from': previous, 'to': None, 'basis': 'global_exclusive_assignment'})
+                    events.append({'price_id': mid, 'from': previous, 'to': None, 'basis': 'global_exclusive_assignment'})
                 p['description_id'] = None
                 p['association_confirmed'] = False
                 p['association_basis'] = 'global_assignment_left_open'
-                options = sorted((s, c) for (r, c), s in scores.items() if r == pid)
+                options = sorted((sc, c) for (r, c), sc in scores.items() if r == pid)
                 p['global_assignment'] = {'chosen': None, 'margin': None,
                                           'best_rejected': [{'description_id': c, 'score': round(s, 3)} for s, c in options[-2:]]}
                 continue
-            _, alt_total = solve(scores, rows, cols, forbidden={(pid, chosen)})
+            if (pid, chosen) not in margins:
+                margins[(pid, chosen)] = total - solve(scores, rows, cols, forbidden={(pid, chosen)})[1]
+            alt_total = total - margins[(pid, chosen)]
             margin = round(total - alt_total, 4)
             info = details[(pid, chosen)]
             p['description_id'] = chosen
@@ -152,8 +176,10 @@ def global_assign(prices, descriptions, page, body):
                 p['amount_confirmed'] = True
             if info['arithmetic_conflict'] and 'quantity_unit_price_disagreement' not in p['flags']:
                 p['flags'].append('quantity_unit_price_disagreement')
+            if len(group_of[pid]) > 1:
+                p['same_glyph_readings'] = [m['id'] for m in group_of[pid]]
             if previous != chosen:
-                events.append({'price_id': pid, 'from': previous, 'to': chosen, 'basis': 'global_exclusive_assignment', 'margin': margin})
+                events.append({'price_id': mid, 'from': previous, 'to': chosen, 'basis': 'global_exclusive_assignment', 'margin': margin})
     # Stapelpreise (UVP, "ohne App") folgen ihrem Hauptpreis.
     for p in prices:
         owner = byid.get(p.get('stack_owner_proposal'))
