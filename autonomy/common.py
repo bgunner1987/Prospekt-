@@ -5,7 +5,7 @@ import os
 import tempfile
 from pathlib import Path
 
-VERSION = '0.5.9'
+VERSION = '0.6.0'
 
 
 def digest(value):

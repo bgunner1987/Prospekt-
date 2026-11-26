@@ -106,7 +106,7 @@ def render(task,box,round_number):
 
 def call(state,guard,model,task,view,round_number):
     prompt,schema,predict,purpose=protocol(task)
-    key=digest(json.dumps([model['digest'],view['sha256'],view['box'],task['source_sha256'],prompt,schema,task['id'],'0.5.9'],sort_keys=True).encode())
+    key=digest(json.dumps([model['digest'],view['sha256'],view['box'],task['source_sha256'],prompt,schema,task['id'],'0.6.0'],sort_keys=True).encode())
     path=h.VAR/'checkpoints-qwen'/(key+'.json');cached=read(path)
     if cached:
         if cached.get('key')!=key or cached.get('model_digest')!=model['digest']:raise ValueError('Bild-Speicherpunkt passt nicht')
@@ -117,7 +117,7 @@ def call(state,guard,model,task,view,round_number):
              'options':{'num_ctx':6144,'num_predict':predict,'temperature':0,'top_p':.9,'repeat_penalty':1.05}}
     attempts=state.setdefault('attempts_by_key',{})
     if attempts.get(key,0)>=2:
-        record={'evidence_version':'0.5.9','key':key,'task_id':task['id'],'round':round_number,'model':model['name'],
+        record={'evidence_version':'0.6.0','key':key,'task_id':task['id'],'round':round_number,'model':model['name'],
                 'model_family':'qwen' if model['name'].startswith('qwen') else 'gemma',
                 'model_digest':model['digest'],'source_sha256':task['source_sha256'],'geometry':view,
                 'status':'invalid_reply','prices':[],'unclear':True,'error':'Zwei unterbrochene Anfragen; Budget ausgeschöpft'}
@@ -127,7 +127,7 @@ def call(state,guard,model,task,view,round_number):
     reply,minimum,proof=h.monitored_request(state,guard,'current_request','Selbstprüfung · '+model['name']+' · '+task['id'],
                                            '/api/chat',payload,1800)
     counts=state.setdefault('requests_by_model',{});counts[model['name']]=counts.get(model['name'],0)+1
-    record={'evidence_version':'0.5.9','key':key,'task_id':task['id'],'round':round_number,'model':model['name'],
+    record={'evidence_version':'0.6.0','key':key,'task_id':task['id'],'round':round_number,'model':model['name'],
             'model_family':'qwen' if model['name'].startswith('qwen') else 'gemma',
             'model_digest':model['digest'],'source_sha256':task['source_sha256'],'geometry':view,
             'purpose':purpose,'target_ids':task.get('targets',[]),'roi_kind':task.get('roi_kind'),'roi_verified':task.get('roi_verified',False),'token_count':task.get('token_count'),'prompt_sha256':digest(prompt.encode()),'raw_response':reply.get('message',{}).get('content',''),
@@ -182,7 +182,7 @@ def disputed(task,results):
 
 
 def publish(state,results,plan):
-    atomic(OUT/'bericht.json',{'version':'0.5.9','id':state['id'],'status':state['status'],
+    atomic(OUT/'bericht.json',{'version':'0.6.0','id':state['id'],'status':state['status'],
                               'observations':results,'plan_sha256':digest((APP/'vision-plan.json').read_bytes()),
                               'requests_by_model':state.get('requests_by_model',{}),'restoration':state.get('restoration',{}),
                               'tasks':len(plan['tasks']),'production_ready':False,'database_import':False})

@@ -2,8 +2,8 @@
 import hashlib,json,os,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
-VERSION='0.5.9'
-STATE=Path(os.environ.get('AF059_STATE',str(Path.home()/'angebotsfinder-mehrseiten-059/zustand'))).resolve()
+VERSION='0.6.0'
+STATE=Path(os.environ.get('AF060_STATE',str(Path.home()/'angebotsfinder-mehrseiten-060/zustand'))).resolve()
 WORK=STATE/'work'
 def digest(data):return hashlib.sha256(data).hexdigest()
 def read(path,default=None):
@@ -24,8 +24,26 @@ def verify_inputs():
  return read(ROOT/'testplan.json')
 def verify_dataset():
  plan=read(WORK/'testplan.json',{})
- if len(plan.get('pages',[]))!=9:raise ValueError('Die neun neuen Seiten sind noch nicht vollständig vorbereitet')
+ if not plan.get('pages'):raise ValueError('Die neuen Seiten sind noch nicht vollständig vorbereitet')
  selection=plan.get('source_selection',{})
+ if selection.get('mode')=='weekly_download':
+  selected=STATE/'selected-sources-plan.json'
+  if not selected.is_file() or digest(selected.read_bytes())!=selection.get('selected_plan_sha256'):
+   raise ValueError('Gespeicherte Wochenauswahl stimmt nicht')
+  fixed=read(selected)
+  identity=digest(json.dumps({k:v for k,v in fixed.items() if k!='plan_id'},ensure_ascii=False,sort_keys=True,separators=(',',':')).encode())
+  if fixed.get('plan_id')!=identity or fixed.get('plan_id')!=selection.get('plan_id') or not fixed.get('selection_frozen_before_inference'):
+   raise ValueError('Wochenauswahl wurde nicht vor der Erkennung festgelegt oder verändert')
+  wanted={(p['retailer'],p['pdf_sha256'],p['pdf_page_1based']) for p in fixed['pages']}
+  actual={(p['retailer'],p['original_pdf_sha256'],p['page']) for p in plan['pages']}
+  if actual!=wanted or len(actual)!=len(plan['pages']):raise ValueError('Andere Seiten als in der eingefrorenen Wochenauswahl')
+  if len({p['sha256'] for p in plan['pages']})!=len(plan['pages']):raise ValueError('Seitenbilder sind nicht eindeutig')
+  for p in plan['pages']:
+   for k,s in [('file','sha256'),('pdf_file','pdf_sha256')]:
+    if digest((WORK/'inputs'/p[k]).read_bytes())!=p[s]:raise ValueError('Neue Seite verändert: '+p[k])
+  if plan['models']!=read(ROOT/'testplan.json')['models']:raise ValueError('Modellrevisionen stimmen nicht')
+  return plan
+ if len(plan.get('pages',[]))!=9:raise ValueError('Die neun neuen Seiten sind noch nicht vollständig vorbereitet')
  fixed=read(ROOT/'quellenplan.json')
  if selection.get('mode')=='uploaded_new_sources':
   selected=STATE/'selected-sources-plan.json'

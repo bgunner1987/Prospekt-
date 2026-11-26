@@ -148,7 +148,7 @@ class Workflow(unittest.TestCase):
   report=analyse(self.root,self.state)
   self.assertEqual(report['source']['mode'],'fresh_page_evidence_without_old_assignments')
   self.assertEqual(report['source']['source_version'],'synthetic test only')
-  self.assertEqual(report['model_evidence'],'fresh_originals_059')
+  self.assertEqual(report['model_evidence'],'fresh_originals_060')
   self.assertNotEqual(report['source']['seed_sha256'],digest((FIXTURE_SEED/'observations.json').read_bytes()))
  def test_csv_formula_text_is_literal(self):
   report=analyse(self.root,self.state);report['pages'][0]['rows'][0]['text']='=2+2';write_csv(self.state,report)

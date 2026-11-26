@@ -4,18 +4,18 @@ from pathlib import Path
 from urllib.request import Request,build_opener,ProxyHandler
 from urllib.error import HTTPError
 from common import atomic,read,MODELS
-VAR=Path('/var/lib/angebotsfinder-mehrseiten-059')
+VAR=Path('/var/lib/angebotsfinder-mehrseiten-060')
 STATE=VAR/'report.json'
-UNIT='angebotsfinder-mehrseiten-059.service'
-TIMER='angebotsfinder-mehrseiten-059-recover.timer'
+UNIT='angebotsfinder-mehrseiten-060.service'
+TIMER='angebotsfinder-mehrseiten-060-recover.timer'
 WHISPER=Path('/opt/jetson-whisper')
-VISION_DROP=Path('/run/systemd/system/ollama.service.d/zz-angebotsfinder-mehrseiten-059.conf')
+VISION_DROP=Path('/run/systemd/system/ollama.service.d/zz-angebotsfinder-mehrseiten-060.conf')
 VISION_CONFIG='[Service]\nEnvironment="OLLAMA_FLASH_ATTENTION=0"\nEnvironment="LLAMA_ARG_IMAGE_MAX_TOKENS=768"\nEnvironment="LLAMA_ARG_CACHE_RAM=0"\nEnvironment="GGML_CUDA_DISABLE_GRAPHS=1"\nEnvironment="LLAMA_ARG_MMPROJ_OFFLOAD=0"\nEnvironment="LLAMA_ARG_CTX_CHECKPOINTS=0"\nMemoryHigh=6G\nMemoryMax=6G\n'
 CPU_VISION_CONFIG=VISION_CONFIG
 VISION_MEMORY_BYTES=6*1024**3
 IMAGE_MAX_PIXELS=896*896
 START_SECONDS=1800
-MAX_PAGES=9
+MAX_PAGES=400
 MAX_TILES=256
 CGROUP=Path('/sys/fs/cgroup/system.slice/ollama.service')
 PROC=Path('/proc')

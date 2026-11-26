@@ -4,14 +4,14 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 
 BOOTSTRAP = r"""# Auf dem Server-Pi als user ohne sudo einfügen
-python3 -I -B -u - <<'ANGEBOTE_059'
+python3 -I -B -u - <<'ANGEBOTE_060'
 import hashlib,io,json,os,runpy,secrets,sys,time,zipfile
 from pathlib import Path,PurePosixPath
 from http.server import BaseHTTPRequestHandler,HTTPServer
 SHA='@SHA@'
-BASE=Path.home()/'angebotsfinder-mehrseiten-059'
+BASE=Path.home()/'angebotsfinder-mehrseiten-060'
 def install(raw):
- if hashlib.sha256(raw).hexdigest()!=SHA:raise ValueError('Bitte Angebotsfinder_Neunseiten_059.zip auswählen.')
+ if hashlib.sha256(raw).hexdigest()!=SHA:raise ValueError('Bitte Angebotsfinder_Angebotsfinder_060.zip auswählen.')
  with zipfile.ZipFile(io.BytesIO(raw)) as z:
   names=z.namelist()
   if len(names)!=len(set(names)) or len(names)>5000 or sum(i.file_size for i in z.infolist())>256*1024**2 or z.testzip():raise ValueError('Ungültiges Paket.')
@@ -37,7 +37,7 @@ try:
  if cache.is_symlink():raise ValueError('Verknüpfter Paketpfad.')
  if not cache.is_file():
   token='/'+secrets.token_urlsafe(24);ready=[]
-  page='''<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Angebotsfinder 0.5.9 starten</title><body style="font:19px system-ui;padding:24px;background:#f3f6f2;color:#173d30"><h1>Erkennung 0.5.9 starten</h1><p>ZIP auswählen und hochladen. Die Fortschrittsseite öffnet sich anschließend. Den einmaligen Jetson-Start im Terminal abschließen.</p><input id="file" type="file" accept=".zip"><p><button id="go" style="font:inherit;padding:14px">ZIP hochladen und starten</button></p><p id="msg"></p><script>document.getElementById('go').onclick=async()=>{let f=document.getElementById('file').files[0];if(!f)return;let b=document.getElementById('go');b.disabled=true;document.getElementById('msg').textContent='ZIP wird geprüft …';try{let r=await fetch(location.pathname,{method:'POST',body:f}),v=await r.json();if(!r.ok)throw Error(v.error);location.assign(v.url)}catch(e){document.getElementById('msg').textContent=e.message;b.disabled=false}};</script></html>'''.encode()
+  page='''<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Angebotsfinder 0.6.0 starten</title><body style="font:19px system-ui;padding:24px;background:#f3f6f2;color:#173d30"><h1>Erkennung 0.6.0 starten</h1><p>ZIP auswählen und hochladen. Die Fortschrittsseite öffnet sich anschließend. Den einmaligen Jetson-Start im Terminal abschließen.</p><input id="file" type="file" accept=".zip"><p><button id="go" style="font:inherit;padding:14px">ZIP hochladen und starten</button></p><p id="msg"></p><script>document.getElementById('go').onclick=async()=>{let f=document.getElementById('file').files[0];if(!f)return;let b=document.getElementById('go');b.disabled=true;document.getElementById('msg').textContent='ZIP wird geprüft …';try{let r=await fetch(location.pathname,{method:'POST',body:f}),v=await r.json();if(!r.ok)throw Error(v.error);location.assign(v.url)}catch(e){document.getElementById('msg').textContent=e.message;b.disabled=false}};</script></html>'''.encode()
   class Handler(BaseHTTPRequestHandler):
    def send(self,code,data,kind):
     self.send_response(code);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers()
@@ -67,14 +67,14 @@ try:
  sys.argv=[str(target/'start.py')];runpy.run_path(str(target/'start.py'),run_name='__main__')
 except Exception as exc:
  print('START ANGEHALTEN: '+str(exc),flush=True);raise SystemExit(2)
-ANGEBOTE_059
+ANGEBOTE_060
 """
 
 
 def build():
     previous=json.loads((ROOT/'testplan.json').read_text())
     selection=json.loads((ROOT/'quellenplan.json').read_text())
-    plan={'version':'0.5.9','purpose':'Frischer Neunseitenlauf mit OCR, Preisabdeckung, Objektbeschreibung und getrennten Zuordnungsbelegen',
+    plan={'version':'0.6.0','purpose':'Frischer Neunseitenlauf mit OCR, Preisabdeckung, Objektbeschreibung und getrennten Zuordnungsbelegen',
           'models':previous['models'], 'pages':[], 'planned_pages':selection['pages'],
           'page_count':9,'selection_frozen_before_inference':True,
           'execution':{'overnight_authorized':True,'paperless_windows':[{'start':'01:55','end':'04:15'}]},
@@ -92,10 +92,10 @@ def build():
     (ROOT/'testplan.json').write_text(json.dumps(plan,ensure_ascii=False,sort_keys=True,indent=2))
     files={str(p.relative_to(ROOT)):p.read_bytes() for p in ROOT.rglob('*') if p.is_file()
            and '__pycache__' not in p.parts and p.name!='manifest.json' and p.suffix not in ('.pyc','.tmp','.part')}
-    manifest={'version':'0.5.9','files':{n:{'sha256':hashlib.sha256(b).hexdigest(),'bytes':len(b)} for n,b in files.items()}}
+    manifest={'version':'0.6.0','files':{n:{'sha256':hashlib.sha256(b).hexdigest(),'bytes':len(b)} for n,b in files.items()}}
     files['manifest.json']=json.dumps(manifest,sort_keys=True,indent=2).encode()
     (ROOT/'manifest.json').write_bytes(files['manifest.json'])
-    target=ROOT.parent/'Angebotsfinder_Neunseiten_059.zip'
+    target=ROOT.parent/'Angebotsfinder_Angebotsfinder_060.zip'
     with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
         for n,b in sorted(files.items()):
             info=zipfile.ZipInfo(n,date_time=(2026,11,26,7,0,0));info.compress_type=zipfile.ZIP_DEFLATED;info.external_attr=0o100644<<16;z.writestr(info,b)

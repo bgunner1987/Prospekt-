@@ -7,8 +7,8 @@ from autonomy.common import VERSION,atomic,digest,read
 from autonomy.pipeline import analyse,initialize,bundle
 from autonomy.activity import register
 HOST='user@192.168.178.210'
-REMOTE='/home/user/.angebotsfinder-mehrseiten-059-stage'
-VAR='/var/lib/angebotsfinder-mehrseiten-059';APP='/opt/angebotsfinder-mehrseiten-059'
+REMOTE='/home/user/.angebotsfinder-mehrseiten-060-stage'
+VAR='/var/lib/angebotsfinder-mehrseiten-060';APP='/opt/angebotsfinder-mehrseiten-060'
 
 
 def progress(text,state='running',**extra):
@@ -116,22 +116,33 @@ def main():
     verify_inputs()
     from start import preview
     url=preview()
-    print('\nANGEBOTSFINDER · AUTOMATISCHE SELBSTPRÜFUNG 0.5.9',flush=True)
+    print('\nANGEBOTSFINDER · AUTOMATISCHE SELBSTPRÜFUNG 0.6.0',flush=True)
     print('FORTSCHRITT UND ERGEBNIS: '+url,flush=True)
     if read(STATE/'complete.json',{}).get('version')==VERSION:
         print('ERKENNUNG BEENDET: Der gespeicherte Bericht zeigt verbleibende Befunde oder bestandene Belegprüfungen.',flush=True);return
-    from quellen import prepare_sources,SourceUnavailable
+    from quellen import prepare_sources,prepare_weekly_sources,SourceUnavailable
     from fresh import prepare_observations
     while not read(STATE/'dataset-ready.json'):
         try:
-            sources=prepare_sources(ROOT,STATE,progress)
+            # 0.6.0: zuerst selbstständiger Abruf aktueller Prospekte; nur wenn dieser
+            # keine verwendbare neue Seite liefert, greift der bisherige Archivweg.
+            sources=None
+            try:sources=prepare_weekly_sources(ROOT,STATE,progress)
+            except Exception as exc:
+                atomic(STATE/'weekly-error.json',{'error':str(exc)[:1500],'time':time.time()})
+                print('Wochenabruf nicht möglich: '+str(exc)[:300],flush=True)
+            if sources is None:sources=prepare_sources(ROOT,STATE,progress)
             prepare_observations(ROOT,STATE,sources['pages'],progress)
             plan=dict(read(ROOT/'testplan.json'),pages=sources['pages'],execution={'overnight_authorized':True,'paperless_windows':[{'start':'01:55','end':'04:15'}]})
             plan['source_selection']={'mode':sources.get('mode','fixed_original_sources'),'plan_id':sources['plan_id']}
-            if sources.get('mode')=='uploaded_new_sources':
+            if sources.get('mode') in ('uploaded_new_sources','weekly_download'):
                 plan['source_selection']['selected_plan_sha256']=digest((STATE/'selected-sources-plan.json').read_bytes())
             atomic(WORK/'testplan.json',plan)
-            verify_dataset();atomic(STATE/'dataset-ready.json',{'version':VERSION,'pages':9})
+            verify_dataset();atomic(STATE/'dataset-ready.json',{'version':VERSION,'pages':len(sources['pages']),'mode':sources.get('mode')})
+            if sources.get('mode')=='weekly_download':
+                used=read(STATE/'verwendete-seiten.json',[])
+                used+=[{'pdf_sha256':p['original_pdf_sha256'],'pdf_page_1based':p['page'],'retailer':p['retailer']} for p in sources['pages']]
+                atomic(STATE/'verwendete-seiten.json',used)
         except SourceUnavailable as exc:
             progress('Vollständige Originalprospekte noch nicht gefunden. Die Webansicht zeigt fehlende Quellen und nimmt PDF/ZIP-Uploads an.',state='waiting_for_sources',details=exc.details)
             print('QUELLEN FEHLEN: '+str(exc)+'. Fortschrittsseite öffnen; Quellen können dort hochgeladen werden.',flush=True)

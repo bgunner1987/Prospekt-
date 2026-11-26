@@ -1,8 +1,8 @@
 """Own service and recovery timer. Does not replace previous experiment units."""
 import fcntl,hashlib,io,json,os,subprocess,sys,zipfile
 from pathlib import Path
-APP=Path('/opt/angebotsfinder-mehrseiten-059');VAR=Path('/var/lib/angebotsfinder-mehrseiten-059')
-UNIT='angebotsfinder-mehrseiten-059.service';RECOVER='angebotsfinder-mehrseiten-059-recover.service';TIMER='angebotsfinder-mehrseiten-059-recover.timer'
+APP=Path('/opt/angebotsfinder-mehrseiten-060');VAR=Path('/var/lib/angebotsfinder-mehrseiten-060')
+UNIT='angebotsfinder-mehrseiten-060.service';RECOVER='angebotsfinder-mehrseiten-060-recover.service';TIMER='angebotsfinder-mehrseiten-060-recover.timer'
 def command(*args,check=True):
     p=subprocess.run(args,capture_output=True,text=True,timeout=90)
     if check and p.returncode:raise RuntimeError(p.stderr[-1000:] or 'Dienstaktion fehlgeschlagen.')
@@ -18,7 +18,7 @@ def main(archive,sha):
     if hashlib.sha256(raw).hexdigest()!=sha:raise ValueError('Übertragenes Paket verändert.')
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
         names=z.namelist()
-        if len(names)!=len(set(names)) or len(names)>50 or any(Path(n).name!=n or n in ('.','..') for n in names) or sum(i.file_size for i in z.infolist())>96*1024**2:raise ValueError('Ungültiger Auftrag.')
+        if len(names)!=len(set(names)) or len(names)>2000 or any(Path(n).name!=n or n in ('.','..') for n in names) or sum(i.file_size for i in z.infolist())>1536*1024**2:raise ValueError('Ungültiger Auftrag.')
         content={n:z.read(n) for n in names};manifest=json.loads(content.pop('manifest.json'))
     if set(content)!=set(manifest) or any(hashlib.sha256(b).hexdigest()!=manifest[n] for n,b in content.items()):raise ValueError('Auftragsdateien verändert.')
     jobid=hashlib.sha256(json.dumps(manifest,sort_keys=True).encode()).hexdigest()
@@ -44,11 +44,11 @@ def main(archive,sha):
         for unit in ('jetson-whisper.service','ollama.service','paperless-guard.service'):
             if command('systemctl','show',unit,'-p','LoadState','--value')!='loaded':raise RuntimeError('Benötigter vorhandener Dienst fehlt: '+unit)
         from common import atomic
-        previous.update(version='0.5.9',id=jobid,status='queued',phase='Automatische Selbstprüfung · bereit',error=None,finished=None,restoration={'needed':False})
+        previous.update(version='0.6.0',id=jobid,status='queued',phase='Automatische Selbstprüfung · bereit',error=None,finished=None,restoration={'needed':False})
         atomic(VAR/'report.json',previous)
         for name in ('results','checkpoints-qwen','checkpoints-gemma'):secure(VAR/name)
         service=f'''[Unit]
-Description=Angebotsfinder automatische Selbstprüfung 0.5.9
+Description=Angebotsfinder automatische Selbstprüfung 0.6.0
 After=network-online.target
 Wants=network-online.target
 [Service]
@@ -67,7 +67,7 @@ ProtectHome=yes
 PrivateTmp=yes
 '''
         recovery=f'''[Unit]
-Description=Angebotsfinder 0.5.9 Wiederherstellung und Fortsetzung
+Description=Angebotsfinder 0.6.0 Wiederherstellung und Fortsetzung
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/python3 -I -B -u {APP}/retry_worker.py tick
@@ -78,7 +78,7 @@ ProtectHome=yes
 PrivateTmp=yes
 '''
         timer=f'''[Unit]
-Description=Angebotsfinder 0.5.9 Fortsetzung pruefen
+Description=Angebotsfinder 0.6.0 Fortsetzung pruefen
 [Timer]
 OnBootSec=2min
 OnUnitInactiveSec=2min

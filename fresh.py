@@ -84,8 +84,9 @@ def prepare_observations(code_root, state, pages, progress):
     document evidence, never an independent OCR vote.
     """
     code_root, state = Path(code_root), Path(state)
-    if not isinstance(pages, list) or len(pages) != 9:
-        raise ValueError('Für diesen Versuch sind genau neun neue Originalseiten erforderlich.')
+    if not isinstance(pages, list) or not pages:
+        raise ValueError('Für diesen Lauf sind neue Originalseiten erforderlich.')
+    total = len(pages)
     work, inputs = state/'work', state/'work/inputs'
     protocol_sha = _protocol_identity(code_root)
     checked, seen = [], set()
@@ -119,7 +120,7 @@ def prepare_observations(code_root, state, pages, progress):
     previous = read(work/'fresh-input-identity.json', {})
     if previous and previous.get('identity') != identity:
         raise ValueError('Andere neue Originalseiten im vorhandenen Versuch; der Lauf wird nicht überschrieben.')
-    atomic(work/'fresh-input-identity.json', {'identity': identity, 'protocol_sha256': protocol_sha, 'pages': 9})
+    atomic(work/'fresh-input-identity.json', {'identity': identity, 'protocol_sha256': protocol_sha, 'pages': total})
     atomic(inputs/'input.json', [source for _, _, source in checked])
     baseline_pages, observation_pages, modes = [], [], []
     tools = None
@@ -133,7 +134,7 @@ def prepare_observations(code_root, state, pages, progress):
             parsed, raw_lines = copy.deepcopy(cached['parsed']), copy.deepcopy(cached['raw_lines'])
             mode = 'checkpoint_reused'
         else:
-            progress(f'Neue OCR · Seite {index}/9 wird vorbereitet', state='running', stage='baseline', done=index-1, total=9)
+            progress(f'Neue OCR · Seite {index}/{total} wird vorbereitet', state='running', stage='baseline', done=index-1, total=total)
             if tools is None:
                 tools = _load_tools(code_root, state)
             engine, reader, analyzer = tools
@@ -143,8 +144,8 @@ def prepare_observations(code_root, state, pages, progress):
                 if source.get('width', image.width) != image.width or source.get('height', image.height) != image.height:
                     raise ValueError('Neue Bildgröße weicht vom Quellenbericht ab.')
                 def view_progress(done, total):
-                    progress(f'Neue OCR · Seite {index}/9 · Ansicht {done}/{total}', state='running', stage='baseline',
-                             done=index-1, total=9, page_id=page_id, view_done=done, view_total=total)
+                    progress(f'Neue OCR · Seite {index}/{len(checked)} · Ansicht {done}/{total}', state='running', stage='baseline',
+                             done=index-1, total=len(checked), page_id=page_id, view_done=done, view_total=total)
                 raw_lines = _lines(reader(engine, image, cache/'views', image_sha, view_progress), page_id, 'ppocr')
                 parsed = analyzer(image, raw_lines)
             for line in parsed.get('lines', []):
@@ -172,7 +173,7 @@ def prepare_observations(code_root, state, pages, progress):
                 'native_text_counts_as_independent_ocr': False})
         modes.append({'page_id': page_id, 'source_sha256': image_sha, 'mode': mode,
                       'raw_ocr_lines': len(raw_lines), 'native_pdf_lines': len(native)})
-        progress(f'Neue OCR · Seite {index}/9 gespeichert', state='running', stage='baseline', done=index, total=9, page_id=page_id)
+        progress(f'Neue OCR · Seite {index}/{total} gespeichert', state='running', stage='baseline', done=index, total=total, page_id=page_id)
     atomic(work/'seed/baseline.json', {'version': '0.4.5', 'producer_version': VERSION, 'method': PROTOCOL,
                                      'engine_protocol_sha256': protocol_sha, 'pages': baseline_pages,
                                      'ocr_reused_old_pages': False, 'production_ready': False, 'database_import': False})

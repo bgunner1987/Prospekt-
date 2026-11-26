@@ -49,7 +49,7 @@ def prepare_inputs():
     return pages,identity
 
 def publish(state,pages,identity):
-    report={'version':'0.5.9','schema_version':'0.4.6.3','id':state['id'],
+    report={'version':'0.6.0','schema_version':'0.4.6.3','id':state['id'],
         'method':'fresh-six-pages-qwen-gemma-and-local-offer-units-054',
         'testplan_sha256':digest((APP/'testplan.json').read_bytes()),
         'status':state['status'],'phase':state.get('phase'),'progress':state.get('progress',{}),

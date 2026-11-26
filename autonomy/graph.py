@@ -141,7 +141,7 @@ def finish_graph(page,prices,descriptions,physical,slots):
             if 'cross_container_association' not in p['flags']:p['flags'].append('cross_container_association')
         if d and not p.get('association_confirmed') and container_relation(p,d,page)=='same_container' and any(l['description_id']==d['id'] and l['status']=='supported' for l in links):
             p['association_confirmed']=True;p['association_basis']='two_object_readings_literal_text_and_same_container'
-    page['evidence_graph']={'schema':'amount-role-owner-graph-059','containers':page.get('container_candidates',[]),'physical_price_groups':physical,'price_slots':slots,'object_description_links':links,
+    page['evidence_graph']={'schema':'amount-role-owner-graph-060','containers':page.get('container_candidates',[]),'physical_price_groups':physical,'price_slots':slots,'object_description_links':links,
         'price_states':[{'price_id':p['id'],'amount':{'value_cents':p['value_cents'],'confirmed':p.get('amount_confirmed',False),'conflict':p.get('amount_conflict',False),'source_raw_keys':p.get('vision_support',[])},'role':{'value':p['role'],'confirmed':p.get('role_confirmed',False),'basis':p.get('role_basis')},'owner':{'description_id':p.get('description_id'),'confirmed':p.get('association_confirmed',False),'basis':p.get('association_basis')},'physical_group_id':p.get('physical_group_id'),'duplicate_of':p.get('duplicate_of')} for p in prices],
         'limitations':['Container sind Vorschläge, keine Ausschlussfilter für Beträge.','Betragsprüfung bestätigt weder Preisrolle noch Besitzer.','Ohne rohe Objektbelege keine bestätigten Bildlinks.']}
     return links

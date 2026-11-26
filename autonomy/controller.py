@@ -25,7 +25,9 @@ def cpu(root,state,only_tesseract=False):
             try:os.nice(10)
             except OSError:pass
             local_loop(root,state,only_tesseract=only_tesseract)
-            report=analyse(root,state);plan=vision_plan(report);atomic(state/'vision-plan.json',plan)
+            report=analyse(root,state)
+            scope=read(root/'testplan.json',{}).get('execution',{}).get('pruefumfang')
+            plan=vision_plan(report,scope);atomic(state/'vision-plan.json',plan)
             atomic(state/'cpu-ready.json',{'version':VERSION,'plan_sha256':digest((state/'vision-plan.json').read_bytes())})
             atomic(state/'status.json',{'version':VERSION,'state':'cpu_ready','text':'Lokale Nachprüfung abgeschlossen · Bildmodelle werden vorbereitet',
                                         'known_unresolved':report['totals']['pending'],'updated':time.time()})

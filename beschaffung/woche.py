@@ -65,7 +65,7 @@ def week_id(today=None):
 def validity(text, today=None):
     """Gültigkeit aus 'gültig vom 24.11. bis 29.11.2026' o. ä.; sonst (None, None)."""
     today = today or datetime.date.today()
-    m = re.search(r'(?:gültig|gilt|angebote)\D{0,25}?(\d{1,2}\.\d{1,2}\.(?:\d{2,4})?)\s*(?:bis|-|–)\s*(?:\w+,?\s*)?(\d{1,2}\.\d{1,2}\.(?:\d{2,4})?)', text, re.I)
+    m = re.search(r'(?:gültig|gilt|angebote)\D{0,25}?(\d{1,2}\.\d{1,2}\.(?:\d{2,4})?)\s*(?:bis|-|–)\s*(?:[A-Za-zÄÖÜäöüß]+\.?,?\s*)?(\d{1,2}\.\d{1,2}\.(?:\d{2,4})?)', text, re.I)
     if not m:
         return None, None
 
@@ -144,8 +144,9 @@ def run(state, sources_path=None, only=None, fitz=None, fetcher_factory=None, to
     archive = state / 'archiv'
     config = read_json(sources_path or HERE / 'quellen.json')
     if fitz is None:
-        import importlib
-        fitz = importlib.import_module('fitz')
+        # Dieselbe private PDF-Laufzeit wie der Hauptlauf (wird bei Bedarf installiert).
+        from quellen import _fitz
+        fitz = _fitz(HERE.parent, state, None)
     index = read_json(archive / 'index.json', {'pdfs': {}, 'pages': []})
     week = week_id(today)
     report = {'woche': week, 'zeit': time.time(), 'haendler': {}, 'neue_pdfs': [], 'neue_seiten': 0, 'unveraenderte_seiten': 0}
@@ -165,8 +166,9 @@ def run(state, sources_path=None, only=None, fitz=None, fetcher_factory=None, to
         entry['fehler'] += found['errors']
         candidates = list(found['pdfs'])
         # Seitenbildfolgen nur, wenn kein PDF gefunden wurde.
-        if not candidates and found['sequences']:
-            best = max(found['sequences'], key=len)
+        sequences = sorted(found['sequences'], key=len, reverse=True)
+        while not candidates and sequences:
+            best = sequences.pop(0)
             images = []
             for url in best[:source.get('max_bildseiten', 80)]:
                 try:
@@ -199,7 +201,7 @@ def run(state, sources_path=None, only=None, fitz=None, fetcher_factory=None, to
             prints = fingerprints(fitz, raw)
             pages_new = 0
             for fp in prints:
-                previous = _same_page(index['pages'], retailer, fp)
+                previous = _same_page(index['pages'], retailer, fp, exclude_pdf=digest)
                 record = dict(fp, retailer=retailer, pdf_sha256=digest, week=week, unchanged_from=previous)
                 index['pages'].append(record)
                 if previous:
@@ -230,9 +232,9 @@ def run(state, sources_path=None, only=None, fitz=None, fetcher_factory=None, to
     return report
 
 
-def _same_page(pages, retailer, fp):
+def _same_page(pages, retailer, fp, exclude_pdf=None):
     for old in reversed(pages):
-        if old['retailer'] != retailer or old.get('unchanged_from'):
+        if old['retailer'] != retailer or old.get('unchanged_from') or old['pdf_sha256'] == exclude_pdf:
             continue
         same_text = fp['text_sha'] and fp['text_sha'] == old.get('text_sha')
         close = hamming(fp['dhash'], old['dhash']) <= 3

@@ -31,7 +31,7 @@ class ActivityTests(unittest.TestCase):
         self.assertFalse(snapshot(self.state,200)['active'])
     def test_completed_run_is_done_even_if_start_process_still_exists(self):
         register(self.state,'client')
-        atomic(self.state/'complete.json',{'version':'0.5.9','outcome':'exhausted'})
+        atomic(self.state/'complete.json',{'version':'0.6.0','outcome':'exhausted'})
         s=snapshot(self.state);self.assertEqual(s['state'],'exhausted');self.assertFalse(s['active'])
     def test_waiting_for_terminal_is_visible(self):
         register(self.state,'client')
@@ -63,7 +63,7 @@ class VisionSafeguards(unittest.TestCase):
     def test_new_release_round_zero_can_supersede_old_round_one(self):
         p={'id':'p','box':[0,0,100,100],'value_cents':99,'pure':True,'role':'unknown','role_confirmed':False,'association_confirmed':False,'amount_confirmed':False}
         observations=[]
-        for ver,rnd,val in [('0.5.6',1,199),('0.5.9',0,129)]:
+        for ver,rnd,val in [('0.5.6',1,199),('0.6.0',0,129)]:
             for family in ('qwen','gemma'):
                 observations.append({'source_sha256':'x','key':ver+family,'model_family':family,'round':rnd,'evidence_version':ver,'identity_verified':True,'purpose':'amount','roi_kind':'single_currency_token','roi_verified':True,'token_count':1,'target_ids':['p'],
                                      'prices':[{'box':[0,0,100,100],'value_cents':val,'role':'sale_price','description':''}]})
@@ -90,7 +90,7 @@ class NovelNumericEvidence(unittest.TestCase):
             atomic(root/'seed/baseline.json',{'pages':[{'sha256':sha,'lines':[],'text_height':20}]})
             initialize(root,state)
             atomic(state/'vision-observations.json',{'observations':[
-                {'key':family,'model_family':family,'task_id':'test-task','evidence_version':'0.5.9','round':0,'source_sha256':sha,
+                {'key':family,'model_family':family,'task_id':'test-task','evidence_version':'0.6.0','round':0,'source_sha256':sha,
                  'status':'observed','model':family+'-test','model_digest':expected[family+'-test'],
                  'raw_response':'Synthetic test response '+family,'prices':[{'value_cents':783,'role':'sale_price','raw':'7.83','box':[75,180,140,225],'description':'Generic bottle'}]}
                 for family in families]})

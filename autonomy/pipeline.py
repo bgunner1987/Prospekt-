@@ -61,10 +61,10 @@ def analyse(root, state):
     observations=observations+read(state/'vision-observations.json',{}).get('observations',[])
     expected=read(root/'testplan.json',{}).get('models') or read(Path(__file__).resolve().parents[1]/'testplan.json',{}).get('models',{})
     observations,evidence_audit=validated_observations(observations,expected,{p['image'] for p in original['pages']})
-    report={'version':VERSION,'algorithm':'price-inventory-and-autonomous-constraints-059',
+    report={'version':VERSION,'algorithm':'price-inventory-and-autonomous-constraints-060',
             'created':time.time(),'source':read(state/'source.json'),'pages':[],
             'database_import':False,'production_ready':False,'human_review_required':False,
-            'model_evidence':'fresh_originals_059','evidence_audit':evidence_audit,
+            'model_evidence':'fresh_originals_060','evidence_audit':evidence_audit,
             'notes':['Offene Fälle werden automatisch mit anderen Ansichten und Verfahren untersucht.',
                      'Automatische Validierung bezeichnet bestandene Belegprüfungen; eine fehlerfreie Vollerkennung wird daraus nicht behauptet.',
                      'Mehrere Ansichten derselben OCR zählen als eine Modellfamilie.']}
@@ -144,7 +144,7 @@ def analyse(root, state):
         page['coverage']['contradictions']=len(page['widersprueche'])
     report['variant_totals']={k:sum(p['variant_coverage'][k] for p in report['pages']) for k in ('groups','variants','validated','pending')}
     report['prior_validation']=read(root/'recorded056/analysis.json',{}).get('validation',{})
-    report['model_evidence']='fresh_originals_059' if not (root/'recorded056').exists() else 'compatible_recorded_evidence_replay'
+    report['model_evidence']='fresh_originals_060' if not (root/'recorded056').exists() else 'compatible_recorded_evidence_replay'
     report['graph_totals']={'containers':sum(len(p.get('container_candidates',[])) for p in report['pages']),
                             'physical_price_groups':sum(len(p.get('evidence_graph',{}).get('physical_price_groups',[])) for p in report['pages']),
                             'object_description_links':sum(len(p.get('evidence_graph',{}).get('object_description_links',[])) for p in report['pages'])}
@@ -198,7 +198,8 @@ def bundle(state,root=None,code_root=None):
             data=path.read_bytes();z.writestr(name,data);manifest[name]={'bytes':len(data),'sha256':digest(data)}
         for n in ('analysis.json','source.json','status.json','iteration.json','runtime.json','vision-observations.json',
                   'jetson-status.json','index.html','preisuebersicht.csv','complete.json','error.json','vision-plan.json','connection-status.json','fresh-status.json','input-manifest.json',
-                  'source_inventory.json','selected-sources-plan.json','dataset-ready.json'):
+                  'source_inventory.json','selected-sources-plan.json','dataset-ready.json','weekly-error.json',
+                  'verwendete-seiten.json','archiv/letzter-abruf.json','archiv/abrufprotokoll.json','archiv/index.json'):
             p=state/n
             if p.is_file():add(p,n)
         for folder in ('input','ocr-checkpoints','description-checkpoints','vision-evidence'):
@@ -213,4 +214,4 @@ def bundle(state,root=None,code_root=None):
         if (code_root/'quellenplan.json').is_file():add(code_root/'quellenplan.json','software/quellenplan.json')
         for p in sorted((root/'inputs').glob('*.pdf')):add(p,'quellen/'+p.name)
         z.writestr('manifest.json',json.dumps({'version':VERSION,'files':manifest},sort_keys=True))
-    dest=state/'Selbstpruefung_Diagnose_059.zip';temp.replace(dest);return dest
+    dest=state/'Selbstpruefung_Diagnose_060.zip';temp.replace(dest);return dest

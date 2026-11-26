@@ -56,7 +56,7 @@ class LocalHTTP(unittest.TestCase):
     def assert_archive(self,data):
         z=zipfile.ZipFile(io.BytesIO(data));self.addCleanup(z.close)
         self.assertIsNone(z.testzip());manifest=json.loads(z.read('manifest.json'))
-        self.assertEqual(manifest['version'],'0.5.9')
+        self.assertEqual(manifest['version'],'0.6.0')
         self.assertEqual(set(manifest['files']),set(z.namelist())-{'manifest.json'})
         for name,item in manifest['files'].items():
             raw=z.read(name);self.assertEqual(digest(raw),item['sha256'],name);self.assertEqual(len(raw),item['bytes'],name)
@@ -64,10 +64,10 @@ class LocalHTTP(unittest.TestCase):
     def test_missing_state_cold_start_health_fallback_and_reopening(self):
         self.assertTrue(self.state.is_dir());self.assertTrue((self.state/'server.log').is_file())
         status,raw,headers=self.get('health');self.assertEqual(status,200)
-        self.assertEqual(json.loads(raw),{'version':'0.5.9','ready':True})
+        self.assertEqual(json.loads(raw),{'version':'0.6.0','ready':True})
         self.assertEqual(headers['Cache-Control'],'no-store')
         status,raw,_=self.get('');self.assertEqual(status,200);html=raw.decode()
-        self.assertIn('0.5.9',html);self.assertRegex(html,r'(Neun|neun|9)')
+        self.assertIn('0.6.0',html);self.assertRegex(html,r'(Neun|neun|9)')
         for retailer in ('PENNY','REWE','EDEKA'):self.assertIn(retailer,html)
         self.assertIn('upload-source',html)
         plan=json.loads(self.get('quellenplan.json')[1]);self.assertEqual(len(plan['pages']),9)
@@ -76,7 +76,7 @@ class LocalHTTP(unittest.TestCase):
             self.assertEqual(start.preview(),self.url)
         self.assertEqual(len(self.children),1,'Reopening must reuse the preview process')
     def test_status_reports_waiting_live_progress_and_a_dead_worker(self):
-        self.assertEqual(json.loads(self.get('status.json')[1])['version'],'0.5.9')
+        self.assertEqual(json.loads(self.get('status.json')[1])['version'],'0.6.0')
         register(self.state,'client')
         atomic(self.state/'status.json',{'state':'waiting_for_sources','text':'Originale fehlen','details':{'missing_sources':[{'retailer':'TEST'}]}})
         current=json.loads(self.get('status.json')[1]);self.assertEqual(current['state'],'waiting_for_sources');self.assertTrue(current['active'])
@@ -106,7 +106,7 @@ class LocalHTTP(unittest.TestCase):
         self.assertEqual(self.request('unknown-upload',b'%PDF-1.4')[0],404)
     def test_diagnosis_download_works_before_any_source_is_available(self):
         code,raw,headers=self.get('download.zip');self.assertEqual(code,200,raw[:200])
-        self.assertIn('059',headers['Content-Disposition']);z=self.assert_archive(raw)
+        self.assertIn('060',headers['Content-Disposition']);z=self.assert_archive(raw)
         self.assertIn('software/testplan.json',z.namelist());self.assertNotIn('analysis.json',z.namelist())
         self.assertFalse(any(name.startswith('recorded056/') for name in z.namelist()))
     def test_fresh_nine_page_report_images_csv_and_diagnosis(self):
@@ -125,7 +125,7 @@ class LocalHTTP(unittest.TestCase):
         initialize(work,self.state);report=analyse(work,self.state)
         self.assertEqual(len(report['pages']),9)
         code,raw,_=self.get('analysis.json');self.assertEqual(code,200);self.assertEqual(len(json.loads(raw)['pages']),9)
-        html=self.get('')[1].decode();self.assertIn('0.5.9',html);self.assertIn('evidence_graph',html)
+        html=self.get('')[1].decode();self.assertIn('0.6.0',html);self.assertIn('evidence_graph',html)
         for index in (7,8,9):
             code,raw,headers=self.get(f'input/seite-{index}.jpg');self.assertEqual(code,200)
             self.assertEqual(raw,(work/'inputs'/f'seite-{index}.jpg').read_bytes());self.assertTrue(headers['Content-Type'].startswith('image/jpeg'))

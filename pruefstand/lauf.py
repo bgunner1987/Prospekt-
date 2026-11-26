@@ -27,7 +27,7 @@ def main():
     code, pages_dir, state = Path(args.code).resolve(), Path(args.seiten).resolve(), Path(args.zustand).resolve()
     sys.path[:0] = [str(code), str(code / 'ocr')]
     import os
-    os.environ['AF059_STATE'] = str(state)
+    os.environ['AF059_STATE'] = str(state)  # Altstand 0.5.9 im Vergleichslauf
     os.environ['AF060_STATE'] = str(state)
     fresh = importlib.import_module('fresh')
     pipeline = importlib.import_module('autonomy.pipeline')

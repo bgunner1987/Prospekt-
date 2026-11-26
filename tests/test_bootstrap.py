@@ -41,7 +41,7 @@ for node in tree.body:
 assert any(isinstance(n,ast.FunctionDef) and n.name=='install' for n in prefix)
 namespace={};exec(compile(ast.Module(body=prefix,type_ignores=[]),'shipped-bootstrap-prefix','exec'),namespace)
 raw=Path(sys.argv[2]).read_bytes();namespace['SHA']=sys.argv[3];namespace['BASE']=Path(sys.argv[4])
-state=Path(__import__('os').environ['AF059_STATE']);assert not state.exists()
+state=Path(__import__('os').environ['AF060_STATE']);assert not state.exists()
 children=[];spawn=subprocess.Popen
 
 def track(*args,**kwargs):
@@ -62,9 +62,9 @@ try:
    assert (target/'manifest.json').is_file()
    opener=build_opener(ProxyHandler({}))
    with opener.open(url+'health',timeout=3) as response:
-    health=json.load(response);assert response.status==200 and health['version']=='0.5.9'
+    health=json.load(response);assert response.status==200 and health['version']=='0.6.0'
    with opener.open(url,timeout=3) as response:
-    html=response.read().decode();assert response.status==200 and '0.5.9' in html
+    html=response.read().decode();assert response.status==200 and '0.6.0' in html
    target2,url2=namespace['install'](raw)
    assert target2==target and url2==url and len(children)==1
    print(json.dumps({'health':health,'server_log_exists':True,'state_created':True,'children':len(children),'reopened_same_server':True}))
@@ -79,9 +79,9 @@ finally:
 def small_release():
     files={str(p.relative_to(ROOT)):p.read_bytes() for p in ROOT.rglob('*.py')
            if 'tests' not in p.relative_to(ROOT).parts and '__pycache__' not in p.parts}
-    files['testplan.json']=json.dumps({'version':'0.5.9','models':{},'pages':[]}).encode()
+    files['testplan.json']=json.dumps({'version':'0.6.0','models':{},'pages':[]}).encode()
     files['quellenplan.json']=(ROOT/'quellenplan.json').read_bytes()
-    manifest={'version':'0.5.9','files':{n:{'sha256':hashlib.sha256(b).hexdigest(),'bytes':len(b)} for n,b in files.items()}}
+    manifest={'version':'0.6.0','files':{n:{'sha256':hashlib.sha256(b).hexdigest(),'bytes':len(b)} for n,b in files.items()}}
     files['manifest.json']=json.dumps(manifest).encode()
     buffer=io.BytesIO()
     with zipfile.ZipFile(buffer,'w',zipfile.ZIP_DEFLATED) as archive:
@@ -94,7 +94,7 @@ class ShippedBootstrap(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             base=Path(folder)/'project';base.mkdir();archive=Path(folder)/'release.zip';archive.write_bytes(raw)
             state=Path(folder)/'missing-parent/zustand';self.assertFalse(state.exists())
-            environment=dict(os.environ,AF059_STATE=str(state),AF059_BIND='127.0.0.1')
+            environment=dict(os.environ,AF060_STATE=str(state),AF060_BIND='127.0.0.1')
             process=subprocess.run([sys.executable,'-I','-B','-c',CHILD,str(ROOT),str(archive),sha or hashlib.sha256(raw).hexdigest(),str(base),expect],
                                    capture_output=True,text=True,env=environment,timeout=30)
             self.assertEqual(process.returncode,0,process.stdout+'\n'+process.stderr)
@@ -102,7 +102,7 @@ class ShippedBootstrap(unittest.TestCase):
     def test_actual_copy_block_installs_with_absent_state_and_starts_real_preview(self):
         result=self.run_install(small_release())
         self.assertTrue(result['state_created']);self.assertTrue(result['server_log_exists'])
-        self.assertEqual(result['health'],{'version':'0.5.9','ready':True})
+        self.assertEqual(result['health'],{'version':'0.6.0','ready':True})
         self.assertTrue(result['reopened_same_server']);self.assertEqual(result['children'],1)
     def test_wrong_release_sha_is_rejected_before_extraction(self):
         result=self.run_install(small_release(),'reject',sha='0'*64)

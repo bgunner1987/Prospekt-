@@ -1,7 +1,7 @@
 """Read-only snapshot export, called as the regular SSH user."""
 import hashlib,json,re,sys,zipfile
 from pathlib import Path
-VAR=Path('/var/lib/angebotsfinder-mehrseiten-059')
+VAR=Path('/var/lib/angebotsfinder-mehrseiten-060')
 def main(target):
     data={'status.json':(VAR/'report.json').read_bytes()}
     for p in (VAR/'results').iterdir():

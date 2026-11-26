@@ -204,8 +204,14 @@ def local_loop(root,state,engine_factory=None,only_tesseract=False):
     return analyse(root,state)
 
 
-def vision_plan(report):
-    """Fresh coverage, object descriptions, all article contexts and narrow disputes."""
+def vision_plan(report,scope=None):
+    """Bildmodell-Aufgaben: Abdeckung immer, sonst Vollprüfung oder nur Unklares.
+
+    scope='voll'     : jede Zeile und 4 Objektansichten je Seite (Bewertungsläufe, wenige Seiten)
+    scope='gezielt'  : nur Zeilen mit offenen Befunden/Widersprüchen und Objektansichten genau dort
+    Ohne Angabe: 'voll' bis 12 Seiten, sonst 'gezielt' (Wochenlauf mit allen Seiten).
+    """
+    scope=scope or ('voll' if len(report['pages'])<=12 else 'gezielt')
     grouped={}
     for index,p in enumerate(report['pages'],1):
         w,h=p['width'],p['height'];byid={v['id']:v for v in p['prices']}
@@ -221,12 +227,20 @@ def vision_plan(report):
         # Price coverage does not require any pre-detected article or price.
         for y in (0,.43):add('coverage',[0,y*h,w,min(h,(y+.57)*h)])
         masks=[v['box'] for v in p['prices']]+[d['box'] for d in p['descriptions']]
-        for y in (0,.42):
-            for x in (0,.42):add('object_scan',[x*w,y*h,min(w,(x+.58)*w),min(h,(y+.58)*h)],mask_boxes=masks)
+        open_ids={i for o in p['obligations'] for i in [o['id']]+o.get('price_ids',[])+o.get('description_ids',[])}
+        if scope=='voll':
+            for y in (0,.42):
+                for x in (0,.42):add('object_scan',[x*w,y*h,min(w,(x+.58)*w),min(h,(y+.58)*h)],mask_boxes=masks)
         for row in p['rows']:
-            prices=[byid[i] for i in row['price_ids'] if i in byid and not byid[i].get('duplicate_of')]
+            if scope!='voll' and row['id'] not in open_ids and not open_ids.intersection(row['price_ids']):continue
             add('association',pad(row['box'],w,h,x=w*.045,y=h*.025),row['price_ids'] or [row['id']],
                 focus=[row['box']],description=row['description_id'])
+        for c in p.get('widersprueche',[]):
+            if not c.get('box'):continue
+            if 'object_scan' in c['strategies'] or (scope!='voll' and c['kind']=='freier_preis_neben_freier_beschreibung'):
+                add('object_scan',pad(c['box'],w,h,x=w*.08,y=h*.06),c['price_ids']+c['description_ids'],mask_boxes=masks)
+            if 'association' in c['strategies']:
+                add('association',pad(c['box'],w,h,x=w*.05,y=h*.03),c['price_ids'] or c['description_ids'],focus=[c['box']])
         for o in p['obligations']:
             b=o['box'];price=byid.get(o['id'])
             # A measured isolated numeric component supplies the location. The
@@ -240,6 +254,6 @@ def vision_plan(report):
                 add('association',pad(b,w,h,x=w*.22,y=h*.16),[o['id']])
             elif o['kind']=='variant':add('variant',pad(b,w,h,x=w*.08,y=h*.06),[o['id']])
     tasks=list(grouped.values())
-    return {'version':VERSION,'tasks':tasks,'inference_inputs':'original_pixels_with_declared_text_masks_for_object_mode',
+    return {'version':VERSION,'tasks':tasks,'scope':scope,'inference_inputs':'original_pixels_with_declared_text_masks_for_object_mode',
             'max_refinement_rounds':2,'models_required':2,'no_expected_amounts_or_product_words_in_prompts':True,
             'deduplicated':True,'unique_tasks':len(tasks),'page_count':len(report['pages'])}

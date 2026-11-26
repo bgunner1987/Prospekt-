@@ -1,0 +1,274 @@
+"""0.6.0: Textnormalisierung, exklusive Zuordnung, Widersprüche, Wochenabruf.
+
+Der Wochenabruf wird gegen einen lokalen Testserver geprüft, der einen
+Händlerauftritt nachbildet (Startseite -> Prospektseite -> PDF bzw. JSON-Seitenliste).
+"""
+import hashlib
+import itertools
+import json
+import random
+import sys
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from autonomy import textnorm  # noqa: E402
+from autonomy.assignment import solve, contradictions, hungarian  # noqa: E402
+from autonomy.ledger import line_readings, expand_lines  # noqa: E402
+from beschaffung import abruf, woche  # noqa: E402
+
+try:
+    import pymupdf as fitz
+except ImportError:
+    import fitz
+
+
+def line(ident, text, box, score=.99):
+    return {'id': ident, 'text': text, 'box': list(box), 'score': score}
+
+
+class TextNormTests(unittest.TestCase):
+    def test_superscript_cents_become_one_amount(self):
+        lines = [line('a', '1.', (110, 2415, 285, 2582)), line('b', '19', (245, 2433, 425, 2562)),
+                 line('c', '(1 | = 1.19)', (86, 2326, 336, 2388))]
+        out = textnorm.assemble_superscripts(lines, body=40)
+        merged = [l for l in out if l.get('origin') == 'assembled_superscript']
+        self.assertEqual([l['text'] for l in merged], ['1.19'])
+        parts = {l['id'] for l in out if l.get('superscript_part_of')}
+        self.assertEqual(parts, {'a', 'b'})
+        readings, ignored = line_readings(expand_lines(out), 40)
+        values = sorted(r['value_cents'] for r in readings)
+        self.assertNotIn(19, values, 'Hochgestellte Cents dürfen kein eigener Preis von 0,19 € werden')
+        self.assertIn(119, values)
+
+    def test_small_neighbour_number_is_not_superscript(self):
+        # Gleich hohe Zahl rechts neben einem Betrag ist kein hochgestellter Cent-Teil.
+        lines = [line('a', '2.', (100, 100, 200, 300)), line('b', '49', (210, 100, 330, 300))]
+        self.assertFalse([l for l in textnorm.assemble_superscripts(lines, 40) if l.get('origin')])
+
+    def test_dash_cents(self):
+        out = textnorm.assemble_superscripts([line('a', '-99', (1901, 3126, 2095, 3236))], body=40)
+        self.assertEqual(out[0]['text'], '-.99')
+
+    def test_litre_confusions(self):
+        self.assertEqual(textnorm.normalize_text('(1 | = 1.19)'), '(1 l = 1.19)')
+        self.assertEqual(textnorm.normalize_text('3,8 % Fett, 1-I-Packung'), '3,8 % Fett, 1-l-Packung')
+        self.assertEqual(textnorm.normalize_text('1,5 I Flasche'), '1,5 l Flasche')
+        self.assertEqual(textnorm.normalize_text('Größe M, 2 Stück'), 'Größe M, 2 Stück')
+
+    def test_role_uses_split_row_words(self):
+        lines = [line('o', 'ohne', (702, 641, 839, 699)), line('p', 'App 0.99', (807, 635, 1027, 701))]
+        readings, _ = line_readings(expand_lines(lines), 40)
+        self.assertEqual([(r['value_cents'], r['role']) for r in readings], [(99, 'sale_price')])
+
+
+class AssignmentTests(unittest.TestCase):
+    def test_hungarian_matches_bruteforce(self):
+        rng = random.Random(7)
+        for n in range(1, 6):
+            for _ in range(20):
+                cost = [[rng.randint(-9, 9) for _ in range(n)] for _ in range(n)]
+                choice = hungarian(cost)
+                got = sum(cost[i][choice[i]] for i in range(n))
+                best = min(sum(cost[i][p[i]] for i in range(n)) for p in itertools.permutations(range(n)))
+                self.assertEqual(got, best)
+
+    def test_exclusive_assignment_frees_neighbour(self):
+        # Greedy: beide Preise wählen 'rote_bete'. Exklusiv: Kartoffelpreis geht an Kartoffeln.
+        scores = {('p_kartoffel', 'rote_bete'): 4.0, ('p_kartoffel', 'kartoffel'): 3.6,
+                  ('p_bete', 'rote_bete'): 6.0, ('p_bete', 'kartoffel'): .5}
+        best, total = solve(scores, ['p_kartoffel', 'p_bete'], ['kartoffel', 'rote_bete'])
+        self.assertEqual(best, {'p_kartoffel': 'kartoffel', 'p_bete': 'rote_bete'})
+        self.assertAlmostEqual(total, 9.6)
+
+    def test_weak_candidate_stays_open(self):
+        best, _ = solve({('p', 'd'): .9}, ['p'], ['d'])
+        self.assertIsNone(best['p'])
+
+
+def page_with(prices, descriptions, **extra):
+    page = {'id': 's1', 'width': 1000, 'height': 1000, 'prices': prices, 'descriptions': descriptions,
+            'rows': [], 'obligations': [], 'variant_groups': [], 'objects': []}
+    page.update(extra)
+    return page
+
+
+def price(ident, value, role, box, desc=None):
+    return {'id': ident, 'value_cents': value, 'role': role, 'box': box, 'description_id': desc, 'flags': []}
+
+
+class ContradictionTests(unittest.TestCase):
+    def test_description_with_two_sale_prices(self):
+        page = page_with([price('a', 499, 'sale_price', [0, 0, 50, 50], 'd1'), price('b', 99, 'sale_price', [60, 0, 110, 50], 'd1')],
+                         [{'id': 'd1', 'box': [0, 60, 200, 100], 'text': 'Rote Bete 500 g'}])
+        kinds = [c['kind'] for c in contradictions(page)]
+        self.assertIn('mehrere_verkaufspreise', kinds)
+
+    def test_old_price_not_higher_and_free_neighbours(self):
+        page = page_with([price('a', 199, 'sale_price', [0, 0, 50, 50], 'd1'), price('b', 149, 'old_price', [0, 55, 50, 70], 'd1'),
+                          price('c', 299, 'sale_price', [400, 0, 450, 50])],
+                         [{'id': 'd1', 'box': [0, 80, 200, 120], 'text': 'Butter'}, {'id': 'd2', 'box': [400, 80, 600, 120], 'text': 'Käse'}])
+        kinds = sorted(c['kind'] for c in contradictions(page))
+        self.assertEqual(kinds, ['freier_preis_neben_freier_beschreibung', 'streichpreis_nicht_hoeher'])
+
+    def test_variants_are_not_a_contradiction(self):
+        page = page_with([price('a', 999, 'sale_price', [0, 0, 50, 50], 'd1'), price('b', 1299, 'sale_price', [0, 60, 50, 110], 'd1')],
+                         [{'id': 'd1', 'box': [0, 120, 200, 160], 'text': 'Pfanne'}],
+                         variant_groups=[{'id': 'd1-group', 'variants': [{'sale_price_ids': ['a'], 'reference_price_ids': []},
+                                                                          {'sale_price_ids': ['b'], 'reference_price_ids': []}],
+                                          'starting_prices': []}])
+        self.assertEqual(contradictions(page), [])
+
+
+def flyer(retailer, pages, marker=''):
+    with fitz.open() as doc:
+        for i in range(1, pages + 1):
+            page = doc.new_page(width=300, height=420)
+            page.insert_text((20, 30), f'{retailer} Angebote gültig vom 24.11. bis 29.11.2026', fontsize=8)
+            page.insert_text((20, 60), f'Seite {i} Butter 250 g 1.89 Milch 1 l 1.19 {marker if i == pages else ""}', fontsize=8)
+            page.draw_rect(fitz.Rect(20, 80 + i * 5, 200, 300), color=(0, 0, 1), fill=(i / pages, .2, .3))
+        return doc.tobytes(garbage=4, deflate=True, no_new_id=True)
+
+
+class FakeRetailer:
+    def __init__(self):
+        self.files = {}
+        files = self.files
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                body, kind = files.get(self.path, (None, None))
+                if body is None:
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header('Content-Type', kind)
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.base = f'http://127.0.0.1:{self.server.server_port}'
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class WeeklyFetchTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.state = Path(self.tmp.name)
+        self.site = FakeRetailer()
+        b = self.site.base
+        self.site.files['/penny/'] = (f'<html><a href="/penny/prospekt-kw48">Zum Prospekt</a><a href="/impressum">Impressum</a></html>'.encode(), 'text/html')
+        self.site.files['/penny/prospekt-kw48'] = (f'<html><script>var pdf = "{b}/files/penny-kw48.pdf";</script></html>'.encode(), 'text/html')
+        self.site.files['/files/penny-kw48.pdf'] = (flyer('PENNY', 8), 'application/pdf')
+        imgs = []
+        from PIL import Image
+        import io
+        for i in range(5):
+            buf = io.BytesIO()
+            Image.new('RGB', (200, 280), (40 * i, 100, 200)).save(buf, 'JPEG')
+            self.site.files[f'/lidl/img/{i}.jpg'] = (buf.getvalue(), 'image/jpeg')
+            imgs.append({'number': i + 1, 'image': f'{b}/lidl/img/{i}.jpg', 'thumb': f'{b}/lidl/img/{i}.jpg?t=1'})
+        self.site.files['/lidl/'] = (b'<html><a href="/lidl/api/flyer?id=kw48" class="flyer">Prospekt ansehen</a></html>', 'text/html')
+        self.site.files['/lidl/api/flyer?id=kw48'] = (json.dumps({'flyer': {'title': 'LIDL KW48', 'pages': imgs}}).encode(), 'application/json')
+        self.config = self.state / 'quellen.json'
+        self.config.write_text(json.dumps({'haendler': {
+            'PENNY': {'start': [b + '/penny/'], 'hosts': ['127.0.0.1'], 'erkennung': ['penny'], 'min_seiten': 4},
+            'LIDL': {'start': [b + '/lidl/'], 'hosts': ['127.0.0.1'], 'erkennung': ['lidl'], 'min_seiten': 4},
+            'REWE': {'start': [b + '/rewe/'], 'hosts': ['127.0.0.1'], 'erkennung': ['rewe']}}}))
+
+    def tearDown(self):
+        self.site.close()
+        self.tmp.cleanup()
+
+    def fetcher(self, hosts, max_requests=30):
+        return abruf.Fetcher(hosts, max_requests=max_requests, sleep=0, verify=lambda url, allowed: url)
+
+    def run_week(self):
+        return woche.run(self.state, self.config, fitz=fitz, fetcher_factory=self.fetcher, log=lambda *_: None)
+
+    def test_downloads_archives_and_creates_job(self):
+        report = self.run_week()
+        self.assertEqual(report['haendler']['PENNY']['status'], 'neu')
+        self.assertEqual(report['haendler']['LIDL']['status'], 'neu')
+        self.assertEqual(report['haendler']['REWE']['status'], 'keine_quelle')
+        self.assertEqual(report['haendler']['LIDL']['bildfolge']['seiten'], 5)
+        pdf = report['haendler']['PENNY']['pdfs'][0]
+        self.assertEqual((pdf['valid_from'], pdf['valid_to']), ('2026-11-24', '2026-11-29'))
+        self.assertEqual(report['neue_seiten'], 13)
+        job = json.loads(next((self.state / 'auftraege').glob('*.json')).read_text())
+        picks = woche.select(job, 'stichprobe', 3)
+        self.assertEqual(sorted({p['retailer'] for p in picks}), ['LIDL', 'PENNY'])
+        self.assertEqual(len(picks), 6)
+        self.assertNotIn(1, [p['pdf_page_1based'] for p in picks], 'Titelseite nicht in der Stichprobe')
+        # Zweiter Abruf derselben Woche: nichts Neues, kein neuer Auftrag.
+        again = self.run_week()
+        self.assertEqual(again['neue_seiten'], 0)
+        self.assertEqual(again['haendler']['PENNY']['status'], 'bekannt')
+        self.assertNotIn('auftrag', again)
+
+    def test_changed_flyer_reprocesses_only_changed_pages(self):
+        self.run_week()
+        self.site.files['/files/penny-kw48.pdf'] = (flyer('PENNY', 8, marker='NEU: Gouda 2.79'), 'application/pdf')
+        report = self.run_week()
+        self.assertEqual(report['neue_seiten'], 1)
+        self.assertEqual(report['unveraenderte_seiten'], 7)
+
+    def test_rejects_wrong_retailer_and_foreign_hosts(self):
+        self.site.files['/files/penny-kw48.pdf'] = (flyer('NETTO', 8), 'application/pdf')
+        report = self.run_week()
+        self.assertEqual(report['haendler']['PENNY']['abgelehnt'][0]['grund'], 'Händlername nicht im Prospekttext')
+        with self.assertRaises(abruf.FetchError):
+            abruf.check_https('https://evil.example/x.pdf', ['penny.de'])
+        with self.assertRaises(abruf.FetchError):
+            abruf.check_https('http://www.penny.de/x.pdf', ['penny.de'])
+        with self.assertRaises(abruf.FetchError):
+            abruf.check_https('https://192.168.178.1/x.pdf', None)
+        self.assertEqual(abruf.check_https('https://www.penny.de/a.pdf', ['penny.de']), 'https://www.penny.de/a.pdf')
+
+    def test_weekly_sources_render_frozen_selection(self):
+        import quellen
+        self.run_week()
+        result = quellen.prepare_weekly_sources(ROOT, self.state, None, fetch=lambda *a, **k: {'haendler': {}})
+        self.assertEqual(result['mode'], 'weekly_download')
+        self.assertEqual(len(result['pages']), 6)
+        files = sorted(p.name for p in (self.state / 'work/inputs').glob('seite-*.jpg'))
+        self.assertEqual(len(files), 6)
+        plan = json.loads((self.state / 'selected-sources-plan.json').read_text())
+        self.assertTrue(plan['selection_frozen_before_inference'])
+        again = quellen.prepare_weekly_sources(ROOT, self.state, None, fetch=lambda *a, **k: self.fail('kein erneuter Abruf'))
+        self.assertEqual([p['sha256'] for p in again['pages']], [p['sha256'] for p in result['pages']])
+
+
+class VisionPlanScopeTests(unittest.TestCase):
+    def test_targeted_scope_skips_clean_rows(self):
+        from autonomy.refine import vision_plan
+        page = {'id': 's1', 'image': 'x' * 64, 'width': 1000, 'height': 1000, 'descriptions': [],
+                'prices': [{'id': 'p1', 'box': [10, 10, 50, 50], 'value_cents': 99}],
+                'rows': [{'id': 'd1', 'box': [0, 0, 100, 100], 'price_ids': ['p1'], 'description_id': 'd1'},
+                         {'id': 'd2', 'box': [500, 500, 600, 600], 'price_ids': [], 'description_id': 'd2'}],
+                'obligations': [{'id': 'd2', 'kind': 'description', 'box': [500, 500, 600, 600], 'reasons': ['description_without_price']}],
+                'widersprueche': []}
+        full = vision_plan({'pages': [page]}, 'voll')
+        targeted = vision_plan({'pages': [page]}, 'gezielt')
+        self.assertEqual(targeted['scope'], 'gezielt')
+        self.assertLess(len(targeted['tasks']), len(full['tasks']))
+        kinds = [t['kind'] for t in targeted['tasks']]
+        self.assertEqual(kinds.count('object_scan'), 0)
+        self.assertEqual([t['description_id'] for t in targeted['tasks'] if t['kind'] == 'association'], ['d2'])
+
+
+if __name__ == '__main__':
+    unittest.main()

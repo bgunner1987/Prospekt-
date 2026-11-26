@@ -338,7 +338,7 @@ class _Redirect(HTTPRedirectHandler):
 
 def _url_bytes(url, limit):
     started = time.monotonic()
-    request = Request(_https(url), headers={"User-Agent": "Angebotsfinder/0.5.9 source-verification"})
+    request = Request(_https(url), headers={"User-Agent": "Angebotsfinder/0.6.0 source-verification"})
     with build_opener(_Redirect()).open(request, timeout=25) as response:
         final = _https(response.geturl())
         head = response.read(1024)
@@ -454,6 +454,40 @@ def _source_url(meta, number):
     return url
 
 
+def _render_one(fitz, pdf_path, pdf_sha, number, i, retailer, meta, plan_id):
+    """Rendert eine Original-PDF-Seite auf RENDER_HEIGHT Pixel und liefert Metadaten."""
+    name, pdf_name = f"seite-{i}.jpg", f"seite-{i}.pdf"
+    with fitz.open(pdf_path) as document:
+        page = document[number - 1]
+        scale = RENDER_HEIGHT / page.rect.height
+        pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+        if pix.height != RENDER_HEIGHT:
+            from PIL import Image
+            image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+            image = image.resize((max(1, round(image.width * RENDER_HEIGHT / image.height)), RENDER_HEIGHT), Image.Resampling.LANCZOS)
+            buf = io.BytesIO();image.save(buf, "JPEG", quality=95)
+            jpeg, width, height = buf.getvalue(), image.width, image.height
+        else:
+            jpeg, width, height = pix.tobytes("jpeg", jpg_quality=95), pix.width, pix.height
+        with fitz.open() as one:
+            one.insert_pdf(document, from_page=number - 1, to_page=number - 1)
+            single = one.tobytes(garbage=4, deflate=True, no_new_id=True)
+        sx, sy = width / page.rect.width, height / page.rect.height
+        embedded = sorted({(int(im[2]), int(im[3])) for im in page.get_images(full=True)})
+        entry = {"file": name, "pdf_file": pdf_name, "sha256": _sha(jpeg), "pdf_sha256": _sha(single),
+                 "width": width, "height": height, "retailer": retailer, "page": number,
+                 "valid_from": meta.get("valid_from"), "valid_to": meta.get("valid_to"),
+                 "source_url": _source_url(meta, number), "brochure_id": meta.get("brochure_id"),
+                 "region_id": meta.get("region_id", "archive-test"), "original_pdf_sha256": pdf_sha,
+                 "pdf_page_count": len(document), "pdf_points": [page.rect.width, page.rect.height],
+                 "embedded_image_sizes": [list(s) for s in embedded], "pdf_text_characters": len(page.get_text()),
+                 "render_note": f"Original-PDF-Seite auf {height} Pixel Höhe gerendert; Vergrößerung ergänzt keine Quelldetails.",
+                 "native_pdf_lines": _native_lines(page, fitz, sx, sy, pdf_sha, number),
+                 "source_document_path": str(pdf_path), "selection_plan_id": plan_id,
+                 "render_transform": {"scale_x": sx, "scale_y": sy, "rotation_degrees": page.rotation}}
+    return entry, jpeg, single
+
+
 def _render(pages, sources, found, metadata, state, fitz, plan_id, progress):
     output = state / "work/inputs"
     if any(p.is_symlink() for p in (output, *output.parents)):
@@ -466,44 +500,17 @@ def _render(pages, sources, found, metadata, state, fitz, plan_id, progress):
         retailer, number = selected["retailer"], selected["pdf_page_1based"]
         source, meta = sources[retailer], metadata.get(retailer, {})
         name, pdf_name = f"seite-{i}.jpg", f"seite-{i}.pdf"
-        _emit(progress, f"Neue Seite rendern · {retailer} {number} · {i}/9", done=i - 1, total=9)
+        _emit(progress, f"Neue Seite rendern · {retailer} {number} · {i}/{len(pages)}", done=i - 1, total=len(pages))
         existing = previous_by_page.get((retailer, number))
         if existing and existing.get("file") == name and existing.get("pdf_file") == pdf_name and existing.get("original_pdf_sha256") == source["sha256"]:
             if (output / name).is_file() and (output / pdf_name).is_file() and _sha((output / name).read_bytes()) == existing.get("sha256") and _sha((output / pdf_name).read_bytes()) == existing.get("pdf_sha256"):
                 results.append(existing);continue
-        with fitz.open(found[retailer]["path"]) as document:
-            page = document[number - 1]
-            scale = RENDER_HEIGHT / page.rect.height
-            pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
-            if pix.height != RENDER_HEIGHT:
-                from PIL import Image
-                image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-                image = image.resize((max(1, round(image.width * RENDER_HEIGHT / image.height)), RENDER_HEIGHT), Image.Resampling.LANCZOS)
-                buf = io.BytesIO();image.save(buf, "JPEG", quality=95)
-                jpeg, width, height = buf.getvalue(), image.width, image.height
-            else:
-                jpeg, width, height = pix.tobytes("jpeg", jpg_quality=95), pix.width, pix.height
-            with fitz.open() as one:
-                one.insert_pdf(document, from_page=number - 1, to_page=number - 1)
-                single = one.tobytes(garbage=4, deflate=True, no_new_id=True)
-            sx, sy = width / page.rect.width, height / page.rect.height
-            embedded = sorted({(int(im[2]), int(im[3])) for im in page.get_images(full=True)})
-            entry = {"file": name, "pdf_file": pdf_name, "sha256": _sha(jpeg), "pdf_sha256": _sha(single),
-                     "width": width, "height": height, "retailer": retailer, "page": number,
-                     "valid_from": meta.get("valid_from"), "valid_to": meta.get("valid_to"),
-                     "source_url": _source_url(meta, number), "brochure_id": meta.get("brochure_id"),
-                     "region_id": meta.get("region_id", "archive-test"), "original_pdf_sha256": source["sha256"],
-                     "pdf_page_count": len(document), "pdf_points": [page.rect.width, page.rect.height],
-                     "embedded_image_sizes": [list(s) for s in embedded], "pdf_text_characters": len(page.get_text()),
-                     "render_note": f"Original-PDF-Seite auf {height} Pixel Höhe gerendert; Vergrößerung ergänzt keine Quelldetails.",
-                     "native_pdf_lines": _native_lines(page, fitz, sx, sy, source["sha256"], number),
-                     "source_document_path": found[retailer]["path"], "selection_plan_id": plan_id,
-                     "render_transform": {"scale_x": sx, "scale_y": sy, "rotation_degrees": page.rotation}}
+        entry, jpeg, single = _render_one(fitz, found[retailer]["path"], source["sha256"], number, i, retailer, meta, plan_id)
         _write(output / name, jpeg);_write(output / pdf_name, single);results.append(entry)
-    if len(results) != 9 or len({(p["original_pdf_sha256"], p["page"]) for p in results}) != 9:
-        raise ValueError("Es wurden keine neun unterschiedlichen neuen Seiten erzeugt")
+    if len(results) != len(pages) or len({(p["original_pdf_sha256"], p["page"]) for p in results}) != len(pages):
+        raise ValueError("Die ausgewählten Seiten wurden nicht vollständig und eindeutig erzeugt")
     _atomic(output / "input.json", results)
-    _emit(progress, "Neun neue Originalseiten bereit · OCR wird vorbereitet", done=9, total=9)
+    _emit(progress, f"{len(results)} neue Originalseiten bereit · OCR wird vorbereitet", done=len(results), total=len(results))
     return output, results
 
 
@@ -670,3 +677,77 @@ def prepare_sources(code_root, state, progress=None):
             "plan_id": plan_id, "source_paths": inventory["source_paths"], "source_inventory": inventory,
             "mode": "uploaded_new_sources" if selected is not None else "pinned_original_sources",
             "selected_plan_path": str(state / "selected-sources-plan.json") if selected is not None else None}
+
+
+# ---------------------------------------------------------------------------
+# 0.6.0: selbstständiger Wochenabruf als primäre Quelle.
+
+def _load_weekly(state):
+    path = state / "selected-sources-plan.json"
+    if not path.is_file() or path.is_symlink():
+        return None
+    plan = _json(path)
+    if not isinstance(plan, dict) or plan.get("mode") != "weekly_download":
+        return None
+    if plan.get("plan_id") != _selected_digest(plan):
+        raise ValueError("Gespeicherte Wochenauswahl wurde verändert")
+    for p in plan["pages"]:
+        if not Path(p["pdf_path"]).is_file() or _sha(Path(p["pdf_path"]).read_bytes()) != p["pdf_sha256"]:
+            raise ValueError("Archivierter Prospekt fehlt oder wurde verändert: " + p["pdf_path"])
+    return plan
+
+
+def prepare_weekly_sources(code_root, state, progress=None, fetch=None):
+    """Ruft aktuelle Prospekte selbst ab, wählt Seiten aus und friert die Auswahl ein.
+
+    Liefert dasselbe Format wie prepare_sources oder None, wenn kein Abruf eine
+    verwendbare neue Seite ergab (dann greift der bisherige Rückfallweg).
+    """
+    code_root, state = Path(code_root).resolve(), Path(state).resolve()
+    plan = _load_weekly(state)
+    if plan is None and os.environ.get("AF_OHNE_ABRUF") == "1":
+        return None
+    if plan is None:
+        sys.path.insert(0, str(code_root))
+        from beschaffung import woche
+        config = _json(code_root / "beschaffung" / "quellen.json", {})
+        _emit(progress, "Aktuelle Prospekte der Händler selbstständig abrufen")
+        report = (fetch or woche.run)(state, log=lambda text: _emit(progress, text))
+        jobs = sorted((state / "auftraege").glob("*.json")) if (state / "auftraege").is_dir() else []
+        if not jobs:
+            _emit(progress, "Kein neuer Prospekt abrufbar · Abrufprotokoll in archiv/letzter-abruf.json",
+                  weekly_fetch={r: e["status"] for r, e in report.get("haendler", {}).items()})
+            return None
+        job = _json(jobs[-1])
+        used = {(p["pdf_sha256"], p["pdf_page_1based"]) for p in _json(state / "verwendete-seiten.json", [])}
+        choice = config.get("auswahl", {})
+        pages = woche.select(job, choice.get("modus", "stichprobe"), choice.get("seiten_je_haendler", 3), used)
+        if not pages:
+            return None
+        plan = {"mode": "weekly_download", "job_id": job["id"], "week": job["woche"], "selection_frozen_before_inference": True,
+                "selection_method": choice.get("modus", "stichprobe"), "pages": pages,
+                "retailers": sorted({p["retailer"] for p in pages}), "allow_network": True}
+        plan["plan_id"] = _selected_digest(plan)
+        _atomic(state / "selected-sources-plan.json", plan)
+        _emit(progress, f"{len(pages)} neue Seiten von {len(plan['retailers'])} Händlern ausgewählt und eingefroren", done=0, total=len(pages))
+    fitz = _fitz(code_root, state, progress)
+    output = state / "work/inputs"
+    output.mkdir(parents=True, exist_ok=True)
+    previous = {(p.get("original_pdf_sha256"), p.get("page")): p for p in _json(output / "input.json", []) if isinstance(p, dict)}
+    results = []
+    for i, page in enumerate(plan["pages"], 1):
+        _emit(progress, f"Neue Seite rendern · {page['retailer']} {page['pdf_page_1based']} · {i}/{len(plan['pages'])}", done=i - 1, total=len(plan["pages"]))
+        existing = previous.get((page["pdf_sha256"], page["pdf_page_1based"]))
+        if existing and existing.get("file") == f"seite-{i}.jpg" and (output / existing["file"]).is_file() and _sha((output / existing["file"]).read_bytes()) == existing["sha256"]:
+            results.append(existing)
+            continue
+        meta = {"valid_from": page.get("valid_from"), "valid_to": page.get("valid_to"), "source_url": page.get("source_url"),
+                "brochure_id": page["pdf_sha256"][:32], "region_id": "wochenabruf"}
+        entry, jpeg, single = _render_one(fitz, page["pdf_path"], page["pdf_sha256"], page["pdf_page_1based"], i, page["retailer"], meta, plan["plan_id"])
+        _write(output / entry["file"], jpeg)
+        _write(output / entry["pdf_file"], single)
+        results.append(entry)
+    _atomic(output / "input.json", results)
+    return {"pages": results, "inputs_dir": str(output), "input_json": str(output / "input.json"), "plan_id": plan["plan_id"],
+            "mode": "weekly_download", "selected_plan_path": str(state / "selected-sources-plan.json"),
+            "source_inventory": {"job_id": plan["job_id"], "week": plan["week"]}}

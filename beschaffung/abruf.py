@@ -186,6 +186,15 @@ def extract(raw, base, content_type=''):
     return pdfs, follow, sequences
 
 
+def image_key_rank(key):
+    k = key.casefold()
+    if any(w in k for w in ('zoom', 'large', 'hires', 'highres', 'original', 'full', 'big')):
+        return 0
+    if any(w in k for w in ('thumb', 'small', 'preview', 'tiny', 'icon')):
+        return 2
+    return 1
+
+
 def _walk_json(node, base, pdfs, follow, sequences, key=''):
     if isinstance(node, dict):
         for k, v in node.items():
@@ -196,15 +205,13 @@ def _walk_json(node, base, pdfs, follow, sequences, key=''):
             sequences.append([urljoin(base, u) for u in urls])
         objects = [v for v in node if isinstance(v, dict)]
         if len(objects) >= 2:
-            # Seitenlisten wie [{"image": "...", "number": 1}, ...]
-            images = []
-            for o in objects:
-                candidates = [(k, v) for k, v in o.items() if isinstance(v, str) and IMAGE_URL.search(v)]
-                if candidates:
-                    best = max(candidates, key=lambda kv: (('zoom' in kv[0].lower() or 'large' in kv[0].lower() or 'hi' in kv[0].lower()), len(kv[1])))
-                    images.append(urljoin(base, _clean(best[1])))
-            if len(images) >= 2 and len(images) >= .8 * len(objects):
-                sequences.append(images)
+            # Seitenlisten wie [{"image": "...", "thumb": "...", "number": 1}, ...]:
+            # je Bildfeld eine Folge, hochauflösende Felder zuerst, Vorschaubilder zuletzt.
+            keys = sorted({k for o in objects for k, v in o.items() if isinstance(v, str) and IMAGE_URL.search(v)}, key=image_key_rank)
+            for k in keys:
+                images = [urljoin(base, _clean(o[k])) for o in objects if isinstance(o.get(k), str) and IMAGE_URL.search(o[k])]
+                if len(images) >= 2 and len(images) >= .8 * len(objects):
+                    sequences.append(images)
         for v in node:
             _walk_json(v, base, pdfs, follow, sequences, key)
     elif isinstance(node, str):

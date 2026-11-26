@@ -127,7 +127,9 @@ def row_neighbours(lines, max_gap=1.2):
             if not .55 < _h(ob) / ch < 1.8:
                 continue
             gap = cb[0] - ob[2]
-            if -.2 * ch <= gap <= max_gap * ch and (best is None or gap < best[0]):
+            # OCR-Boxen benachbarter Wörter überlappen oft leicht; das Nachbarwort
+            # muss aber links beginnen.
+            if ob[0] < cb[0] - .3 * ch and -.6 * ch <= gap <= max_gap * ch and (best is None or abs(gap) < abs(best[0])):
                 best = (gap, other)
         return best[1] if best else None
 

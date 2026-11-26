@@ -4,17 +4,17 @@ from pathlib import Path
 from urllib.request import urlopen,build_opener,ProxyHandler
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from util import ROOT,STATE,read,verify_inputs
-BIND=os.environ.get('AF059_BIND','192.168.178.120')
+BIND=os.environ.get('AF060_BIND','192.168.178.120')
 def preview():
     STATE.mkdir(mode=0o700,parents=True,exist_ok=True)
     def alive():
         try:
-            cfg=read(STATE/'preview-059.json',{})
+            cfg=read(STATE/'preview-060.json',{})
             from urllib.parse import urlsplit
             u=urlsplit(cfg['url'])
             if u.scheme!='http' or u.hostname!=BIND or not u.port:return
             with build_opener(ProxyHandler({})).open(cfg['url']+'health',timeout=1) as response:value=json.load(response)
-            if value.get('version')=='0.5.9':return cfg['url']
+            if value.get('version')=='0.6.0':return cfg['url']
         except (ValueError,OSError,KeyError):return
     url=alive()
     if url:return url
