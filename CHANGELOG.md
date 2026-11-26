@@ -60,6 +60,8 @@ konkreten Fehlern nachgewiesen, danach behoben.
 * Zweite Quelle: Angebotslisten der Händler-Webseiten (beschaffung/angebotsliste.py) per schema.org/JSON/Microdata,
   Abgleich mit der Prospekterkennung (Bestätigung bei gleichem Preis und Namen; Lücken werden gezählt).
 * Standard-Auswahl „alle“ Angebotsseiten der Wochenprospekte statt 3 Stichprobenseiten.
+* Webseiten-Angebotslisten standardmäßig aus (Wunsch: Prospekte als Hauptweg, unabhängig von Webseitenänderungen);
+  optional als Gegencheck einschaltbar.
 * Die Versionsnummer bleibt 0.6.0, damit Archiv, verwendete Seiten und Jetson-Einheit weiter genutzt werden.
 
 ## Messung

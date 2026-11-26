@@ -1,5 +1,5 @@
 {
-  "algorithm_sha256": "92c75c5cc8df820f320f94579a0ea5b51195e70ef7f0c3ecdfbc512ae81769f2",
+  "algorithm_sha256": "5e76ec401c77b29dbd8e1e0c5ddc469e34294249e7f40c34ebe33a7e8307c3d5",
   "execution": {
     "overnight_authorized": true,
     "paperless_windows": [
@@ -28,7 +28,7 @@
     "beschaffung/abruf.py": "22c285243b92ab1587f66a47445384a31015f525df4d9c536f331e3555633fcc",
     "beschaffung/angebotsliste.py": "a1d6d04ae3cec9cc13335b5781d33e5a6008780a24049bd2d95d9623aa837407",
     "beschaffung/einordnung.py": "d4e5ece4abfe7b760133a80455b58bc0f27288b7bd32e1ce0c67d50b181dc662",
-    "beschaffung/woche.py": "40c0aee296c56448a5554e0c3e3df50324a42bc94dd51d551a48934a88f7afca",
+    "beschaffung/woche.py": "2a26957a90dff018a7d7da5638ee9ef396cd044894491d590a6c9d137e78adc2",
     "beschaffung/zeitplan.py": "ab6c53f1f8fa25ad11acc4032096e7a6a83b067be2fd49cd5942017b6a871774",
     "build.py": "eeea4b9ba48f3741c28a8cf9d0e6ff9aadeed29ea2c1d76f5544738335b36169",
     "client.py": "ce696be1c5e8604c58c60bc025c36c671755af42eb46c18552d031ff395226c3",

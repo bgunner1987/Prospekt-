@@ -181,5 +181,8 @@
   "_viewer_hosts": "Plattformen, auf denen Händler Prospekte einbetten. Nur erreichbar über Links von Händlerseiten; ein PDF muss den Händlernamen enthalten.",
   "_eigene_quellen": "Eigene Startadressen (z. B. Handzettel-Seite eines Markts) in ~/angebotsfinder-mehrseiten-060/zustand/quellen-eigene.json eintragen, Format siehe README.",
   "_ausschluss": "Sonderprospekte (Reisen, Tarife, Mobilfunk, Spielwaren, ...) sind fest ausgeschlossen; je Händler mit 'ausschluss' (regulärer Ausdruck) erweiterbar.",
-  "_angebotsseiten": "Angebotslisten der Händler-Webseiten (zweite Quelle, strukturierte Produktdaten) werden direkt in die Angebotsdatenbank geschrieben und mit der Prospekterkennung abgeglichen."
+  "webangebote": {
+    "aktiv": false,
+    "_hinweis": "Hauptweg sind die Prospekte. Angebotslisten der Händler-Webseiten sind nur ein optionaler Gegencheck; einschalten über zustand/quellen-eigene.json mit {\"webangebote\": {\"aktiv\": true}}."
+  }
 }

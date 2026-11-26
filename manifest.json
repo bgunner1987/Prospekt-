@@ -5,12 +5,12 @@
       "sha256": "210eccb0b0807a8aeeedb2d7657d3daa64980a240b1d92badd27a73fcc167ee5"
     },
     "CHANGELOG.md": {
-      "bytes": 7131,
-      "sha256": "a489ad74aed2531694e8c0cf207cb9abf3fecebbac4ac3bef8ef271f183a5ada"
+      "bytes": 7290,
+      "sha256": "f8c857b9c0cb2252cde74d6b706ce5e761e38e64d1d19cda5e7148e8af754d2e"
     },
     "README.md": {
-      "bytes": 11831,
-      "sha256": "5f3131796fd2c6a75c41e0f263d37b7bcb857425f470c052967f355b16f11be2"
+      "bytes": 11926,
+      "sha256": "df301d79c570f591b02d755a64d6196a827e13479c30d2bbb06fdf53f2196834"
     },
     "REVIEW.md": {
       "bytes": 7374,
@@ -93,12 +93,12 @@
       "sha256": "d4e5ece4abfe7b760133a80455b58bc0f27288b7bd32e1ce0c67d50b181dc662"
     },
     "beschaffung/quellen.json": {
-      "bytes": 5414,
-      "sha256": "70a150b00813cd73c006338ca9bdee5247796d83efa8bfbd6f2fa374d15a48d8"
+      "bytes": 5467,
+      "sha256": "c07d52feac010abab49def9635e623a195079843e781b3149d66d37a1d5b92c4"
     },
     "beschaffung/woche.py": {
-      "bytes": 24476,
-      "sha256": "40c0aee296c56448a5554e0c3e3df50324a42bc94dd51d551a48934a88f7afca"
+      "bytes": 24668,
+      "sha256": "2a26957a90dff018a7d7da5638ee9ef396cd044894491d590a6c9d137e78adc2"
     },
     "beschaffung/zeitplan.py": {
       "bytes": 2662,
@@ -314,7 +314,7 @@
     },
     "testplan.json": {
       "bytes": 8985,
-      "sha256": "ec969252e53a21a57ab41c166b632e58d70e2d0bc09a154c0400480245da5bc9"
+      "sha256": "ba28f810662776fb018ce4c89b064b5ac4d034017aaa970ceecc7833702079e0"
     },
     "tests/fixtures/seed/baseline.json": {
       "bytes": 1405893,

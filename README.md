@@ -90,11 +90,12 @@ Läufe erhalten) und als `angebote.csv`. Beides ist auch auf der Webseite herunt
 Artikel, Variante, Menge, Preis, App-Preis, Streichpreis, Grundpreis, Gültigkeit, **Status** (`bestaetigt`/`offen`),
 **Quelle** (`prospekt` = Prospekterkennung, `webseite` = Angebotsliste der Händler-Webseite), Prospektseite und Belegverweis.
 
-Zwei unabhängige Quellen:
-1. **Prospekterkennung** (OCR, Zuordnung, Widerspruchsprüfung, Bildmodelle) – alle Angebotsseiten der normalen
-   Wochenprospekte (Standard `auswahl.modus = "alle"`).
-2. **Angebotslisten der Händler-Webseiten** (schema.org-Produktdaten, eingebettete Seitendaten, Microdata; Produktkacheln
-   nur als „offen“) – exakte Namen und Preise, sofern der Händler sie veröffentlicht.
+Hauptweg ist die **Prospekterkennung** (OCR, Zuordnung, Widerspruchsprüfung, Bildmodelle) über alle Angebotsseiten
+der normalen Wochenprospekte (Standard `auswahl.modus = "alle"`). Prospekte gibt es unabhängig davon, wie ein Händler
+seine Webseite gestaltet.
+
+Optional (standardmäßig aus) lassen sich die **Angebotslisten der Händler-Webseiten** als Gegencheck einschalten
+(`{"webangebote": {"aktiv": true}}` in `zustand/quellen-eigene.json`). Fällt diese Quelle aus, ändert sich am Hauptweg nichts.
 
 Der **Abgleich** bestätigt Prospekt-Datensätze, wenn Preis und Artikelname mit der Webseite übereinstimmen, und zählt
 Webseiten-Angebote, die in der Prospekterkennung fehlen (Messgröße für Vollständigkeit auf echten Daten).

@@ -201,6 +201,8 @@ def load_config(state, sources_path=None):
         for key in ('aktiv', 'erkennung', 'min_seiten', 'max_anfragen', 'tiefe'):
             if key in extra:
                 base[key] = extra[key]
+    if isinstance(own.get('webangebote'), dict):
+        config['webangebote'] = dict(config.get('webangebote') or {}, **own['webangebote'])
     if own.get('viewer_hosts'):
         config['viewer_hosts'] = list(dict.fromkeys(config.get('viewer_hosts', []) + list(own['viewer_hosts'])))
     return config
@@ -323,7 +325,7 @@ def _run(state, sources_path, only, fitz, fetcher_factory, today, log):
             log(f'{retailer}: neuer Prospekt {meta["pages"]} Seiten, {pages_new} neue Seiten ({url[:80]})')
         if entry['status'] == 'keine_quelle':
             log(f'{retailer}: kein verwendbarer Prospekt gefunden ({len(entry["fehler"])} Fehler, {len(entry["abgelehnt"])} abgelehnt)')
-        if source.get('angebotsseiten'):
+        if source.get('angebotsseiten') and (config.get('webangebote') or {}).get('aktiv'):
             # Zweite, unabhängige Quelle: Angebotsliste der Händler-Webseite direkt in die Datenbank.
             from .angebotsliste import collect
             web_fetcher = (fetcher_factory or Fetcher)(hosts, max_requests=source.get('max_angebotsanfragen', 80))
