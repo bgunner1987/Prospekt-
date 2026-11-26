@@ -201,6 +201,8 @@ STRATEGIES = {
     'preis_ohne_objekt': ['object_scan', 'association'],
     'objekt_ohne_preis': ['object_scan', 'coverage'],
     'grundpreis_widerspricht_betrag': ['amount', 'detail_ocr'],
+    'mehrere_app_preise': ['association'],
+    'ueberzaehlige_preise_neben_leerer_beschreibung': ['association', 'object_scan'],
 }
 TEXTS = {
     'mehrere_verkaufspreise': 'Eine Beschreibung besitzt mehrere verschiedene Verkaufspreise ohne erkannte Variantenstruktur.',
@@ -211,6 +213,8 @@ TEXTS = {
     'preis_ohne_objekt': 'Im Angebotsbereich stehen mehr Verkaufspreise als erkannte Produkte.',
     'objekt_ohne_preis': 'Im Angebotsbereich stehen mehr unterscheidbare Produkte als Preise, ohne Sorten-/je-Hinweis.',
     'grundpreis_widerspricht_betrag': 'Menge × Grundpreis passt nicht zum zugeordneten Verkaufspreis.',
+    'mehrere_app_preise': 'Eine Beschreibung besitzt mehrere verschiedene App-Preise ohne erkannte Variantenstruktur.',
+    'ueberzaehlige_preise_neben_leerer_beschreibung': 'Eine Beschreibung ohne Preis liegt neben einer Beschreibung mit überzähligen Preisen (Rückwärtsprüfung).',
 }
 GROUP_WORDS = ('versch', 'sorten', 'sorte', ' oder ', 'je ', 'auswahl', 'farben', 'motive', 'größen')
 
@@ -245,10 +249,12 @@ def contradictions(page):
         if p.get('description_id'):
             by_desc.setdefault(p['description_id'], []).append(p)
     for did, own in by_desc.items():
-        sale = [p for p in own if p['role'] == 'sale_price' and p['id'] not in variant_ids and p['id'] not in starting
-                and not p.get('explicit_without_app')]
+        sale = [p for p in own if p['role'] == 'sale_price' and p['id'] not in variant_ids and p['id'] not in starting]
         if len({p['value_cents'] for p in sale}) > 1:
-            add('mehrere_verkaufspreise', [p['id'] for p in sale], [did], boxes=[p['box'] for p in sale] + [descs[did]['box']] if did in descs else [p['box'] for p in sale])
+            add('mehrere_verkaufspreise', [p['id'] for p in sale], [did], boxes=[p['box'] for p in sale] + ([descs[did]['box']] if did in descs else []))
+        app_own = [p for p in own if p['role'] == 'app_price' and p['id'] not in variant_ids]
+        if len({p['value_cents'] for p in app_own}) > 1:
+            add('mehrere_app_preise', [p['id'] for p in app_own], [did], boxes=[p['box'] for p in app_own] + ([descs[did]['box']] if did in descs else []))
         sale_all = [p for p in own if p['role'] == 'sale_price' and p['id'] not in variant_ids]
         olds = [p for p in own if p['role'] == 'old_price' and p['id'] not in variant_ids]
         apps = [p for p in own if p['role'] == 'app_price']
@@ -280,6 +286,19 @@ def contradictions(page):
         if near:
             d = min(near, key=lambda d: distance(p['box'], d['box']))
             add('freier_preis_neben_freier_beschreibung', [p['id']], [d['id']], boxes=[p['box'], d['box']])
+    # Rückwärtsprüfung: leere Beschreibung neben einer Beschreibung mit überzähligen Preisen
+    # (zwei verschiedene Verkaufs- oder App-Preise) - typischer Fall "Nachbarpreis übernommen".
+    surplus = {}
+    for did, own in by_desc.items():
+        for role in ('sale_price', 'app_price'):
+            vals = [p for p in own if p['role'] == role and p['id'] not in variant_ids and p['id'] not in starting]
+            if len({p['value_cents'] for p in vals}) > 1:
+                surplus.setdefault(did, []).extend(vals)
+    for d in empty:
+        near = [did for did in surplus if did in descs and distance(descs[did]['box'], d['box']) < h * .25]
+        for did in near:
+            add('ueberzaehlige_preise_neben_leerer_beschreibung', [p['id'] for p in surplus[did]], [did, d['id']],
+                boxes=[d['box'], descs[did]['box']] + [p['box'] for p in surplus[did]])
     # Mengenabgleich Produkte <-> Preise je Beschreibung (nur mit Objektbelegen).
     links = page.get('evidence_graph', {}).get('object_description_links', [])
     objects = {o['id']: o for o in page.get('objects', [])}

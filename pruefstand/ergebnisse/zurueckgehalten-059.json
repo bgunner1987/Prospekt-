@@ -1,0 +1,1222 @@
+{
+ "synthetic_reference": true,
+ "summary": {
+  "sichtbare_verkaufspreise_erkannt": "128/155",
+  "vollstaendigkeit_verkaufspreise_pct": 82.6,
+  "angebote_korrekt_gefunden": "97/135",
+  "angebote_korrekt_pct": 71.9,
+  "fehlende_angebote": 38,
+  "zuordnungen_richtig": 126,
+  "zuordnungen_falsch": 7,
+  "zuordnungen_fehlend": 14,
+  "zuordnung_praezision_pct": 94.7,
+  "preisrollen_richtig": "239/276",
+  "preisrollen_pct": 86.6,
+  "varianten_erkannt": "0/3",
+  "doppelt_gezaehlte_preise": 1,
+  "beschreibungen_mit_fremdpreisen": 3,
+  "variantenpreis_mehrfach_genutzt": 0,
+  "scheinpreise": 2,
+  "offene_befunde": 67,
+  "automatisch_freigegeben_und_richtig": 118,
+  "stille_fehler": 4,
+  "stille_fehler_rolle": 0
+ },
+ "pages": [
+  {
+   "page": "s1",
+   "retailer": "PENNY",
+   "summary": {
+    "sichtbare_verkaufspreise_erkannt": "14/17",
+    "vollstaendigkeit_verkaufspreise_pct": 82.4,
+    "angebote_korrekt_gefunden": "11/15",
+    "angebote_korrekt_pct": 73.3,
+    "fehlende_angebote": 4,
+    "zuordnungen_richtig": 16,
+    "zuordnungen_falsch": 1,
+    "zuordnungen_fehlend": 1,
+    "zuordnung_praezision_pct": 94.1,
+    "preisrollen_richtig": "26/27",
+    "preisrollen_pct": 96.3,
+    "varianten_erkannt": "0/0",
+    "doppelt_gezaehlte_preise": 0,
+    "beschreibungen_mit_fremdpreisen": 1,
+    "variantenpreis_mehrfach_genutzt": 0,
+    "scheinpreise": 0,
+    "offene_befunde": 5,
+    "automatisch_freigegeben_und_richtig": 16,
+    "stille_fehler": 0,
+    "stille_fehler_rolle": 0
+   },
+   "errors": [
+    {
+     "cause": "falsche_zuordnung",
+     "ref_id": "s1-o5-p0",
+     "value_cents": 199,
+     "expected_offer": "s1-o5",
+     "got_description": "s1-d05",
+     "got_offer": "s1-o6",
+     "validated": false,
+     "still": false
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s1-o8-p1",
+     "value_cents": 59,
+     "role": "sale_price",
+     "offer_id": "s1-o8"
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s1-o9-p0",
+     "expected": "unit_price",
+     "got": "sale_price",
+     "value_cents": 119,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s1-o10-p2",
+     "value_cents": 1299,
+     "role": "sale_price",
+     "offer_id": "s1-o10"
+    },
+    {
+     "cause": "ohne_zuordnung",
+     "ref_id": "s1-o11-p1",
+     "value_cents": 779,
+     "offer_id": "s1-o11"
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s1-o11-p2",
+     "value_cents": 599,
+     "role": "sale_price",
+     "offer_id": "s1-o11"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s1-o5",
+     "title": "Mistelzweig"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s1-o8",
+     "title": "Weizenmehl"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s1-o10",
+     "title": "Kaffee Crema"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s1-o11",
+     "title": "Hähnchenbrustfilet"
+    },
+    {
+     "cause": "beschreibung_mischt_angebote",
+     "description_id": "s1-d05",
+     "offers": [
+      "s1-o5",
+      "s1-o6"
+     ]
+    }
+   ]
+  },
+  {
+   "page": "s2",
+   "retailer": "PENNY",
+   "summary": {
+    "sichtbare_verkaufspreise_erkannt": "14/18",
+    "vollstaendigkeit_verkaufspreise_pct": 77.8,
+    "angebote_korrekt_gefunden": "9/15",
+    "angebote_korrekt_pct": 60.0,
+    "fehlende_angebote": 6,
+    "zuordnungen_richtig": 12,
+    "zuordnungen_falsch": 0,
+    "zuordnungen_fehlend": 2,
+    "zuordnung_praezision_pct": 100.0,
+    "preisrollen_richtig": "24/29",
+    "preisrollen_pct": 82.8,
+    "varianten_erkannt": "0/0",
+    "doppelt_gezaehlte_preise": 1,
+    "beschreibungen_mit_fremdpreisen": 0,
+    "variantenpreis_mehrfach_genutzt": 0,
+    "scheinpreise": 0,
+    "offene_befunde": 9,
+    "automatisch_freigegeben_und_richtig": 12,
+    "stille_fehler": 0,
+    "stille_fehler_rolle": 0
+   },
+   "errors": [
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s2-o1-p1",
+     "value_cents": 49,
+     "role": "sale_price",
+     "offer_id": "s2-o1"
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s2-o3-p0",
+     "expected": "unit_price",
+     "got": "sale_price",
+     "value_cents": 33,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s2-o4-p1",
+     "value_cents": 99,
+     "role": "sale_price",
+     "offer_id": "s2-o4"
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s2-o6-p1",
+     "value_cents": 149,
+     "role": "sale_price",
+     "offer_id": "s2-o6"
+    },
+    {
+     "cause": "doppelt_gezaehlt",
+     "ref_id": "s2-o7-p2",
+     "price_ids": [
+      "s2-amount-43043ee927705d49",
+      "s2-amount-4d49bf143102dfe0"
+     ]
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s2-o12-p0",
+     "expected": "unit_price",
+     "got": "unknown",
+     "value_cents": 169,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s2-o12-p1",
+     "expected": "sale_price",
+     "got": "unknown",
+     "value_cents": 169,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "ohne_zuordnung",
+     "ref_id": "s2-o12-p1",
+     "value_cents": 169,
+     "offer_id": "s2-o12"
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s2-o13-p0",
+     "expected": "unit_price",
+     "got": "unknown",
+     "value_cents": 119,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s2-o13-p1",
+     "expected": "sale_price",
+     "got": "unknown",
+     "value_cents": 119,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "ohne_zuordnung",
+     "ref_id": "s2-o13-p1",
+     "value_cents": 119,
+     "offer_id": "s2-o13"
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s2-o15-p1",
+     "value_cents": 89,
+     "role": "sale_price",
+     "offer_id": "s2-o15"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s2-o1",
+     "title": "Joghurt, versch. Sorten"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s2-o4",
+     "title": "Schokolade"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s2-o6",
+     "title": "Bananen"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s2-o12",
+     "title": "Orangensaft"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s2-o13",
+     "title": "Bio Vollmilch"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s2-o15",
+     "title": "Joghurt mild"
+    }
+   ]
+  },
+  {
+   "page": "s3",
+   "retailer": "PENNY",
+   "summary": {
+    "sichtbare_verkaufspreise_erkannt": "10/16",
+    "vollstaendigkeit_verkaufspreise_pct": 62.5,
+    "angebote_korrekt_gefunden": "8/15",
+    "angebote_korrekt_pct": 53.3,
+    "fehlende_angebote": 7,
+    "zuordnungen_richtig": 12,
+    "zuordnungen_falsch": 1,
+    "zuordnungen_fehlend": 2,
+    "zuordnung_praezision_pct": 92.3,
+    "preisrollen_richtig": "27/30",
+    "preisrollen_pct": 90.0,
+    "varianten_erkannt": "0/0",
+    "doppelt_gezaehlte_preise": 0,
+    "beschreibungen_mit_fremdpreisen": 1,
+    "variantenpreis_mehrfach_genutzt": 0,
+    "scheinpreise": 1,
+    "offene_befunde": 11,
+    "automatisch_freigegeben_und_richtig": 12,
+    "stille_fehler": 1,
+    "stille_fehler_rolle": 0
+   },
+   "errors": [
+    {
+     "cause": "scheinpreis",
+     "price_id": "s3-amount-1bb34d518abb5908",
+     "value_cents": 99,
+     "role": "sale_price",
+     "status": "auto_validated",
+     "detail": "Betrag ohne Entsprechung in der Referenz"
+    },
+    {
+     "cause": "ohne_zuordnung",
+     "ref_id": "s3-o4-p1",
+     "value_cents": 109,
+     "offer_id": "s3-o4"
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s3-o4-p2",
+     "value_cents": 79,
+     "role": "sale_price",
+     "offer_id": "s3-o4"
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s3-o5-p1",
+     "value_cents": 129,
+     "role": "sale_price",
+     "offer_id": "s3-o5"
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s3-o6-p0",
+     "expected": "unit_price",
+     "got": "sale_price",
+     "value_cents": 119,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s3-o7-p0",
+     "expected": "unit_price",
+     "got": "unknown",
+     "value_cents": 169,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "falsche_zuordnung",
+     "ref_id": "s3-o7-p1",
+     "value_cents": 169,
+     "expected_offer": "s3-o7",
+     "got_description": "s3-d07",
+     "got_offer": "s3-o8",
+     "validated": false,
+     "still": false
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s3-o9-p2",
+     "value_cents": 1299,
+     "role": "sale_price",
+     "offer_id": "s3-o9"
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s3-o11-p1",
+     "value_cents": 59,
+     "role": "sale_price",
+     "offer_id": "s3-o11"
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s3-o12-p0",
+     "expected": "unit_price",
+     "got": "sale_price",
+     "value_cents": 33,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "ohne_zuordnung",
+     "ref_id": "s3-o13-p1",
+     "value_cents": 779,
+     "offer_id": "s3-o13"
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s3-o13-p2",
+     "value_cents": 599,
+     "role": "sale_price",
+     "offer_id": "s3-o13"
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s3-o15-p1",
+     "value_cents": 279,
+     "role": "sale_price",
+     "offer_id": "s3-o15"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s3-o4",
+     "title": "Spaghetti"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s3-o5",
+     "title": "Tomaten"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s3-o7",
+     "title": "Orangensaft"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s3-o9",
+     "title": "Kaffee Crema"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s3-o11",
+     "title": "Weizenmehl"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s3-o13",
+     "title": "Hähnchenbrustfilet"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s3-o15",
+     "title": "Gouda jung"
+    },
+    {
+     "cause": "beschreibung_mischt_angebote",
+     "description_id": "s3-d07",
+     "offers": [
+      "s3-o7",
+      "s3-o8"
+     ]
+    }
+   ]
+  },
+  {
+   "page": "s4",
+   "retailer": "REWE",
+   "summary": {
+    "sichtbare_verkaufspreise_erkannt": "16/19",
+    "vollstaendigkeit_verkaufspreise_pct": 84.2,
+    "angebote_korrekt_gefunden": "11/15",
+    "angebote_korrekt_pct": 73.3,
+    "fehlende_angebote": 4,
+    "zuordnungen_richtig": 13,
+    "zuordnungen_falsch": 0,
+    "zuordnungen_fehlend": 6,
+    "zuordnung_praezision_pct": 100.0,
+    "preisrollen_richtig": "25/34",
+    "preisrollen_pct": 73.5,
+    "varianten_erkannt": "0/3",
+    "doppelt_gezaehlte_preise": 0,
+    "beschreibungen_mit_fremdpreisen": 0,
+    "variantenpreis_mehrfach_genutzt": 0,
+    "scheinpreise": 0,
+    "offene_befunde": 5,
+    "automatisch_freigegeben_und_richtig": 13,
+    "stille_fehler": 0,
+    "stille_fehler_rolle": 0
+   },
+   "errors": [
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s4-o1-p0",
+     "expected": "sale_price",
+     "got": "other",
+     "value_cents": 999,
+     "status": "classified",
+     "still": false
+    },
+    {
+     "cause": "ohne_zuordnung",
+     "ref_id": "s4-o1-p0",
+     "value_cents": 999,
+     "offer_id": "s4-o1"
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s4-o1-p1",
+     "expected": "old_price",
+     "got": "other",
+     "value_cents": 1499,
+     "status": "classified",
+     "still": false
+    },
+    {
+     "cause": "ohne_zuordnung",
+     "ref_id": "s4-o1-p1",
+     "value_cents": 1499,
+     "offer_id": "s4-o1"
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s4-o1-p2",
+     "expected": "sale_price",
+     "got": "other",
+     "value_cents": 1299,
+     "status": "classified",
+     "still": false
+    },
+    {
+     "cause": "ohne_zuordnung",
+     "ref_id": "s4-o1-p2",
+     "value_cents": 1299,
+     "offer_id": "s4-o1"
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s4-o1-p3",
+     "expected": "old_price",
+     "got": "other",
+     "value_cents": 1799,
+     "status": "classified",
+     "still": false
+    },
+    {
+     "cause": "ohne_zuordnung",
+     "ref_id": "s4-o1-p3",
+     "value_cents": 1799,
+     "offer_id": "s4-o1"
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s4-o1-p4",
+     "expected": "sale_price",
+     "got": "other",
+     "value_cents": 1499,
+     "status": "classified",
+     "still": false
+    },
+    {
+     "cause": "ohne_zuordnung",
+     "ref_id": "s4-o1-p4",
+     "value_cents": 1499,
+     "offer_id": "s4-o1"
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s4-o1-p5",
+     "value_cents": 999,
+     "role": "sale_price",
+     "offer_id": "s4-o1"
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s4-o2-p0",
+     "expected": "unit_price",
+     "got": "sale_price",
+     "value_cents": 33,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s4-o11-p0",
+     "expected": "unit_price",
+     "got": "unknown",
+     "value_cents": 169,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s4-o11-p1",
+     "value_cents": 169,
+     "role": "sale_price",
+     "offer_id": "s4-o11"
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s4-o13-p1",
+     "value_cents": 59,
+     "role": "sale_price",
+     "offer_id": "s4-o13"
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s4-o14-p0",
+     "expected": "unit_price",
+     "got": "unknown",
+     "value_cents": 119,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s4-o14-p1",
+     "expected": "sale_price",
+     "got": "unknown",
+     "value_cents": 119,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "ohne_zuordnung",
+     "ref_id": "s4-o14-p1",
+     "value_cents": 119,
+     "offer_id": "s4-o14"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s4-o1",
+     "title": "Edelstahl-Pfanne"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s4-o11",
+     "title": "Orangensaft"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s4-o13",
+     "title": "Weizenmehl"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s4-o14",
+     "title": "Bio Vollmilch"
+    },
+    {
+     "cause": "variante_fehlt",
+     "offer_id": "s4-o1",
+     "label": "Ø 20 cm",
+     "sale_cents": 999
+    },
+    {
+     "cause": "variante_fehlt",
+     "offer_id": "s4-o1",
+     "label": "Ø 24 cm",
+     "sale_cents": 1299
+    },
+    {
+     "cause": "variante_fehlt",
+     "offer_id": "s4-o1",
+     "label": "Ø 28 cm",
+     "sale_cents": 1499
+    }
+   ]
+  },
+  {
+   "page": "s5",
+   "retailer": "REWE",
+   "summary": {
+    "sichtbare_verkaufspreise_erkannt": "14/16",
+    "vollstaendigkeit_verkaufspreise_pct": 87.5,
+    "angebote_korrekt_gefunden": "11/15",
+    "angebote_korrekt_pct": 73.3,
+    "fehlende_angebote": 4,
+    "zuordnungen_richtig": 14,
+    "zuordnungen_falsch": 2,
+    "zuordnungen_fehlend": 1,
+    "zuordnung_praezision_pct": 87.5,
+    "preisrollen_richtig": "28/32",
+    "preisrollen_pct": 87.5,
+    "varianten_erkannt": "0/0",
+    "doppelt_gezaehlte_preise": 0,
+    "beschreibungen_mit_fremdpreisen": 0,
+    "variantenpreis_mehrfach_genutzt": 0,
+    "scheinpreise": 1,
+    "offene_befunde": 8,
+    "automatisch_freigegeben_und_richtig": 14,
+    "stille_fehler": 0,
+    "stille_fehler_rolle": 0
+   },
+   "errors": [
+    {
+     "cause": "scheinpreis",
+     "price_id": "s5-amount-afa53ba484801d73",
+     "value_cents": 100,
+     "role": "sale_price",
+     "status": "pending",
+     "detail": "Betrag ohne Entsprechung in der Referenz"
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s5-o7-p0",
+     "expected": "unit_price",
+     "got": "sale_price",
+     "value_cents": 33,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s5-o7-p1",
+     "value_cents": 49,
+     "role": "sale_price",
+     "offer_id": "s5-o7"
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s5-o8-p2",
+     "value_cents": 149,
+     "role": "sale_price",
+     "offer_id": "s5-o8"
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s5-o10-p0",
+     "expected": "unit_price",
+     "got": "sale_price",
+     "value_cents": 169,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "falsche_zuordnung",
+     "ref_id": "s5-o10-p1",
+     "value_cents": 219,
+     "expected_offer": "s5-o10",
+     "got_description": "s5-d07",
+     "got_offer": "s5-o7",
+     "validated": false,
+     "still": false
+    },
+    {
+     "cause": "falsche_zuordnung",
+     "ref_id": "s5-o10-p2",
+     "value_cents": 169,
+     "expected_offer": "s5-o10",
+     "got_description": "s5-d07",
+     "got_offer": "s5-o7",
+     "validated": false,
+     "still": false
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s5-o15-p0",
+     "expected": "unit_price",
+     "got": "unknown",
+     "value_cents": 119,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s5-o15-p1",
+     "expected": "sale_price",
+     "got": "unknown",
+     "value_cents": 119,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "ohne_zuordnung",
+     "ref_id": "s5-o15-p1",
+     "value_cents": 119,
+     "offer_id": "s5-o15"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s5-o7",
+     "title": "Mineralwasser"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s5-o8",
+     "title": "Bananen"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s5-o10",
+     "title": "Orangensaft"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s5-o15",
+     "title": "Bio Vollmilch"
+    }
+   ]
+  },
+  {
+   "page": "s6",
+   "retailer": "REWE",
+   "summary": {
+    "sichtbare_verkaufspreise_erkannt": "15/18",
+    "vollstaendigkeit_verkaufspreise_pct": 83.3,
+    "angebote_korrekt_gefunden": "11/15",
+    "angebote_korrekt_pct": 73.3,
+    "fehlende_angebote": 4,
+    "zuordnungen_richtig": 14,
+    "zuordnungen_falsch": 0,
+    "zuordnungen_fehlend": 1,
+    "zuordnung_praezision_pct": 100.0,
+    "preisrollen_richtig": "26/30",
+    "preisrollen_pct": 86.7,
+    "varianten_erkannt": "0/0",
+    "doppelt_gezaehlte_preise": 0,
+    "beschreibungen_mit_fremdpreisen": 0,
+    "variantenpreis_mehrfach_genutzt": 0,
+    "scheinpreise": 0,
+    "offene_befunde": 11,
+    "automatisch_freigegeben_und_richtig": 10,
+    "stille_fehler": 0,
+    "stille_fehler_rolle": 0
+   },
+   "errors": [
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s6-o2-p0",
+     "expected": "unit_price",
+     "got": "sale_price",
+     "value_cents": 169,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s6-o2-p2",
+     "expected": "sale_price",
+     "got": "unknown",
+     "value_cents": 169,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "ohne_zuordnung",
+     "ref_id": "s6-o2-p2",
+     "value_cents": 169,
+     "offer_id": "s6-o2"
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s6-o5-p0",
+     "expected": "unit_price",
+     "got": "sale_price",
+     "value_cents": 119,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s6-o10-p1",
+     "value_cents": 59,
+     "role": "sale_price",
+     "offer_id": "s6-o10"
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s6-o11-p0",
+     "expected": "unit_price",
+     "got": "sale_price",
+     "value_cents": 33,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s6-o12-p1",
+     "value_cents": 99,
+     "role": "sale_price",
+     "offer_id": "s6-o12"
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s6-o15-p1",
+     "value_cents": 189,
+     "role": "sale_price",
+     "offer_id": "s6-o15"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s6-o2",
+     "title": "Orangensaft"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s6-o10",
+     "title": "Weizenmehl"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s6-o12",
+     "title": "Schokolade"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s6-o15",
+     "title": "Butter"
+    }
+   ]
+  },
+  {
+   "page": "s7",
+   "retailer": "EDEKA",
+   "summary": {
+    "sichtbare_verkaufspreise_erkannt": "16/17",
+    "vollstaendigkeit_verkaufspreise_pct": 94.1,
+    "angebote_korrekt_gefunden": "13/15",
+    "angebote_korrekt_pct": 86.7,
+    "fehlende_angebote": 2,
+    "zuordnungen_richtig": 16,
+    "zuordnungen_falsch": 0,
+    "zuordnungen_fehlend": 1,
+    "zuordnung_praezision_pct": 100.0,
+    "preisrollen_richtig": "28/32",
+    "preisrollen_pct": 87.5,
+    "varianten_erkannt": "0/0",
+    "doppelt_gezaehlte_preise": 0,
+    "beschreibungen_mit_fremdpreisen": 0,
+    "variantenpreis_mehrfach_genutzt": 0,
+    "scheinpreise": 0,
+    "offene_befunde": 5,
+    "automatisch_freigegeben_und_richtig": 16,
+    "stille_fehler": 0,
+    "stille_fehler_rolle": 0
+   },
+   "errors": [
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s7-o2-p1",
+     "value_cents": 99,
+     "role": "sale_price",
+     "offer_id": "s7-o2"
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s7-o6-p0",
+     "expected": "unit_price",
+     "got": "sale_price",
+     "value_cents": 33,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s7-o8-p0",
+     "expected": "unit_price",
+     "got": "sale_price",
+     "value_cents": 119,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s7-o14-p0",
+     "expected": "unit_price",
+     "got": "unknown",
+     "value_cents": 169,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s7-o14-p1",
+     "expected": "sale_price",
+     "got": "unknown",
+     "value_cents": 169,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "ohne_zuordnung",
+     "ref_id": "s7-o14-p1",
+     "value_cents": 169,
+     "offer_id": "s7-o14"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s7-o2",
+     "title": "Schokolade"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s7-o14",
+     "title": "Orangensaft"
+    }
+   ]
+  },
+  {
+   "page": "s8",
+   "retailer": "EDEKA",
+   "summary": {
+    "sichtbare_verkaufspreise_erkannt": "14/18",
+    "vollstaendigkeit_verkaufspreise_pct": 77.8,
+    "angebote_korrekt_gefunden": "10/15",
+    "angebote_korrekt_pct": 66.7,
+    "fehlende_angebote": 5,
+    "zuordnungen_richtig": 14,
+    "zuordnungen_falsch": 2,
+    "zuordnungen_fehlend": 0,
+    "zuordnung_praezision_pct": 87.5,
+    "preisrollen_richtig": "27/31",
+    "preisrollen_pct": 87.1,
+    "varianten_erkannt": "0/0",
+    "doppelt_gezaehlte_preise": 0,
+    "beschreibungen_mit_fremdpreisen": 0,
+    "variantenpreis_mehrfach_genutzt": 0,
+    "scheinpreise": 0,
+    "offene_befunde": 7,
+    "automatisch_freigegeben_und_richtig": 12,
+    "stille_fehler": 2,
+    "stille_fehler_rolle": 0
+   },
+   "errors": [
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s8-o2-p0",
+     "expected": "unit_price",
+     "got": "sale_price",
+     "value_cents": 33,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s8-o5-p0",
+     "expected": "unit_price",
+     "got": "sale_price",
+     "value_cents": 119,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s8-o5-p2",
+     "value_cents": 119,
+     "role": "sale_price",
+     "offer_id": "s8-o5"
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s8-o9-p1",
+     "value_cents": 79,
+     "role": "sale_price",
+     "offer_id": "s8-o9"
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s8-o12-p1",
+     "value_cents": 99,
+     "role": "sale_price",
+     "offer_id": "s8-o12"
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s8-o13-p0",
+     "expected": "unit_price",
+     "got": "unknown",
+     "value_cents": 169,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "falsche_zuordnung",
+     "ref_id": "s8-o13-p1",
+     "value_cents": 106,
+     "expected_offer": "s8-o13",
+     "got_description": "s8-d13",
+     "got_offer": "s8-o14",
+     "validated": true,
+     "still": true
+    },
+    {
+     "cause": "falsche_zuordnung",
+     "ref_id": "s8-o13-p2",
+     "value_cents": 169,
+     "expected_offer": "s8-o13",
+     "got_description": "s8-d13",
+     "got_offer": "s8-o14",
+     "validated": true,
+     "still": true
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s8-o14-p1",
+     "expected": "old_price",
+     "got": "sale_price",
+     "value_cents": 459,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s8-o14-p2",
+     "value_cents": 349,
+     "role": "sale_price",
+     "offer_id": "s8-o14"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s8-o5",
+     "title": "Bio Vollmilch"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s8-o9",
+     "title": "Spaghetti"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s8-o12",
+     "title": "Schokolade"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s8-o13",
+     "title": "Orangensaft"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s8-o14",
+     "title": "Lachsfilet"
+    }
+   ]
+  },
+  {
+   "page": "s9",
+   "retailer": "EDEKA",
+   "summary": {
+    "sichtbare_verkaufspreise_erkannt": "15/16",
+    "vollstaendigkeit_verkaufspreise_pct": 93.8,
+    "angebote_korrekt_gefunden": "13/15",
+    "angebote_korrekt_pct": 86.7,
+    "fehlende_angebote": 2,
+    "zuordnungen_richtig": 15,
+    "zuordnungen_falsch": 1,
+    "zuordnungen_fehlend": 0,
+    "zuordnung_praezision_pct": 93.8,
+    "preisrollen_richtig": "28/31",
+    "preisrollen_pct": 90.3,
+    "varianten_erkannt": "0/0",
+    "doppelt_gezaehlte_preise": 0,
+    "beschreibungen_mit_fremdpreisen": 1,
+    "variantenpreis_mehrfach_genutzt": 0,
+    "scheinpreise": 0,
+    "offene_befunde": 6,
+    "automatisch_freigegeben_und_richtig": 13,
+    "stille_fehler": 1,
+    "stille_fehler_rolle": 0
+   },
+   "errors": [
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s9-o4-p0",
+     "expected": "unit_price",
+     "got": "sale_price",
+     "value_cents": 33,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s9-o10-p1",
+     "value_cents": 59,
+     "role": "sale_price",
+     "offer_id": "s9-o10"
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s9-o11-p0",
+     "expected": "unit_price",
+     "got": "unknown",
+     "value_cents": 169,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "falsche_zuordnung",
+     "ref_id": "s9-o11-p1",
+     "value_cents": 169,
+     "expected_offer": "s9-o11",
+     "got_description": "s9-d11",
+     "got_offer": "s9-o12",
+     "validated": true,
+     "still": true
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s9-o12-p0",
+     "expected": "unit_price",
+     "got": "sale_price",
+     "value_cents": 119,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s9-o10",
+     "title": "Weizenmehl"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s9-o11",
+     "title": "Orangensaft"
+    },
+    {
+     "cause": "beschreibung_mischt_angebote",
+     "description_id": "s9-d11",
+     "offers": [
+      "s9-o11",
+      "s9-o12"
+     ]
+    }
+   ]
+  }
+ ],
+ "error_causes": {
+  "angebot_fehlt": 38,
+  "preisrolle_falsch": 37,
+  "preis_nicht_erkannt": 27,
+  "ohne_zuordnung": 14,
+  "falsche_zuordnung": 7,
+  "beschreibung_mischt_angebote": 3,
+  "variante_fehlt": 3,
+  "scheinpreis": 2,
+  "doppelt_gezaehlt": 1
+ }
+}

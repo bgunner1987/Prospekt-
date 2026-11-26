@@ -280,5 +280,8 @@ def images_to_pdf(images):
         im = Image.open(io.BytesIO(raw))
         pages.append(im.convert('RGB'))
     out = io.BytesIO()
-    pages[0].save(out, 'PDF', save_all=True, append_images=pages[1:], resolution=150.0)
+    # Feste Zeitstempel: gleiche Bilder ergeben byte-identische PDFs (sonst neue Prüfsumme je Abruf).
+    fixed = time.gmtime(946684800)  # 2000-01-01T00:00:00Z
+    pages[0].save(out, 'PDF', save_all=True, append_images=pages[1:], resolution=150.0,
+                  creationDate=fixed, modDate=fixed, producer='Angebotsfinder')
     return out.getvalue()

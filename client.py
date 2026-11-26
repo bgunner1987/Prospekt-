@@ -118,6 +118,15 @@ def main():
     url=preview()
     print('\nANGEBOTSFINDER · AUTOMATISCHE SELBSTPRÜFUNG 0.6.0',flush=True)
     print('FORTSCHRITT UND ERGEBNIS: '+url,flush=True)
+    try:
+        # Wiederkehrender Prospektabruf (Mo–Sa, morgens und abends) ohne sudo.
+        from beschaffung import zeitplan
+        plan=read(ROOT/'beschaffung/quellen.json',{}).get('zeitplan',{})
+        if os.environ.get('AF_OHNE_ABRUF')!='1':
+            zeitplan.install(ROOT,STATE,plan)
+            print('PROSPEKTABRUF EINGERICHTET: '+plan.get('tage','Mo-Sa')+' um '+', '.join(plan.get('uhrzeiten',[]))+' Uhr (crontab).',flush=True)
+    except Exception as exc:
+        print('Zeitplan für den Prospektabruf nicht eingerichtet: '+str(exc)[:200],flush=True)
     if read(STATE/'complete.json',{}).get('version')==VERSION:
         print('ERKENNUNG BEENDET: Der gespeicherte Bericht zeigt verbleibende Befunde oder bestandene Belegprüfungen.',flush=True);return
     from quellen import prepare_sources,prepare_weekly_sources,SourceUnavailable

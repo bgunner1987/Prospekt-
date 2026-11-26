@@ -1,0 +1,399 @@
+{
+ "synthetic_reference": true,
+ "summary": {
+  "sichtbare_verkaufspreise_erkannt": "82/84",
+  "vollstaendigkeit_verkaufspreise_pct": 97.6,
+  "angebote_korrekt_gefunden": "70/72",
+  "angebote_korrekt_pct": 97.2,
+  "fehlende_angebote": 2,
+  "zuordnungen_richtig": 98,
+  "zuordnungen_falsch": 1,
+  "zuordnungen_fehlend": 1,
+  "zuordnung_praezision_pct": 99.0,
+  "preisrollen_richtig": "162/166",
+  "preisrollen_pct": 97.6,
+  "varianten_erkannt": "3/3",
+  "doppelt_gezaehlte_preise": 4,
+  "beschreibungen_mit_fremdpreisen": 0,
+  "variantenpreis_mehrfach_genutzt": 0,
+  "scheinpreise": 1,
+  "offene_befunde": 14,
+  "automatisch_freigegeben_und_richtig": 95,
+  "stille_fehler": 0,
+  "stille_fehler_rolle": 0
+ },
+ "pages": [
+  {
+   "page": "s1",
+   "retailer": "PENNY",
+   "summary": {
+    "sichtbare_verkaufspreise_erkannt": "8/8",
+    "vollstaendigkeit_verkaufspreise_pct": 100.0,
+    "angebote_korrekt_gefunden": "8/8",
+    "angebote_korrekt_pct": 100.0,
+    "fehlende_angebote": 0,
+    "zuordnungen_richtig": 9,
+    "zuordnungen_falsch": 0,
+    "zuordnungen_fehlend": 0,
+    "zuordnung_praezision_pct": 100.0,
+    "preisrollen_richtig": "11/11",
+    "preisrollen_pct": 100.0,
+    "varianten_erkannt": "0/0",
+    "doppelt_gezaehlte_preise": 0,
+    "beschreibungen_mit_fremdpreisen": 0,
+    "variantenpreis_mehrfach_genutzt": 0,
+    "scheinpreise": 0,
+    "offene_befunde": 1,
+    "automatisch_freigegeben_und_richtig": 8,
+    "stille_fehler": 0,
+    "stille_fehler_rolle": 0
+   },
+   "errors": []
+  },
+  {
+   "page": "s2",
+   "retailer": "PENNY",
+   "summary": {
+    "sichtbare_verkaufspreise_erkannt": "9/10",
+    "vollstaendigkeit_verkaufspreise_pct": 90.0,
+    "angebote_korrekt_gefunden": "7/8",
+    "angebote_korrekt_pct": 87.5,
+    "fehlende_angebote": 1,
+    "zuordnungen_richtig": 9,
+    "zuordnungen_falsch": 0,
+    "zuordnungen_fehlend": 0,
+    "zuordnung_praezision_pct": 100.0,
+    "preisrollen_richtig": "17/17",
+    "preisrollen_pct": 100.0,
+    "varianten_erkannt": "0/0",
+    "doppelt_gezaehlte_preise": 0,
+    "beschreibungen_mit_fremdpreisen": 0,
+    "variantenpreis_mehrfach_genutzt": 0,
+    "scheinpreise": 1,
+    "offene_befunde": 2,
+    "automatisch_freigegeben_und_richtig": 9,
+    "stille_fehler": 0,
+    "stille_fehler_rolle": 0
+   },
+   "errors": [
+    {
+     "cause": "scheinpreis",
+     "price_id": "s2-amount-8d0f1ba5d5d5faf6",
+     "value_cents": 19,
+     "role": "sale_price",
+     "status": "pending",
+     "detail": "Betrag ohne Entsprechung in der Referenz"
+    },
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s2-o5-p1",
+     "value_cents": 119,
+     "role": "sale_price",
+     "offer_id": "s2-o5"
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s2-o5",
+     "title": "Bio Vollmilch"
+    }
+   ]
+  },
+  {
+   "page": "s3",
+   "retailer": "PENNY",
+   "summary": {
+    "sichtbare_verkaufspreise_erkannt": "9/9",
+    "vollstaendigkeit_verkaufspreise_pct": 100.0,
+    "angebote_korrekt_gefunden": "8/8",
+    "angebote_korrekt_pct": 100.0,
+    "fehlende_angebote": 0,
+    "zuordnungen_richtig": 10,
+    "zuordnungen_falsch": 0,
+    "zuordnungen_fehlend": 0,
+    "zuordnung_praezision_pct": 100.0,
+    "preisrollen_richtig": "18/18",
+    "preisrollen_pct": 100.0,
+    "varianten_erkannt": "0/0",
+    "doppelt_gezaehlte_preise": 0,
+    "beschreibungen_mit_fremdpreisen": 0,
+    "variantenpreis_mehrfach_genutzt": 0,
+    "scheinpreise": 0,
+    "offene_befunde": 0,
+    "automatisch_freigegeben_und_richtig": 10,
+    "stille_fehler": 0,
+    "stille_fehler_rolle": 0
+   },
+   "errors": []
+  },
+  {
+   "page": "s4",
+   "retailer": "REWE",
+   "summary": {
+    "sichtbare_verkaufspreise_erkannt": "11/11",
+    "vollstaendigkeit_verkaufspreise_pct": 100.0,
+    "angebote_korrekt_gefunden": "8/8",
+    "angebote_korrekt_pct": 100.0,
+    "fehlende_angebote": 0,
+    "zuordnungen_richtig": 15,
+    "zuordnungen_falsch": 0,
+    "zuordnungen_fehlend": 0,
+    "zuordnung_praezision_pct": 100.0,
+    "preisrollen_richtig": "23/23",
+    "preisrollen_pct": 100.0,
+    "varianten_erkannt": "3/3",
+    "doppelt_gezaehlte_preise": 4,
+    "beschreibungen_mit_fremdpreisen": 0,
+    "variantenpreis_mehrfach_genutzt": 0,
+    "scheinpreise": 0,
+    "offene_befunde": 3,
+    "automatisch_freigegeben_und_richtig": 15,
+    "stille_fehler": 0,
+    "stille_fehler_rolle": 0
+   },
+   "errors": [
+    {
+     "cause": "doppelt_gezaehlt",
+     "ref_id": "s4-o1-p0",
+     "price_ids": [
+      "s4-amount-d147914bec01aa00",
+      "s4-amount-81b40c469d487920"
+     ]
+    },
+    {
+     "cause": "doppelt_gezaehlt",
+     "ref_id": "s4-o1-p1",
+     "price_ids": [
+      "s4-amount-a489eae8fb9ddd98",
+      "s4-amount-d8b410381cd91578"
+     ]
+    },
+    {
+     "cause": "doppelt_gezaehlt",
+     "ref_id": "s4-o1-p2",
+     "price_ids": [
+      "s4-amount-3ae68c505729fbe6",
+      "s4-amount-a7a58907a679cfaf"
+     ]
+    },
+    {
+     "cause": "doppelt_gezaehlt",
+     "ref_id": "s4-o1-p3",
+     "price_ids": [
+      "s4-amount-a481607877d4fa7b",
+      "s4-amount-2b6f48d107eff248"
+     ]
+    }
+   ]
+  },
+  {
+   "page": "s5",
+   "retailer": "REWE",
+   "summary": {
+    "sichtbare_verkaufspreise_erkannt": "9/9",
+    "vollstaendigkeit_verkaufspreise_pct": 100.0,
+    "angebote_korrekt_gefunden": "8/8",
+    "angebote_korrekt_pct": 100.0,
+    "fehlende_angebote": 0,
+    "zuordnungen_richtig": 12,
+    "zuordnungen_falsch": 0,
+    "zuordnungen_fehlend": 0,
+    "zuordnung_praezision_pct": 100.0,
+    "preisrollen_richtig": "20/20",
+    "preisrollen_pct": 100.0,
+    "varianten_erkannt": "0/0",
+    "doppelt_gezaehlte_preise": 0,
+    "beschreibungen_mit_fremdpreisen": 0,
+    "variantenpreis_mehrfach_genutzt": 0,
+    "scheinpreise": 0,
+    "offene_befunde": 0,
+    "automatisch_freigegeben_und_richtig": 12,
+    "stille_fehler": 0,
+    "stille_fehler_rolle": 0
+   },
+   "errors": []
+  },
+  {
+   "page": "s6",
+   "retailer": "REWE",
+   "summary": {
+    "sichtbare_verkaufspreise_erkannt": "9/9",
+    "vollstaendigkeit_verkaufspreise_pct": 100.0,
+    "angebote_korrekt_gefunden": "8/8",
+    "angebote_korrekt_pct": 100.0,
+    "fehlende_angebote": 0,
+    "zuordnungen_richtig": 9,
+    "zuordnungen_falsch": 0,
+    "zuordnungen_fehlend": 0,
+    "zuordnung_praezision_pct": 100.0,
+    "preisrollen_richtig": "17/17",
+    "preisrollen_pct": 100.0,
+    "varianten_erkannt": "0/0",
+    "doppelt_gezaehlte_preise": 0,
+    "beschreibungen_mit_fremdpreisen": 0,
+    "variantenpreis_mehrfach_genutzt": 0,
+    "scheinpreise": 0,
+    "offene_befunde": 0,
+    "automatisch_freigegeben_und_richtig": 9,
+    "stille_fehler": 0,
+    "stille_fehler_rolle": 0
+   },
+   "errors": []
+  },
+  {
+   "page": "s7",
+   "retailer": "EDEKA",
+   "summary": {
+    "sichtbare_verkaufspreise_erkannt": "9/9",
+    "vollstaendigkeit_verkaufspreise_pct": 100.0,
+    "angebote_korrekt_gefunden": "8/8",
+    "angebote_korrekt_pct": 100.0,
+    "fehlende_angebote": 0,
+    "zuordnungen_richtig": 11,
+    "zuordnungen_falsch": 0,
+    "zuordnungen_fehlend": 0,
+    "zuordnung_praezision_pct": 100.0,
+    "preisrollen_richtig": "19/19",
+    "preisrollen_pct": 100.0,
+    "varianten_erkannt": "0/0",
+    "doppelt_gezaehlte_preise": 0,
+    "beschreibungen_mit_fremdpreisen": 0,
+    "variantenpreis_mehrfach_genutzt": 0,
+    "scheinpreise": 0,
+    "offene_befunde": 0,
+    "automatisch_freigegeben_und_richtig": 11,
+    "stille_fehler": 0,
+    "stille_fehler_rolle": 0
+   },
+   "errors": []
+  },
+  {
+   "page": "s8",
+   "retailer": "EDEKA",
+   "summary": {
+    "sichtbare_verkaufspreise_erkannt": "9/10",
+    "vollstaendigkeit_verkaufspreise_pct": 90.0,
+    "angebote_korrekt_gefunden": "7/8",
+    "angebote_korrekt_pct": 87.5,
+    "fehlende_angebote": 1,
+    "zuordnungen_richtig": 12,
+    "zuordnungen_falsch": 1,
+    "zuordnungen_fehlend": 0,
+    "zuordnung_praezision_pct": 92.3,
+    "preisrollen_richtig": "19/21",
+    "preisrollen_pct": 90.5,
+    "varianten_erkannt": "0/0",
+    "doppelt_gezaehlte_preise": 0,
+    "beschreibungen_mit_fremdpreisen": 0,
+    "variantenpreis_mehrfach_genutzt": 0,
+    "scheinpreise": 0,
+    "offene_befunde": 4,
+    "automatisch_freigegeben_und_richtig": 11,
+    "stille_fehler": 0,
+    "stille_fehler_rolle": 0
+   },
+   "errors": [
+    {
+     "cause": "preis_nicht_erkannt",
+     "ref_id": "s8-o1-p1",
+     "value_cents": 50,
+     "role": "app_price",
+     "offer_id": "s8-o1"
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s8-o3-p1",
+     "expected": "old_price",
+     "got": "sale_price",
+     "value_cents": 199,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s8-o5-p1",
+     "expected": "old_price",
+     "got": "sale_price",
+     "value_cents": 219,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "falsche_zuordnung",
+     "ref_id": "s8-o5-p1",
+     "value_cents": 219,
+     "expected_offer": "s8-o5",
+     "got_description": "s8-d05",
+     "got_offer": "s8-o3",
+     "validated": false,
+     "still": false
+    },
+    {
+     "cause": "angebot_fehlt",
+     "offer_id": "s8-o1",
+     "title": "Schokolade"
+    }
+   ]
+  },
+  {
+   "page": "s9",
+   "retailer": "EDEKA",
+   "summary": {
+    "sichtbare_verkaufspreise_erkannt": "9/9",
+    "vollstaendigkeit_verkaufspreise_pct": 100.0,
+    "angebote_korrekt_gefunden": "8/8",
+    "angebote_korrekt_pct": 100.0,
+    "fehlende_angebote": 0,
+    "zuordnungen_richtig": 11,
+    "zuordnungen_falsch": 0,
+    "zuordnungen_fehlend": 1,
+    "zuordnung_praezision_pct": 100.0,
+    "preisrollen_richtig": "18/20",
+    "preisrollen_pct": 90.0,
+    "varianten_erkannt": "0/0",
+    "doppelt_gezaehlte_preise": 0,
+    "beschreibungen_mit_fremdpreisen": 0,
+    "variantenpreis_mehrfach_genutzt": 0,
+    "scheinpreise": 0,
+    "offene_befunde": 4,
+    "automatisch_freigegeben_und_richtig": 10,
+    "stille_fehler": 0,
+    "stille_fehler_rolle": 0
+   },
+   "errors": [
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s9-o6-p1",
+     "expected": "old_price",
+     "got": "unknown",
+     "value_cents": 129,
+     "status": "pending",
+     "still": false
+    },
+    {
+     "cause": "ohne_zuordnung",
+     "ref_id": "s9-o6-p1",
+     "value_cents": 129,
+     "offer_id": "s9-o6"
+    },
+    {
+     "cause": "preisrolle_falsch",
+     "ref_id": "s9-o8-p0",
+     "expected": "unit_price",
+     "got": "sale_price",
+     "value_cents": 33,
+     "status": "pending",
+     "still": false
+    }
+   ]
+  }
+ ],
+ "error_causes": {
+  "doppelt_gezaehlt": 4,
+  "preisrolle_falsch": 4,
+  "preis_nicht_erkannt": 2,
+  "angebot_fehlt": 2,
+  "scheinpreis": 1,
+  "falsche_zuordnung": 1,
+  "ohne_zuordnung": 1
+ }
+}

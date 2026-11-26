@@ -140,7 +140,16 @@ def check_pdf(fitz, raw, source):
 
 
 def run(state, sources_path=None, only=None, fitz=None, fetcher_factory=None, today=None, log=print):
+    import fcntl
     state = Path(state)
+    (state / 'archiv').mkdir(parents=True, exist_ok=True)
+    # Zeitplan und Hauptlauf können gleichzeitig abrufen; das Archiv hat nur einen Schreiber.
+    with (state / 'archiv' / '.abruf.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _run(state, sources_path, only, fitz, fetcher_factory, today, log)
+
+
+def _run(state, sources_path, only, fitz, fetcher_factory, today, log):
     archive = state / 'archiv'
     config = read_json(sources_path or HERE / 'quellen.json')
     if fitz is None:
@@ -179,7 +188,16 @@ def run(state, sources_path=None, only=None, fitz=None, fetcher_factory=None, to
                     images = []
                     break
             if len(images) >= source.get('min_seiten', 4):
-                candidates.append(('bilder:' + best[0], images_to_pdf(images)))
+                # Identität der Bildfolge aus den Originalbildern, nicht aus dem erzeugten PDF.
+                identity = sha(''.join(sha(raw) for raw in images).encode())
+                if identity in index.get('sequences', {}):
+                    known = index['sequences'][identity]
+                    entry['pdfs'].append({'url': 'bilder:' + best[0], 'sha256': known, 'status': 'bekannt'})
+                    entry['status'] = 'bekannt'
+                    break
+                pdf = images_to_pdf(images)
+                index.setdefault('sequences', {})[identity] = sha(pdf)
+                candidates.append(('bilder:' + best[0], pdf))
                 entry['bildfolge'] = {'seiten': len(images), 'erste_url': best[0]}
                 for i, raw in enumerate(images, 1):
                     path = archive / 'bilder' / retailer / f'{sha(images[0])[:12]}-{i:03d}.jpg'

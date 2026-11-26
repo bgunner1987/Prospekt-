@@ -1,62 +1,112 @@
-# Angebotsfinder 0.5.9 – neuer Neunseitenversuch
+# Angebotsfinder 0.6.0 – selbstständiger Prospektabruf und Erkennung
 
-Dieses Paket führt einen neuen Erkennungslauf auf dem Server-Pi und dem vorhandenen Jetson aus. Es enthält die Software, Modelle für die lokale OCR, den Webserver, die Jetson-Übergabe und Tests. Frühere Erkennungsergebnisse werden nicht als Ergebnis dieses Laufs übernommen.
+Der Server-Pi ruft die aktuellen Prospekte selbst von den Händlerseiten ab, archiviert sie,
+erkennt neue Seiten und wertet sie mit lokaler OCR, exklusiver Preis-Angebots-Zuordnung,
+Widerspruchsprüfung und (auf dem Jetson) zwei Bildmodellen aus. Frühere Ergebnisse werden
+nicht übernommen. Alte Versionsordner und Dienste bleiben unangetastet.
+
+Was sich gegenüber 0.5.9 geändert hat und warum: `REVIEW.md` und `CHANGELOG.md`.
+Gemessene Qualität: `pruefstand/ERGEBNIS.md`.
 
 ## Start
 
-1. Die ZIP auf dem iPhone oder Computer herunterladen.
-2. Den im Chat ausgegebenen vollständigen Startblock auf dem Server-Pi als `user`, ohne vorangestelltes `sudo`, einfügen.
-3. Den angezeigten Upload-Link öffnen und **Angebotsfinder_Neunseiten_059.zip** auswählen. Nach der Prüfung öffnet sich die Fortschrittsseite.
-4. Das Terminal zunächst offen lassen. Die Quellensuche, das Rendern und die erste lokale OCR laufen vor der Jetson-Übergabe. Anschließend gegebenenfalls das SSH-/sudo-Passwort für den Jetson im Terminal eingeben.
-5. Erst bei **ERKENNUNG LÄUFT** kann das Terminal geschlossen werden. CPU-Nachprüfung, Bildmodelle und Abholung arbeiten dann selbstständig weiter. **ERKENNUNG BEENDET** bezeichnet einen bereits abgeschlossenen gespeicherten Lauf.
+1. `Angebotsfinder_060.zip` herunterladen.
+2. Den im Chat ausgegebenen Startblock auf dem Server-Pi als `user`, ohne `sudo`, einfügen.
+3. Den angezeigten Upload-Link öffnen und die ZIP auswählen. Danach öffnet sich die Fortschrittsseite.
+4. Der Start richtet den **wiederkehrenden Prospektabruf** ein (crontab des Benutzers, Mo–Sa 06:40 und 18:40,
+   kein sudo nötig) und ruft sofort die aktuellen Prospekte ab.
+5. Die Seitenauswahl wird **vor** der Erkennung eingefroren (Standard: je Händler 3 neue Seiten,
+   siehe `beschaffung/quellen.json` → `auswahl`). Danach laufen Rendern, OCR und lokale Nachprüfung.
+6. Für den Jetson-Start gegebenenfalls das SSH-/sudo-Passwort im Terminal eingeben. Ab **ERKENNUNG LÄUFT**
+   darf das Terminal geschlossen werden. Den Startblock erneut ausführen setzt gespeicherte Arbeit fort.
 
-Ein kleiner Stromverbrauch beweist keinen Stillstand. Die Website zeigt den tatsächlich überwachten Prozess, die aktuelle Stufe und gegebenenfalls den Grund einer Pause. Falls kein Prozess mehr arbeitet, wird das ausdrücklich angezeigt. Den gleichen Startblock erneut ausführen setzt gespeicherte Arbeit fort.
+Abruf ohne Erkennungslauf (z. B. zum Prüfen der Quellen):
 
-## Welche neun Seiten?
+```
+python3 -I -B ~/angebotsfinder-mehrseiten-060/<paket>/beschaffung/woche.py --zustand ~/angebotsfinder-mehrseiten-060/zustand
+python3 -I -B ~/angebotsfinder-mehrseiten-060/<paket>/beschaffung/zeitplan.py anzeigen
+```
 
-Der bevorzugte feste Versuch verwendet drei bisher unbenutzte Seiten je Händler:
+## Woher kommen die Seiten?
 
-| Händler | PDF-Seiten | Vollständiger Originalumfang |
-| --- | --- | --- |
-| PENNY | 11, 25, 38 | 46 Seiten |
-| REWE | 8, 16, 26 | 32 Seiten |
-| EDEKA | 7, 15, 22 | 26 Seiten |
+`beschaffung/` enthält einen händlerunabhängigen Abruf. Händlerspezifisch sind nur Startadressen,
+erlaubte Hosts und Erkennungswörter in `beschaffung/quellen.json`:
 
-Diese Auswahl wird vor der Erkennung festgelegt. Die drei vollständigen Original-PDFs sind **nicht in dieser Software-ZIP enthalten**. Die Software sucht sie anhand ihrer Prüfsummen in vorhandenen Projektordnern, in ZIP-Dateien und unter den hochgeladenen Quellen. Die im alten Paket enthaltenen sechs Einzelseiten reichen dafür nicht aus. Ein Internetabruf funktioniert nur, wenn die bekannte Quellenseite tatsächlich eine passende PDF-Verknüpfung liefert; das ist hier nicht nachgewiesen.
+1. Startseite laden, Prospekt-/Handzettel-/Viewer-Links und eingebettete PDF-Adressen sammeln
+   (HTML, eingebettetes JSON, JSON-Antworten), begrenzte Breitensuche nur über erlaubte HTTPS-Hosts.
+2. Bevorzugt das **Original-PDF**. Gibt es nur Seitenbilder, wird die hochauflösendste Bildfolge geladen,
+   unverändert archiviert und zusätzlich als PDF gebündelt.
+3. Prüfung: lesbar, unverschlüsselt, Mindestseitenzahl, Händlername im Text (falls Text vorhanden),
+   Gültigkeitszeitraum aus dem Prospekttext.
+4. Ablage im Archiv nach Woche und Prüfsumme. Bekannte Prospekte werden nicht erneut verarbeitet.
+5. **Seiten-Fingerabdruck** (normierter PDF-Text + Bild-Hash): Seiten, die einer früheren Woche
+   entsprechen, gelten als unverändert und werden nicht erneut erkannt.
+6. Neue Seiten werden als Auftrag abgelegt. Der Abruf läuft Mo–Sa zweimal täglich, damit auch
+   später veröffentlichte Prospekte (z. B. REWE) erfasst werden.
 
-Fehlende Quellen erscheinen als **Warten auf vollständige Originalprospekte**. Die Website nimmt PDF-/ZIP-Dateien entgegen. Sie meldet keine laufende Erkennung, solange die benötigten Bilder fehlen.
+**Wichtig – noch nicht live geprüft:** Die Startadressen in `quellen.json` konnten in der
+Entwicklungsumgebung nicht abgerufen werden (Netzwerk dort gesperrt). Der Abruf ist gegen einen
+lokalen Testserver geprüft, der Händlerauftritte mit PDF-Link, eingebettetem PDF und JSON-Seitenbildliste
+nachbildet. Beim ersten Lauf auf dem Pi steht für jeden Händler in `zustand/archiv/letzter-abruf.json`
+und in der Diagnose-ZIP, welche Anfrage welchen Status lieferte. REWE und EDEKA sind marktbezogen:
+Dort ggf. die Handzettel-Adresse des Markts in Bleckede bzw. EDEKA Schreib als Startadresse ergänzen.
+Gelingt kein Abruf, greift der bisherige Weg (vorhandene Original-PDFs bzw. Upload über die Website).
 
-Für andere neue Prospekte können drei vollständige PDFs mit **PENNY**, **REWE** beziehungsweise **EDEKA** im Dateinamen hochgeladen werden. Daraus wird vor der OCR ein neuer, gespeicherter Plan mit drei Seiten je Händler gebildet. Die Dateinamen legen ausschließlich die Händlerzugehörigkeit fest. Artikel und Preise werden automatisch erkannt und nicht vom Nutzer bestätigt.
+## Wie die Verfahren zusammenspielen
 
-## Wie sich die Verfahren ergänzen
+1. **Original und Geometrie:** Seitenbilder aus dem Original-PDF, native PDF-Texte mit Koordinaten (kein zweites OCR-Verfahren).
+2. **OCR mit Wortpositionen:** PP-OCRv5 in 7 Ansichten je Seite, optional Tesseract-TSV in der Nachprüfung.
+3. **Normalisierung (neu):** hochgestellte Cent-Ziffern werden mit der Euro-Ziffer zu einem Betrag zusammengesetzt
+   („1.“ + „19“ → 1,19 € statt Scheinpreis 0,19 €), „-99“ → „-.99“, l/I/| in Mengen- und Grundpreisangaben,
+   getrennt gelesene Wörter einer Zeile („ohne“ | „App 0.99“) werden für Rollenhinweise zusammen betrachtet.
+4. **Layout und Beschreibungen:** Preisanker, Spalten, Trennlinien, Konturkästen; Beschreibungsblöcke aus OCR-Zeilen
+   (inkl. kurzer Non-Food-Texte wie „Mistelzweig / mit Schleife“).
+5. **Exklusive Zuordnung (neu):** alle großen Preisschilder einer Seite werden gemeinsam zugeordnet
+   (jedes Schild höchstens einem Angebot, jede Beschreibung höchstens ein Hauptpreis und ein App-Preis).
+   Bestätigt wird nur bei deutlichem Abstand zur zweitbesten Gesamtlösung. Mehrere Lesungen derselben
+   Preisstelle zählen als ein Schild.
+6. **Widerspruchsprüfung (neu):** u. a. mehrere Verkaufspreise ohne Variante, Streichpreis nicht höher,
+   App-Preis nicht niedriger, freier Preis neben freier Beschreibung, Produkte ↔ Preise je Angebot.
+   Jeder Widerspruch nimmt betroffene Freigaben zurück und nennt die Verfahren, die ihn klären können.
+7. **Gezielte Nachprüfung:** lokale OCR-Stufen (Kontext, Detail, Kontrast) nur für offene Befunde.
+   Bildmodelle: bei bis zu 12 Seiten Vollprüfung, darüber nur offene Befunde und Widersprüche
+   (Wochenläufe mit allen Seiten würden sonst mehrere Tage GPU-Zeit benötigen).
+8. **Abschluss:** ungelöste Fälle bleiben mit Rohbelegen offene Befunde. Es wird kein Preis erfunden.
 
-1. **Originale und Geometrie:** PDF-Prüfsummen, tatsächlicher Seitenumfang, neue Seitenbilder und native PDF-Texte mit korrekten Koordinaten. Native PDF-Texte zählen nicht als zweites OCR-Verfahren.
-2. **Text und Preisvorkommen:** PP-OCR liest alle Seiten. Weitere Ansichten prüfen Flächen, Kontext, Details und Kontrast. Vorhandenes Tesseract liefert eine zusätzliche Lesefamilie. Jeder gedruckte Preis bleibt als Vorkommen erhalten; ein Kontur- oder Objektfilter darf keine Preise entfernen.
-3. **Unabhängige Bildabdeckung:** Beide vorhandenen Bildmodelle lesen zusätzlich überlappende Seitenbereiche. Das funktioniert auch dort, wo die OCR noch keinen Artikel gefunden hat.
-4. **Produkte und Gruppen:** Separate Bildanfragen beschreiben sichtbare Produkte. Bereits gelesene Werbetexte und Preise werden für diese Anfragen mit dokumentierten Masken ausgeblendet. Die ursprünglichen Bilder bleiben unverändert. Objektbeschreibungen, Verpackungswörter und Positionen helfen anschließend bei der Gruppenbildung.
-5. **Betrag, Preisart und Artikel:** Diese drei Beziehungen erhalten eigene Belege. Eine reine Zahlenanfrage bestätigt weder UVP/App/Grundpreis noch den Artikel. Benachbarte Angebote und widersprüchliche Lesungen bleiben getrennt.
-6. **Varianten:** Zeilen wie unterschiedliche Pfannengrößen erhalten eigene Angebotspreise und gegebenenfalls eigene UVP. Gleiche Preise verschmelzen verschiedene Varianten nicht. Ein gedruckter ab-Preis bleibt an der Gruppe.
-7. **Gezielte Wiederholung:** Jeder erkannte Artikel erhält eine Bildprüfung. Offene Zahlen bekommen bei geeigneter isolierter Stelle eine eigene Zahlenlesung; offene Zuordnungen eine Kontextansicht. Bei Widerspruch folgt höchstens eine zweite Modellrunde mit veränderter Ansicht. Zahlenlesungen behalten dabei dieselbe ursprüngliche Zahlenregion.
-8. **Abschluss:** Eine begrenzte letzte OCR-Prüfung vergleicht neue Widersprüche. Ungelöste Fälle werden mit Rohbelegen exportiert. Der Ablauf wartet auf keine manuelle Artikelentscheidung und wiederholt unveränderte Aufgaben nicht endlos.
+Datenstruktur aller Zwischenergebnisse und Belege: `docs/DATENMODELL.md`.
 
 ## Website und Downloads
 
-Die lokale Website zeigt Fortschritt, aktuelle Wartezustände, alle neun Seiten und die erkannten Artikel-/Preisbeziehungen. Die Preistabelle enthält Varianten als einzelne Zeilen. Die Diagnose-ZIP enthält Originalausschnitte, OCR-Belege, Modellantworten, Prüfsummen, Ressourcenwerte und den tatsächlich verwendeten Seitenplan. SSH-Verbindungsdaten und Passwörter gehören nicht zum Diagnoseexport.
+Fortschritt, Wartezustände, alle Seiten mit erkannten Preis-/Artikelbeziehungen, Varianten als eigene Zeilen,
+**Widersprüche je Seite** und Diagnose-ZIP (Originalausschnitte, OCR-Belege, Modellantworten, Prüfsummen,
+Abrufprotokoll, Seitenplan). SSH-Verbindungsdaten und Passwörter gehören nicht zum Diagnoseexport.
 
 ## Nachtbetrieb
 
-Dieser Versuch darf ausdrücklich auch nachts rechnen. Das Paperless-Fenster **01:55 bis 04:15 Uhr, Europe/Berlin**, zusätzliche bekannte Reservierungen und laufende Import-/Klassifikationsjobs behalten Vorrang. Danach prüft ein eigener Timer die automatische Fortsetzung. Bei nicht lesbarem Steuerungszustand wird pausiert.
+Unverändert gegenüber 0.5.9: Das Paperless-Fenster **01:55 bis 04:15 Uhr** (Europe/Berlin), weitere bekannte
+Reservierungen und laufende Import-/Klassifikationsjobs haben Vorrang. GPU-Sperre und Whisper-Wiederherstellung
+bleiben aktiv. Ollama und die beiden Modellrevisionen werden nicht aktualisiert.
+Eigener Pi-Zustand: `~/angebotsfinder-mehrseiten-060/zustand/`. Eigene Jetson-Einheit:
+`angebotsfinder-mehrseiten-060.service` mit Wiederaufnahmetimer.
 
-Die vorhandene GPU-Sperre und die Wiederherstellung von Whisper bleiben aktiv. Nach der Bildprüfung richtet sich Whisper nach seinem ursprünglichen Zeitplan; diese Version schreibt keinen neuen produktiven Tages-/Nachtplan. Ollama und die beiden bestehenden Modellrevisionen werden nicht aktualisiert.
+## Was wurde geprüft – und was nicht
 
-Eigener Pi-Zustand: `~/angebotsfinder-mehrseiten-059/zustand/`. Eigene Jetson-Einheit: `angebotsfinder-mehrseiten-059.service` mit Wiederaufnahmetimer. Alte Versionsordner und Dienste werden nicht überschrieben.
+* 174 automatisierte Tests (156 aus 0.5.9 + 18 neue), alle bestanden. Darunter das Regressionsorakel mit
+  35/35 Preisankern auf sechs echten Altseiten (PENNY, REWE, EDEKA).
+* **Prüfstand** (`pruefstand/`): echte OCR- und Zuordnungskette auf synthetischen Prospektseiten mit
+  exakt bekannter Referenz, inklusive eines zurückgehaltenen Seitensatzes, der nicht zur Entwicklung verwendet wurde.
+  Ergebnisse und Grenzen: `pruefstand/ERGEBNIS.md`.
+* **Nicht geprüft:** echte, neue Händlerprospekte (in der Entwicklungsumgebung nicht abrufbar), die Bildmodelle
+  auf dem Jetson und der Live-Abruf der Händlerseiten. Ein bestandener Test oder ein guter Prüfstandswert ist
+  kein Nachweis der Erkennungsquote auf echten Prospekten. Diese Messung ist der nächste Schritt (siehe unten).
 
-## Was wurde hier geprüft?
+### Echte Seiten messen
 
-Automatisierte Tests prüfen unter anderem den Start ohne vorhandenen Zustandsordner, echte lokale HTTP-Uploads/Downloads, neun echte PDF-Renderings aus erzeugten Test-PDFs, frische Datensätze, geometrische Zuordnungen, Varianten, Masken und Rohbelege, Wiederaufnahme sowie Nachtpausen und Dienstübergaben. GPU-/Ollama-Antworten und die OCR-Engine werden in Integrationstests simuliert; die neue Software wurde hier nicht auf dem Jetson des Nutzers ausgeführt.
+Für echte Seiten eine Referenz im Prüfstandformat anlegen (`pruefstand/referenz.json` als Vorlage:
+je Angebot Region, Titel, Preise mit Rolle und Box) und auswerten:
 
-Ein bestandener Softwaretest ist kein Nachweis einer höheren Erkennungsquote. Für die neun neuen Originalseiten gibt es hier noch keine gemessene Genauigkeit und keine zugesicherte Vollständigkeit. Die Website unterscheidet bestandene Belegprüfungen von nach allen Verfahren offen gebliebenen Fällen. Es findet kein automatischer Import in produktive Preisbestände statt.
-
-Die früher gezeigte elektrische Leistung wird nur als Nutzerbeobachtung dokumentiert: ungefähr 7,6 W in Ruhe, meist 10–14 W und Spitzen um 20 W. Das sind keine gemessenen kWh dieses Laufs. Arbeitsspeicher, Laufzeit und andere verfügbare Ressourcenwerte werden separat protokolliert.
+```
+python3 pruefstand/auswerten.py ~/angebotsfinder-mehrseiten-060/zustand/analysis.json referenz.json --json auswertung.json
+```
 
 Tests im entpackten Programmordner: `python3 -B -m unittest discover -s tests -v`.

@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler,HTTPServer
 SHA='@SHA@'
 BASE=Path.home()/'angebotsfinder-mehrseiten-060'
 def install(raw):
- if hashlib.sha256(raw).hexdigest()!=SHA:raise ValueError('Bitte Angebotsfinder_Angebotsfinder_060.zip auswählen.')
+ if hashlib.sha256(raw).hexdigest()!=SHA:raise ValueError('Bitte Angebotsfinder_060.zip auswählen.')
  with zipfile.ZipFile(io.BytesIO(raw)) as z:
   names=z.namelist()
   if len(names)!=len(set(names)) or len(names)>5000 or sum(i.file_size for i in z.infolist())>256*1024**2 or z.testzip():raise ValueError('Ungültiges Paket.')
@@ -74,7 +74,7 @@ ANGEBOTE_060
 def build():
     previous=json.loads((ROOT/'testplan.json').read_text())
     selection=json.loads((ROOT/'quellenplan.json').read_text())
-    plan={'version':'0.6.0','purpose':'Frischer Neunseitenlauf mit OCR, Preisabdeckung, Objektbeschreibung und getrennten Zuordnungsbelegen',
+    plan={'version':'0.6.0','purpose':'Selbstständig abgerufene Prospektseiten: OCR, exklusive Preiszuordnung, Widerspruchsprüfung und getrennte Belege',
           'models':previous['models'], 'pages':[], 'planned_pages':selection['pages'],
           'page_count':9,'selection_frozen_before_inference':True,
           'execution':{'overnight_authorized':True,'paperless_windows':[{'start':'01:55','end':'04:15'}]},
@@ -85,22 +85,28 @@ def build():
                       'previous_full_audits_reused':False,'new_vision_tasks':'coverage_objects_all_articles_and_disputes',
                       'amount_role_owner_separate':True,'expected_amounts_in_model_prompts':False,
                       'manual_offer_approval':False,'automatic_production_import':False,'double_page_matching':False}}
-    protected=[p for p in ROOT.rglob('*.py') if '__pycache__' not in p.parts]
+    def packaged(p):
+        return not ({'__pycache__','.git','dist','zustand'} & set(p.relative_to(ROOT).parts)) and p.name not in ('.gitignore',)
+    protected=[p for p in ROOT.rglob('*.py') if packaged(p)]
     protected += [ROOT/'ocr/runtime.json',ROOT/'quellenplan.json',ROOT/'selection.json']
     plan['frozen_code_sha256']={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(protected)}
     plan['algorithm_sha256']=hashlib.sha256(json.dumps(plan['frozen_code_sha256'],sort_keys=True).encode()).hexdigest()
     (ROOT/'testplan.json').write_text(json.dumps(plan,ensure_ascii=False,sort_keys=True,indent=2))
     files={str(p.relative_to(ROOT)):p.read_bytes() for p in ROOT.rglob('*') if p.is_file()
-           and '__pycache__' not in p.parts and p.name!='manifest.json' and p.suffix not in ('.pyc','.tmp','.part')}
+           and packaged(p) and p.name!='manifest.json' and p.suffix not in ('.pyc','.tmp','.part')}
     manifest={'version':'0.6.0','files':{n:{'sha256':hashlib.sha256(b).hexdigest(),'bytes':len(b)} for n,b in files.items()}}
     files['manifest.json']=json.dumps(manifest,sort_keys=True,indent=2).encode()
     (ROOT/'manifest.json').write_bytes(files['manifest.json'])
-    target=ROOT.parent/'Angebotsfinder_Angebotsfinder_060.zip'
+    (ROOT/'dist').mkdir(exist_ok=True)
+    target=ROOT/'dist'/'Angebotsfinder_060.zip'
     with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
         for n,b in sorted(files.items()):
-            info=zipfile.ZipInfo(n,date_time=(2026,11,26,7,0,0));info.compress_type=zipfile.ZIP_DEFLATED;info.external_attr=0o100644<<16;z.writestr(info,b)
+            info=zipfile.ZipInfo(n,date_time=(2026,11,26,12,0,0));info.compress_type=zipfile.ZIP_DEFLATED;info.external_attr=0o100644<<16;z.writestr(info,b)
     sha=hashlib.sha256(target.read_bytes()).hexdigest()
     print(json.dumps({'file':str(target.resolve()),'sha256':sha,'bytes':target.stat().st_size,'files':len(files)}))
     return target,sha
 
-if __name__=='__main__':build()
+if __name__=='__main__':
+    import sys
+    target,sha=build()
+    if '--startblock' in sys.argv:print(BOOTSTRAP.replace('@SHA@',sha))

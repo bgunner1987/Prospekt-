@@ -1,0 +1,41 @@
+# Änderungen 0.5.9 → 0.6.0
+
+Jede Änderung ist im Prüfstand gemessen (`pruefstand/ERGEBNIS.md`). Die Ursachen wurden zuerst an
+konkreten Fehlern nachgewiesen, danach behoben.
+
+## Erkennung
+
+| Änderung | Nachgewiesene Ursache in 0.5.9 | Datei |
+| --- | --- | --- |
+| Hochgestellte Cent-Ziffern werden mit der Euro-Ziffer zu **einem** Betrag zusammengesetzt | OCR liefert „1.“ und „19“ getrennt → Scheinpreis 0,19 €, echter Preis 1,19 € fehlt („Cent-Beträge als Europreise“) | `autonomy/textnorm.py`, `ocr/price_pipeline.py`, `autonomy/ledger.py` |
+| „-99“ → „-.99“ bei großen Preisziffern | OCR verschluckt den Punkt im Strichpreis | `autonomy/textnorm.py` |
+| l/I/\| in Mengen- und Grundpreisangaben | „(1 \| = 1.19)“ wurde nicht als Grundpreis erkannt und als Verkaufspreis gewertet; „1-I-Packung“ ohne Menge → Beschreibung verworfen | `autonomy/textnorm.py` |
+| Wörter derselben Zeile werden zu einem Beschreibungsblock zusammengeführt | „Kaffee“ \| „Crema“ wurden zwei Beschreibungen | `ocr/price_pipeline.py` |
+| Kurze Non-Food-Beschreibungen zulässig | „Mistelzweig / mit Schleife“ (< 25 Buchstaben, keine Menge) fiel weg → Preis ging zum Nachbarn (PENNY-Gestecke-Muster) | `ocr/price_pipeline.py` |
+| Wortregel „induktion\|herdarten\|ultrakompakt“ ersetzt durch Regel für kurze Merkmalshinweise | Regel für eine frühere Seite verwarf echte Produkte („Pfanne, induktionsgeeignet“) | `autonomy/ledger.py` |
+| Rollenhinweise aus getrennt gelesenen Nachbarwörtern („ohne“ \| „App 0.99“, „nur“ \| „mit“ \| „App“) | Normalpreis als App-Preis erkannt und automatisch freigegeben (stiller Fehler) | `autonomy/textnorm.py`, `autonomy/ledger.py` |
+| Variantenklauseln: Durchmesserzeichen „∅“ (U+2205), „je 9.99“ | Varianten 0/3 erkannt | `autonomy/variants.py`, `autonomy/ledger.py` |
+| **Exklusive seitenweite Zuordnung** (Kuhn-Munkres, „nicht zuordnen“ als Option, globaler Abstand) | jeder Preis entschied allein; eine Beschreibung erhielt eigenen und Nachbarpreis (Kartoffel-/Rote-Bete-Fall) | `autonomy/assignment.py` |
+| Lesungen derselben Preisstelle = ein Schild in der Zuordnung | zwei Lesungen des 0,99-€-Schilds verdrängten eine Nachbarbeschreibung (echte EDEKA-Altseite) | `autonomy/assignment.py` |
+| **Widerspruchsprüfung** mit Strategien; Widersprüche nehmen Freigaben zurück | Widersprüche blieben unerkannt oder als isolierte Einzelbefunde | `autonomy/assignment.py`, `autonomy/pipeline.py` |
+| Räumliche Objekt-Beschreibungs-Verknüpfung, Produktbildfläche `image_box` je Zeile | Objekte wurden nur bei ≥ 2 gemeinsamen Wörtern verknüpft (41 Zeilen ohne Objekt) | `autonomy/assignment.py`, `autonomy/graph.py` |
+| Einheitliche Belegstruktur `af-belege-1` | Belege über viele Felder verstreut | `autonomy/belege.py`, `docs/DATENMODELL.md` |
+
+## Beschaffung und Ablauf
+
+* `beschaffung/`: selbstständiger Abruf (HTML/JSON → PDF oder Seitenbildfolge), Archiv nach Prüfsumme,
+  Gültigkeit aus dem Text, Seiten-Fingerabdrücke gegen Wiederverarbeitung, Aufträge, Stichprobe/alle Seiten.
+* Zeitplan Mo–Sa 06:40/18:40 per Benutzer-crontab, wird beim Start automatisch eingerichtet (ohne sudo).
+* Hauptlauf ruft zuerst selbst ab; der Prüfsummen-/Upload-Weg aus 0.5.9 ist nur noch Rückfall.
+* Bindung an genau 9 Seiten / 3 Händler aufgehoben (N Seiten, beliebige Händler). Jetson-Auftragsgrenzen angehoben.
+* Bildmodell-Aufgaben: Vollprüfung bis 12 Seiten, darüber gezielt nur offene Befunde und Widersprüche.
+
+## Messung
+
+* `pruefstand/erzeugen.py`, `lauf.py`, `auswerten.py`: echte OCR- und Zuordnungskette auf Seiten mit exakter Referenz;
+  Kennzahlen gemäß Projektübergabe einschließlich „stiller Fehler“ (falsch, aber automatisch freigegeben).
+* `auswerten.py` funktioniert mit jeder Referenz im gleichen Format, auch für echte Seiten.
+
+## Unverändert
+
+GPU-/Whisper-Koordination, Paperless-Fenster, Jetson-Bildmodell-Protokolle, Weboberfläche (ergänzt), Diagnose-ZIP (ergänzt).

@@ -116,6 +116,14 @@ class ContradictionTests(unittest.TestCase):
         kinds = sorted(c['kind'] for c in contradictions(page))
         self.assertEqual(kinds, ['freier_preis_neben_freier_beschreibung', 'streichpreis_nicht_hoeher'])
 
+    def test_surplus_prices_next_to_empty_description(self):
+        # Mineralwasser erhielt die App- und ohne-App-Preise der Roten Bete darunter.
+        page = page_with([price('a', 19, 'app_price', [0, 0, 50, 50], 'wasser'), price('b', 49, 'sale_price', [0, 55, 50, 70], 'wasser'),
+                          price('c', 50, 'app_price', [0, 300, 50, 350], 'wasser'), price('d', 99, 'sale_price', [0, 355, 50, 370], 'wasser')],
+                         [{'id': 'wasser', 'box': [0, 100, 200, 150], 'text': 'Mineralwasser'}, {'id': 'bete', 'box': [0, 250, 200, 290], 'text': 'Rote Bete'}])
+        kinds = sorted(c['kind'] for c in contradictions(page))
+        self.assertEqual(kinds, ['mehrere_app_preise', 'mehrere_verkaufspreise', 'ueberzaehlige_preise_neben_leerer_beschreibung'])
+
     def test_variants_are_not_a_contradiction(self):
         page = page_with([price('a', 999, 'sale_price', [0, 0, 50, 50], 'd1'), price('b', 1299, 'sale_price', [0, 60, 50, 110], 'd1')],
                          [{'id': 'd1', 'box': [0, 120, 200, 160], 'text': 'Pfanne'}],
@@ -217,6 +225,18 @@ class WeeklyFetchTests(unittest.TestCase):
         again = self.run_week()
         self.assertEqual(again['neue_seiten'], 0)
         self.assertEqual(again['haendler']['PENNY']['status'], 'bekannt')
+        self.assertEqual(again['haendler']['LIDL']['status'], 'bekannt')
+
+    def test_image_sequence_identity_independent_of_time(self):
+        import time
+        first = self.run_week()
+        time.sleep(1.1)
+        again = self.run_week()
+        self.assertEqual(again['haendler']['LIDL']['status'], 'bekannt')
+        self.assertEqual(again['unveraenderte_seiten'], 0)
+        a = abruf.images_to_pdf([self.site.files['/lidl/img/0.jpg'][0]] * 2)
+        time.sleep(1.1)
+        self.assertEqual(a, abruf.images_to_pdf([self.site.files['/lidl/img/0.jpg'][0]] * 2))
         self.assertNotIn('auftrag', again)
 
     def test_changed_flyer_reprocesses_only_changed_pages(self):
