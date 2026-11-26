@@ -20,6 +20,8 @@ import zipfile
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from util import RELEASE  # noqa: E402
 
 CHILD=r'''
 import ast,hashlib,json,subprocess,sys
@@ -33,7 +35,8 @@ start=next(i for i,line in enumerate(lines) if '<<' in line and 'python3' in lin
 import re
 marker=re.search(r"<<\s*['\"]?([A-Za-z0-9_]+)",lines[start]).group(1)
 end=next(i for i in range(start+1,len(lines)) if lines[i].strip()==marker)
-source='\n'.join(lines[start+1:end]);tree=ast.parse(source)
+from util import RELEASE
+source='\n'.join(lines[start+1:end]).replace('@RELEASE@',RELEASE);tree=ast.parse(source)
 prefix=[]
 for node in tree.body:
  if isinstance(node,ast.Try):break
@@ -58,13 +61,13 @@ try:
   else:
    target,url=namespace['install'](raw)
    assert state.is_dir() and (state/'server.log').is_file()
-   assert target==namespace['BASE']/namespace['SHA'][:16]
+   assert target==namespace['BASE']/(RELEASE+'-'+namespace['SHA'][:10])
    assert (target/'manifest.json').is_file()
    opener=build_opener(ProxyHandler({}))
    with opener.open(url+'health',timeout=3) as response:
-    health=json.load(response);assert response.status==200 and health['version']=='0.6.0'
+    health=json.load(response);assert response.status==200 and health['version']==RELEASE
    with opener.open(url,timeout=3) as response:
-    html=response.read().decode();assert response.status==200 and '0.6.0' in html
+    html=response.read().decode();assert response.status==200 and RELEASE in html and '@RELEASE@' not in html
    target2,url2=namespace['install'](raw)
    assert target2==target and url2==url and len(children)==1
    print(json.dumps({'health':health,'server_log_exists':True,'state_created':True,'children':len(children),'reopened_same_server':True}))
@@ -81,7 +84,7 @@ def small_release():
            if 'tests' not in p.relative_to(ROOT).parts and '__pycache__' not in p.parts}
     files['testplan.json']=json.dumps({'version':'0.6.0','models':{},'pages':[]}).encode()
     files['quellenplan.json']=(ROOT/'quellenplan.json').read_bytes()
-    manifest={'version':'0.6.0','files':{n:{'sha256':hashlib.sha256(b).hexdigest(),'bytes':len(b)} for n,b in files.items()}}
+    manifest={'version':RELEASE,'files':{n:{'sha256':hashlib.sha256(b).hexdigest(),'bytes':len(b)} for n,b in files.items()}}
     files['manifest.json']=json.dumps(manifest).encode()
     buffer=io.BytesIO()
     with zipfile.ZipFile(buffer,'w',zipfile.ZIP_DEFLATED) as archive:
@@ -102,7 +105,7 @@ class ShippedBootstrap(unittest.TestCase):
     def test_actual_copy_block_installs_with_absent_state_and_starts_real_preview(self):
         result=self.run_install(small_release())
         self.assertTrue(result['state_created']);self.assertTrue(result['server_log_exists'])
-        self.assertEqual({k:result['health'][k] for k in ('version','ready')},{'version':'0.6.0','ready':True})
+        self.assertEqual({k:result['health'][k] for k in ('version','ready')},{'version':RELEASE,'ready':True})
         self.assertTrue(result['reopened_same_server']);self.assertEqual(result['children'],1)
     def test_wrong_release_sha_is_rejected_before_extraction(self):
         result=self.run_install(small_release(),'reject',sha='0'*64)

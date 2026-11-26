@@ -1,3 +1,21 @@
+# Änderungen 0.6.0 → 0.7.0
+
+## Versionen und Paketwechsel
+
+Fehler bis 0.6.0: Jedes Paket hieß `Angebotsfinder_060.zip` und meldete sich als 0.6.0. Ein neues Paket setzte den
+vorhandenen Lauf fort: Die fertige Auswertung (`complete.json` gleicher Version), die eingefrorene Seitenauswahl
+(`selected-sources-plan.json`) und der vorbereitete Datensatz wurden übernommen. Ohne „Andere Seiten auswählen“ zeigte
+das neue Paket deshalb weiter die alten Seiten (z. B. 3 Lidl-Seiten aus dem Lauf mit den Sonderprospekten). Die
+Webansicht eines älteren Pakets lief weiter, solange `core/server.py` gleich blieb.
+
+* Paketversion `RELEASE` (util.py), getrennt vom internen Daten-/Protokollstand `VERSION = 0.6.0` (Pi-Jetson-Belege,
+  Zustands- und Jetson-Ordner bleiben gültig). ZIP-Name, Startseite, Webansicht, Terminal, Health, Diagnose-ZIP zeigen
+  die Paketversion und die Paketkennung (Prüfsumme des SHA-Manifests).
+* Jeder Lauf trägt seine Paketkennung (`zustand/lauf.json`). Startet ein anderes Paket, wird der Lauf automatisch
+  archiviert, ohne seine Seiten als verwendet zu markieren; Archiv, Angebotsdatenbank und Speicherpunkte bleiben.
+* Webansicht: Neustart bei jedem Paketwechsel (Fingerabdruck über das ganze Paket statt über eine Datei).
+* Installationsordner `<Version>-<Prüfsumme>`, fester Verweis `~/angebotsfinder-mehrseiten-060/aktuell`.
+
 # Änderungen 0.5.9 → 0.6.0
 
 Jede Änderung ist im Prüfstand gemessen (`pruefstand/ERGEBNIS.md`). Die Ursachen wurden zuerst an
@@ -62,7 +80,7 @@ konkreten Fehlern nachgewiesen, danach behoben.
 * Standard-Auswahl „alle“ Angebotsseiten der Wochenprospekte statt 3 Stichprobenseiten.
 * Webseiten-Angebotslisten standardmäßig aus (Wunsch: Prospekte als Hauptweg, unabhängig von Webseitenänderungen);
   optional als Gegencheck einschaltbar.
-* Die Versionsnummer bleibt 0.6.0, damit Archiv, verwendete Seiten und Jetson-Einheit weiter genutzt werden.
+* (Bis hier blieb die Versionsnummer 0.6.0; ab 0.7.0 zählt die Paketversion hoch, siehe oben.)
 
 ## Nachtrag: Zeitungsbeilagen des eigenen Orts als Hauptquelle
 

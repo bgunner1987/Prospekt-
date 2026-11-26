@@ -2,7 +2,11 @@
 import hashlib,json,os,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
+# VERSION: Protokoll- und Datenstand (Pi-Jetson-Belege, Zustands- und Jetson-Ordner). Bleibt, damit Archiv,
+# Angebotsdatenbank, verwendete Seiten und gespeicherte Bildmodell-Belege weiter gelten.
 VERSION='0.6.0'
+# RELEASE: Paketversion (ZIP-Name, Startseite, Webansicht, Terminal). Wird mit jedem ausgelieferten Paket erhöht.
+RELEASE='0.7.0'
 STATE=Path(os.environ.get('AF060_STATE',str(Path.home()/'angebotsfinder-mehrseiten-060/zustand'))).resolve()
 WORK=STATE/'work'
 def digest(data):return hashlib.sha256(data).hexdigest()
@@ -14,10 +18,14 @@ def atomic(path,data):
  temp=path.with_name(path.name+'.'+str(os.getpid())+'.tmp')
  temp.write_text(json.dumps(data,ensure_ascii=False,indent=2));temp.replace(path)
 def progress(text,state='running',**extra):
- atomic(STATE/'status.json',dict(version=VERSION,state=state,text=text,updated=time.time(),**extra))
+ atomic(STATE/'status.json',dict(version=VERSION,release=RELEASE,state=state,text=text,updated=time.time(),**extra))
+def package_code():
+ """Fingerabdruck des Programmpakets (über das SHA-Manifest aller Dateien)."""
+ try:return digest((ROOT/'manifest.json').read_bytes())[:16]
+ except FileNotFoundError:return digest((ROOT/'core/server.py').read_bytes())[:16]
 def verify_inputs():
  manifest=read(ROOT/'manifest.json',{})
- if manifest.get('version')!=VERSION:raise ValueError('Programmmanifest fehlt oder gehört zu einer anderen Version')
+ if manifest.get('version')!=RELEASE:raise ValueError('Programmmanifest fehlt oder gehört zu einer anderen Version')
  for name,item in manifest['files'].items():
   p=ROOT/name
   if not p.is_file() or digest(p.read_bytes())!=item['sha256']:raise ValueError('Programmdatei verändert: '+name)

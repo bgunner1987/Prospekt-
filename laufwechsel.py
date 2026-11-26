@@ -43,10 +43,48 @@ def _stop(state, role, wait=30):
     return True
 
 
-def archive_run(state, reason='Neue Seitenauswahl angefordert'):
-    """Verschiebt den bisherigen Lauf; liefert den Zielordner oder None ohne Anforderung."""
+OWNER = 'lauf.json'
+# Dateien, an denen ein begonnener oder fertiger Lauf erkennbar ist.
+RUN_MARKERS = ('selected-sources-plan.json', 'dataset-ready.json', 'complete.json', 'cpu-ready.json', 'vision-plan.json',
+               'work', 'index.html', 'analysis.json')
+
+
+def foreign_run(state, release, code):
+    """Gehört der vorhandene Lauf zu einem anderen Programmpaket? (Läufe ohne Kennzeichnung: ja.)"""
     state = Path(state)
-    if not requested(state):
+    if not any((state / name).exists() for name in RUN_MARKERS):
+        return False
+    try:
+        owner = json.loads((state / OWNER).read_text())
+    except (OSError, ValueError):
+        return True
+    return owner.get('release') != release or owner.get('paket') != code
+
+
+def claim_run(state, release, code):
+    """Kennzeichnet den (neuen oder fortgesetzten) Lauf mit dem Programmpaket."""
+    path = Path(state) / OWNER
+    try:
+        owner = json.loads(path.read_text())
+    except (OSError, ValueError):
+        owner = {}
+    if owner.get('release') == release and owner.get('paket') == code:
+        return owner
+    owner = {'release': release, 'paket': code, 'begonnen': time.time()}
+    tmp = path.with_name(path.name + '.tmp')
+    tmp.write_text(json.dumps(owner))
+    tmp.replace(path)
+    return owner
+
+
+def archive_run(state, reason='Neue Seitenauswahl angefordert', force=False, mark_used=True):
+    """Verschiebt den bisherigen Lauf; liefert den Zielordner oder None ohne Anforderung.
+
+    force: auch ohne Anforderung (neues Programmpaket). mark_used=False: die Seiten des alten Laufs bleiben
+    wählbar, damit das neue Paket sie mit dem neuen Programmstand erneut auswertet.
+    """
+    state = Path(state)
+    if not (force or requested(state)):
         return None
     stopped = [role for role in ('cpu', 'collect', 'finish') if _stop(state, role)]
     dest = state / 'fruehere-laeufe' / time.strftime('%Y%m%d-%H%M%S')
@@ -62,6 +100,7 @@ def archive_run(state, reason='Neue Seitenauswahl angefordert'):
     if plan.is_file():
         selected = json.loads(plan.read_text()).get('pages', [])
         pages = [{'retailer': p['retailer'], 'pdf_page_1based': p['pdf_page_1based']} for p in selected]
+    if plan.is_file() and mark_used:
         # Auch ein nicht fertig vorbereiteter Lauf gilt als verwendet: diese Seiten nicht erneut wählen.
         used_path = state / 'verwendete-seiten.json'
         used = json.loads(used_path.read_text()) if used_path.is_file() else []

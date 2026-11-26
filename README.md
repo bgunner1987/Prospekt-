@@ -1,21 +1,38 @@
-# Angebotsfinder 0.6.0 – selbstständiger Prospektabruf und Erkennung
+# Angebotsfinder 0.7.0 – selbstständiger Prospektabruf und Erkennung
 
-Der Server-Pi ruft die aktuellen Prospekte selbst von den Händlerseiten ab, archiviert sie,
+Der Server-Pi ruft die aktuellen Prospekte selbst ab (örtliche Zeitungsbeilagen), archiviert sie,
 erkennt neue Seiten und wertet sie mit lokaler OCR, exklusiver Preis-Angebots-Zuordnung,
-Widerspruchsprüfung und (auf dem Jetson) zwei Bildmodellen aus. Frühere Ergebnisse werden
-nicht übernommen. Alte Versionsordner und Dienste bleiben unangetastet.
+Widerspruchsprüfung und (auf dem Jetson) zwei Bildmodellen aus. Alte Versionsordner und Dienste
+bleiben unangetastet.
 
-Was sich gegenüber 0.5.9 geändert hat und warum: `REVIEW.md` und `CHANGELOG.md`.
+Was sich geändert hat und warum: `CHANGELOG.md` (ab 0.5.9 auch `REVIEW.md`).
 Gemessene Qualität: `pruefstand/ERGEBNIS.md`.
+
+## Versionen
+
+Jedes ausgelieferte Paket hat eine eigene Versionsnummer: `Angebotsfinder_0.7.0.zip`, danach 0.7.1 usw.
+Startseite, Webansicht und Terminal zeigen Version und Paketkennung (z. B. „0.7.0 · Paket 1a2b3c4d“), daran ist
+erkennbar, welches Paket gerade läuft. Jedes Paket wird in einen eigenen Ordner
+`~/angebotsfinder-mehrseiten-060/<Version>-<Prüfsumme>` entpackt; `~/angebotsfinder-mehrseiten-060/aktuell` zeigt
+immer auf das zuletzt gestartete Paket.
+
+Der Datenordner `~/angebotsfinder-mehrseiten-060/zustand` (Prospektarchiv, Angebotsdatenbank, verwendete Seiten)
+und die Jetson-Ordner behalten ihren Namen über alle Versionen, damit nichts verloren geht. Die interne Kennung
+„0.6.0“ in Belegen und Statusdateien ist der Datenstand zwischen Pi und Jetson, nicht die Paketversion.
+
+**Neues Paket = neuer Lauf.** Startet ein anderes Paket als das, das den vorhandenen Lauf begonnen hat, wird dieser
+Lauf automatisch nach `zustand/fruehere-laeufe/` verschoben (wie bei „Andere Seiten auswählen“, aber seine Seiten
+bleiben wählbar). Das neue Paket ruft die Prospekte neu ab und wählt neu aus. Derselbe Startblock ein zweites Mal
+setzt dagegen den eigenen Lauf fort. (Bis 0.6.0 zeigte ein neues Paket ohne Neuauswahl-Anforderung den alten Lauf.)
 
 ## Start
 
-1. `Angebotsfinder_060.zip` herunterladen.
+1. `Angebotsfinder_<Version>.zip` herunterladen.
 2. Den im Chat ausgegebenen Startblock auf dem Server-Pi als `user`, ohne `sudo`, einfügen.
 3. Den angezeigten Upload-Link öffnen und die ZIP auswählen. Danach öffnet sich die Fortschrittsseite.
 4. Der Start richtet den **wiederkehrenden Prospektabruf** ein (crontab des Benutzers, Mo–Sa 06:40 und 18:40,
    kein sudo nötig) und ruft sofort die aktuellen Prospekte ab.
-5. Die Seitenauswahl wird **vor** der Erkennung eingefroren (Standard: je Händler 3 neue Seiten,
+5. Die Seitenauswahl wird **vor** der Erkennung eingefroren (Standard: alle Angebotsseiten der Wochenprospekte,
    siehe `beschaffung/quellen.json` → `auswahl`). Danach laufen Rendern, OCR und lokale Nachprüfung.
 6. Für den Jetson-Start gegebenenfalls das SSH-/sudo-Passwort im Terminal eingeben. Ab **ERKENNUNG LÄUFT**
    darf das Terminal geschlossen werden. Den Startblock erneut ausführen setzt gespeicherte Arbeit fort.
@@ -23,8 +40,8 @@ Gemessene Qualität: `pruefstand/ERGEBNIS.md`.
 Abruf ohne Erkennungslauf (z. B. zum Prüfen der Quellen):
 
 ```
-python3 -I -B ~/angebotsfinder-mehrseiten-060/<paket>/beschaffung/woche.py --zustand ~/angebotsfinder-mehrseiten-060/zustand
-python3 -I -B ~/angebotsfinder-mehrseiten-060/<paket>/beschaffung/zeitplan.py anzeigen
+python3 -I -B ~/angebotsfinder-mehrseiten-060/aktuell/beschaffung/woche.py --zustand ~/angebotsfinder-mehrseiten-060/zustand
+python3 -I -B ~/angebotsfinder-mehrseiten-060/aktuell/beschaffung/zeitplan.py anzeigen
 ```
 
 ## Woher kommen die Seiten?
@@ -78,7 +95,7 @@ Handzettel-Seite eines bestimmten Markts oder ein Prospekt-PDF-Link) gehören in
               "NETTO": {"aktiv": true}}}
 ```
 
-**Abrufbericht:** `python3 -I -B <paketordner>/beschaffung/woche.py --zustand ~/angebotsfinder-mehrseiten-060/zustand --bericht`
+**Abrufbericht:** `python3 -I -B ~/angebotsfinder-mehrseiten-060/aktuell/beschaffung/woche.py --zustand ~/angebotsfinder-mehrseiten-060/zustand --bericht`
 zeigt je Händler Anfragen mit Status und Server, gefundene Prospekt-Kandidaten, übersprungene fremde Hosts und
 abgelehnte PDFs. `--nur PENNY,ALDI_NORD` (ohne `--bericht`) ruft gezielt einzelne Händler ab.
 Zugriffssperren (HTTP 403) werden protokolliert, aber nicht umgangen.
@@ -128,10 +145,10 @@ Der **Abgleich** bestätigt Prospekt-Datensätze, wenn Preis und Artikelname mit
 Webseiten-Angebote, die in der Prospekterkennung fehlen (Messgröße für Vollständigkeit auf echten Daten).
 
 ```
-python3 -I -B <paketordner>/datenbank.py --zustand ~/angebotsfinder-mehrseiten-060/zustand statistik
-python3 -I -B <paketordner>/datenbank.py --zustand ~/angebotsfinder-mehrseiten-060/zustand abgleich
-python3 -I -B <paketordner>/datenbank.py --zustand ~/angebotsfinder-mehrseiten-060/zustand suche butter
-python3 -I -B <paketordner>/datenbank.py --zustand ~/angebotsfinder-mehrseiten-060/zustand suche --nur-bestaetigt milch
+python3 -I -B ~/angebotsfinder-mehrseiten-060/aktuell/datenbank.py --zustand ~/angebotsfinder-mehrseiten-060/zustand statistik
+python3 -I -B ~/angebotsfinder-mehrseiten-060/aktuell/datenbank.py --zustand ~/angebotsfinder-mehrseiten-060/zustand abgleich
+python3 -I -B ~/angebotsfinder-mehrseiten-060/aktuell/datenbank.py --zustand ~/angebotsfinder-mehrseiten-060/zustand suche butter
+python3 -I -B ~/angebotsfinder-mehrseiten-060/aktuell/datenbank.py --zustand ~/angebotsfinder-mehrseiten-060/zustand suche --nur-bestaetigt milch
 ```
 
 **Nur normale Wochenprospekte:** Die Prospektart wird am Inhalt erkannt (Lebensmittelbegriffe und Grundpreise gegen

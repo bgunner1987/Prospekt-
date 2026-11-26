@@ -2,7 +2,7 @@
 import fcntl,importlib.util,io,json,os,re,shlex,subprocess,sys,time,zipfile
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from util import ROOT,STATE,WORK,verify_inputs,verify_dataset
+from util import ROOT,STATE,WORK,RELEASE,package_code,verify_inputs,verify_dataset
 from autonomy.common import VERSION,atomic,digest,read
 from autonomy.pipeline import analyse,initialize,bundle
 from autonomy.activity import register
@@ -12,7 +12,7 @@ VAR='/var/lib/angebotsfinder-mehrseiten-060';APP='/opt/angebotsfinder-mehrseiten
 
 
 def progress(text,state='running',**extra):
-    atomic(STATE/'status.json',dict(version=VERSION,state=state,text=text,updated=time.time(),**extra))
+    atomic(STATE/'status.json',dict(version=VERSION,release=RELEASE,state=state,text=text,updated=time.time(),**extra))
 
 
 def transport():
@@ -116,17 +116,24 @@ def collect():
 def main():
     if os.geteuid()==0:raise RuntimeError('Auf dem Server-Pi als user ohne sudo starten')
     register(STATE,'client')
-    from laufwechsel import archive_run
+    from laufwechsel import archive_run,claim_run,foreign_run
+    code=package_code()
     moved=archive_run(STATE)
     if moved:
         print('NEUE SEITENAUSWAHL: Bisheriger Lauf archiviert unter '+str(moved),flush=True)
         progress('Neue Seitenauswahl · bisheriger Lauf archiviert, andere Angebotsseiten werden gesucht',state='starting')
+    elif foreign_run(STATE,RELEASE,code):
+        # Ein neues Programmpaket setzt nie den Lauf eines anderen Pakets fort (sonst zeigt es alte Seiten und Ergebnisse).
+        moved=archive_run(STATE,reason='Neues Programmpaket '+RELEASE,force=True,mark_used=False)
+        print('NEUES PROGRAMMPAKET '+RELEASE+': Lauf des vorherigen Pakets archiviert unter '+str(moved),flush=True)
+        progress('Neues Programmpaket '+RELEASE+' · Prospekte werden neu abgerufen und ausgewählt',state='starting')
+    claim_run(STATE,RELEASE,code)
     if not read(STATE/'complete.json'):
         progress('Start läuft · Originalbelege prüfen und Webansicht vorbereiten',state='starting')
     verify_inputs()
     from start import preview
     url=preview()
-    print('\nANGEBOTSFINDER · AUTOMATISCHE SELBSTPRÜFUNG 0.6.0',flush=True)
+    print('\nANGEBOTSFINDER '+RELEASE+' · Paket '+code[:8]+' · AUTOMATISCHE SELBSTPRÜFUNG',flush=True)
     print('FORTSCHRITT UND ERGEBNIS: '+url,flush=True)
     try:
         # Wiederkehrender Prospektabruf (Mo–Sa, morgens und abends) ohne sudo.

@@ -3,9 +3,10 @@ import json,os,subprocess,sys,time
 from pathlib import Path
 from urllib.request import urlopen,build_opener,ProxyHandler
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from util import ROOT,STATE,read,verify_inputs
+from util import ROOT,STATE,RELEASE,package_code,read,verify_inputs
 BIND=os.environ.get('AF060_BIND','192.168.178.120')
-CODE=__import__('hashlib').sha256((ROOT/'core/server.py').read_bytes()).hexdigest()[:16]
+# Fingerabdruck des ganzen Pakets: Jedes neue Paket startet seine eigene Webansicht.
+CODE=package_code()
 
 
 def _old_servers():
@@ -32,7 +33,7 @@ def preview():
             u=urlsplit(cfg['url'])
             if u.scheme!='http' or u.hostname!=BIND or not u.port:return
             with build_opener(ProxyHandler({})).open(cfg['url']+'health',timeout=1) as response:value=json.load(response)
-            if value.get('version')=='0.6.0' and value.get('code')==CODE:return cfg['url']
+            if value.get('version')==RELEASE and value.get('code')==CODE:return cfg['url']
         except (ValueError,OSError,KeyError):return
     url=alive()
     if url:return url
@@ -50,7 +51,17 @@ def preview():
         time.sleep(.1);url=alive()
         if url:return url
     raise RuntimeError('Vorschau startet nicht. Protokoll: '+str(STATE/'server.log'))
+def link_current():
+    """~/angebotsfinder-mehrseiten-060/aktuell zeigt auf das zuletzt gestartete Paket (feste Befehlspfade)."""
+    base=ROOT.parent
+    if STATE.parent!=base:return None
+    link=base/'aktuell';temp=base/'.aktuell.tmp'
+    try:
+        if link.exists() and not link.is_symlink():return None
+        temp.unlink(missing_ok=True);os.symlink(ROOT.name,temp);os.replace(temp,link)
+        return link
+    except OSError:return None
 if __name__=='__main__':
-    STATE.mkdir(mode=0o700,parents=True,exist_ok=True);verify_inputs()
+    STATE.mkdir(mode=0o700,parents=True,exist_ok=True);verify_inputs();link_current()
     # Child remains interactive for the established SSH/sudo prompts.
     raise SystemExit(subprocess.call([sys.executable,'-I','-B','-u',str(ROOT/'client.py')]))

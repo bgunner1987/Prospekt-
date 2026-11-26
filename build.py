@@ -1,22 +1,24 @@
 """Build a deterministic release archive; no recognition outputs are packaged."""
-import hashlib,json,zipfile
+import hashlib,json,sys,zipfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
+sys.path.insert(0,str(ROOT))
+from util import RELEASE  # noqa: E402
 
 BOOTSTRAP = r"""# Auf dem Server-Pi als user ohne sudo einfügen
-python3 -I -B -u - <<'ANGEBOTE_060'
+python3 -I -B -u - <<'ANGEBOTSFINDER'
 import hashlib,io,json,os,runpy,secrets,sys,time,zipfile
 from pathlib import Path,PurePosixPath
 from http.server import BaseHTTPRequestHandler,HTTPServer
-SHA='@SHA@'
+SHA='@SHA@';RELEASE='@RELEASE@'
 BASE=Path.home()/'angebotsfinder-mehrseiten-060'
 def install(raw):
- if hashlib.sha256(raw).hexdigest()!=SHA:raise ValueError('Bitte Angebotsfinder_060.zip auswählen.')
+ if hashlib.sha256(raw).hexdigest()!=SHA:raise ValueError('Bitte Angebotsfinder_'+RELEASE+'.zip auswählen.')
  with zipfile.ZipFile(io.BytesIO(raw)) as z:
   names=z.namelist()
   if len(names)!=len(set(names)) or len(names)>5000 or sum(i.file_size for i in z.infolist())>256*1024**2 or z.testzip():raise ValueError('Ungültiges Paket.')
   if any(PurePosixPath(n).is_absolute() or '..' in PurePosixPath(n).parts or '\\' in n for n in names):raise ValueError('Ungültiger Paketpfad.')
-  target=BASE/SHA[:16]
+  target=BASE/(RELEASE+'-'+SHA[:10])
   if target.is_symlink():raise ValueError('Verknüpfter Programmordner.')
   target.mkdir(mode=0o700,exist_ok=True)
   for name in names:
@@ -37,7 +39,7 @@ try:
  if cache.is_symlink():raise ValueError('Verknüpfter Paketpfad.')
  if not cache.is_file():
   token='/'+secrets.token_urlsafe(24);ready=[]
-  page='''<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Angebotsfinder 0.6.0 starten</title><body style="font:19px system-ui;padding:24px;background:#f3f6f2;color:#173d30"><h1>Erkennung 0.6.0 starten</h1><p>ZIP auswählen und hochladen. Die Fortschrittsseite öffnet sich anschließend. Den einmaligen Jetson-Start im Terminal abschließen.</p><input id="file" type="file" accept=".zip"><p><button id="go" style="font:inherit;padding:14px">ZIP hochladen und starten</button></p><p id="msg"></p><script>document.getElementById('go').onclick=async()=>{let f=document.getElementById('file').files[0];if(!f)return;let b=document.getElementById('go');b.disabled=true;document.getElementById('msg').textContent='ZIP wird geprüft …';try{let r=await fetch(location.pathname,{method:'POST',body:f}),v=await r.json();if(!r.ok)throw Error(v.error);location.assign(v.url)}catch(e){document.getElementById('msg').textContent=e.message;b.disabled=false}};</script></html>'''.encode()
+  page='''<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Angebotsfinder @RELEASE@ starten</title><body style="font:19px system-ui;padding:24px;background:#f3f6f2;color:#173d30"><h1>Angebotsfinder @RELEASE@ starten</h1><p>ZIP auswählen und hochladen. Die Fortschrittsseite öffnet sich anschließend. Den einmaligen Jetson-Start im Terminal abschließen.</p><input id="file" type="file" accept=".zip"><p><button id="go" style="font:inherit;padding:14px">ZIP hochladen und starten</button></p><p id="msg"></p><script>document.getElementById('go').onclick=async()=>{let f=document.getElementById('file').files[0];if(!f)return;let b=document.getElementById('go');b.disabled=true;document.getElementById('msg').textContent='ZIP wird geprüft …';try{let r=await fetch(location.pathname,{method:'POST',body:f}),v=await r.json();if(!r.ok)throw Error(v.error);location.assign(v.url)}catch(e){document.getElementById('msg').textContent=e.message;b.disabled=false}};</script></html>'''.encode()
   class Handler(BaseHTTPRequestHandler):
    def send(self,code,data,kind):
     self.send_response(code);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers()
@@ -67,7 +69,7 @@ try:
  sys.argv=[str(target/'start.py')];runpy.run_path(str(target/'start.py'),run_name='__main__')
 except Exception as exc:
  print('START ANGEHALTEN: '+str(exc),flush=True);raise SystemExit(2)
-ANGEBOTE_060
+ANGEBOTSFINDER
 """
 
 
@@ -94,19 +96,21 @@ def build():
     (ROOT/'testplan.json').write_text(json.dumps(plan,ensure_ascii=False,sort_keys=True,indent=2))
     files={str(p.relative_to(ROOT)):p.read_bytes() for p in ROOT.rglob('*') if p.is_file()
            and packaged(p) and p.name!='manifest.json' and p.suffix not in ('.pyc','.tmp','.part')}
-    manifest={'version':'0.6.0','files':{n:{'sha256':hashlib.sha256(b).hexdigest(),'bytes':len(b)} for n,b in files.items()}}
+    manifest={'version':RELEASE,'files':{n:{'sha256':hashlib.sha256(b).hexdigest(),'bytes':len(b)} for n,b in files.items()}}
     files['manifest.json']=json.dumps(manifest,sort_keys=True,indent=2).encode()
     (ROOT/'manifest.json').write_bytes(files['manifest.json'])
     (ROOT/'dist').mkdir(exist_ok=True)
-    target=ROOT/'dist'/'Angebotsfinder_060.zip'
+    target=ROOT/'dist'/f'Angebotsfinder_{RELEASE}.zip'
     with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
         for n,b in sorted(files.items()):
             info=zipfile.ZipInfo(n,date_time=(2026,11,26,12,0,0));info.compress_type=zipfile.ZIP_DEFLATED;info.external_attr=0o100644<<16;z.writestr(info,b)
     sha=hashlib.sha256(target.read_bytes()).hexdigest()
-    print(json.dumps({'file':str(target.resolve()),'sha256':sha,'bytes':target.stat().st_size,'files':len(files)}))
+    print(json.dumps({'version':RELEASE,'file':str(target.resolve()),'sha256':sha,'bytes':target.stat().st_size,'files':len(files)}))
     return target,sha
 
+def startblock(sha):
+    return BOOTSTRAP.replace('@SHA@',sha).replace('@RELEASE@',RELEASE)
+
 if __name__=='__main__':
-    import sys
     target,sha=build()
-    if '--startblock' in sys.argv:print(BOOTSTRAP.replace('@SHA@',sha))
+    if '--startblock' in sys.argv:print(startblock(sha))

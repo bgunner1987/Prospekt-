@@ -11,6 +11,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -750,3 +751,85 @@ class VisionPlanScopeTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PaketwechselTests(unittest.TestCase):
+    """Ein neues Programmpaket darf nie den Lauf (Seiten, Ergebnis) eines anderen Pakets weiterzeigen."""
+
+    def old_run(self, state):
+        (state / 'archiv').mkdir(parents=True)
+        (state / 'archiv' / 'x.pdf').write_bytes(b'%PDF-')
+        (state / 'angebote.db').write_bytes(b'db')
+        (state / 'verwendete-seiten.json').write_text('[]')
+        (state / 'complete.json').write_text(json.dumps({'version': '0.6.0', 'outcome': 'exhausted'}))
+        (state / 'index.html').write_text('<h1>alter Lauf: LIDL S. 3, 17, 30</h1>')
+        (state / 'selected-sources-plan.json').write_text(json.dumps({'pages': [
+            {'retailer': 'LIDL', 'pdf_sha256': 'a' * 64, 'pdf_page_1based': n} for n in (3, 17, 30)]}))
+        (state / 'work').mkdir()
+
+    def test_new_package_archives_old_run_without_marking_pages(self):
+        import laufwechsel
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder)
+            self.old_run(state)
+            self.assertTrue(laufwechsel.foreign_run(state, '0.7.0', 'p1'), 'Lauf ohne Paketkennung gehört einem früheren Paket')
+            dest = laufwechsel.archive_run(state, reason='Neues Programmpaket 0.7.0', force=True, mark_used=False)
+            for name in ('complete.json', 'index.html', 'selected-sources-plan.json', 'work'):
+                self.assertFalse((state / name).exists(), name)
+                self.assertTrue((dest / name).exists(), name)
+            for name in ('archiv', 'angebote.db', 'verwendete-seiten.json'):
+                self.assertTrue((state / name).exists(), name + ' bleibt erhalten')
+            self.assertEqual(json.loads((state / 'verwendete-seiten.json').read_text()), [],
+                             'Seiten des alten Laufs bleiben für den neuen Programmstand wählbar')
+            laufwechsel.claim_run(state, '0.7.0', 'p1')
+            (state / 'dataset-ready.json').write_text('{}')
+            self.assertFalse(laufwechsel.foreign_run(state, '0.7.0', 'p1'), 'gleiches Paket setzt seinen Lauf fort')
+            self.assertTrue(laufwechsel.foreign_run(state, '0.7.0', 'p2'), 'neu gebautes Paket gleicher Version')
+            self.assertTrue(laufwechsel.foreign_run(state, '0.7.1', 'p1'))
+
+    def test_fresh_state_and_reselection_unchanged(self):
+        import laufwechsel
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder)
+            self.assertFalse(laufwechsel.foreign_run(state, '0.7.0', 'p1'), 'ohne Lauf nichts zu archivieren')
+            self.assertIsNone(laufwechsel.archive_run(state), 'ohne Anforderung und ohne force bleibt alles')
+            self.old_run(state)
+            (state / laufwechsel.REQUEST).touch()
+            laufwechsel.archive_run(state)
+            used = json.loads((state / 'verwendete-seiten.json').read_text())
+            self.assertEqual(sorted(u['pdf_page_1based'] for u in used), [3, 17, 30], 'Neuauswahl markiert wie bisher')
+
+    def test_client_start_checks_package_before_resuming(self):
+        source = (ROOT / 'client.py').read_text()
+        main = source[source.index('def main():'):]
+        self.assertLess(main.index('foreign_run(STATE,RELEASE,code)'), main.index("read(STATE/'complete.json',{}).get('version')"),
+                        'Paketprüfung vor der Fertig-Prüfung, sonst zeigt ein neues Paket das alte Ergebnis')
+        self.assertLess(main.index('claim_run(STATE,RELEASE,code)'), main.index('prepare_weekly_sources(ROOT,STATE,progress)'))
+
+    def test_release_version_is_visible_everywhere(self):
+        import build
+        import util
+        self.assertRegex(util.RELEASE, r'^\d+\.\d+\.\d+$')
+        self.assertNotEqual(util.RELEASE, '0.6.0')
+        block = build.startblock('f' * 64)
+        self.assertIn(f"RELEASE='{util.RELEASE}'", block)
+        self.assertIn(f'Angebotsfinder {util.RELEASE} starten', block)
+        self.assertNotIn('@RELEASE@', block)
+        for name in ('core/server.py', 'autonomy/ui.py', 'build.py', 'client.py', 'start.py'):
+            text = (ROOT / name).read_text()
+            self.assertNotIn('· 0.6.0', text, name)
+            self.assertNotIn('060.zip', text, name)
+
+    def test_current_link_points_to_started_package(self):
+        import start
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            for name in ('0.7.0-aaaa', '0.7.1-bbbb'):
+                (base / name).mkdir()
+            with unittest.mock.patch.object(start, 'STATE', base / 'zustand'):
+                for name in ('0.7.0-aaaa', '0.7.1-bbbb'):
+                    with unittest.mock.patch.object(start, 'ROOT', base / name):
+                        link = start.link_current()
+                    self.assertEqual(link.resolve(), (base / name).resolve())
+                with unittest.mock.patch.object(start, 'ROOT', Path(folder + '-anders') / 'x'):
+                    self.assertIsNone(start.link_current(), 'nur im eigenen Projektordner')

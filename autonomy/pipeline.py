@@ -220,5 +220,10 @@ def bundle(state,root=None,code_root=None):
         if (code_root/'testplan.json').is_file():add(code_root/'testplan.json','software/testplan.json')
         if (code_root/'quellenplan.json').is_file():add(code_root/'quellenplan.json','software/quellenplan.json')
         for p in sorted((root/'inputs').glob('*.pdf')):add(p,'quellen/'+p.name)
-        z.writestr('manifest.json',json.dumps({'version':VERSION,'files':manifest},sort_keys=True))
+        try:
+            from util import RELEASE,package_code
+            package={'release':RELEASE,'paket':package_code()}
+        except ImportError:
+            package={}
+        z.writestr('manifest.json',json.dumps(dict(package,version=VERSION,files=manifest),sort_keys=True))
     dest=state/'Selbstpruefung_Diagnose_060.zip';temp.replace(dest);return dest
