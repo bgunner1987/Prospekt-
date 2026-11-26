@@ -31,6 +31,7 @@ if __package__ in (None, ''):
     __package__ = 'beschaffung'
 
 from .abruf import Fetcher, FetchError, discover, images_to_pdf, MAX_PDF_BYTES  # noqa: E402
+from . import portale  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 DATE = re.compile(r'(\d{1,2})\.(\d{1,2})\.(\d{2,4})?')
@@ -110,7 +111,7 @@ def image_size(raw):
 def dhash(image):
     """64-Bit-Differenz-Hash einer Seitenansicht (robust gegen Neukodierung)."""
     small = image.convert('L').resize((9, 8))
-    px = list(small.getdata())
+    px = list(small.tobytes())  # Graustufen: ein Byte je Bildpunkt
     bits = 0
     for row in range(8):
         for col in range(8):
@@ -141,8 +142,13 @@ def fingerprints(fitz, raw):
     return out
 
 
-def check_pdf(fitz, raw, source):
-    """Prüft ein PDF als vollständigen Prospekt; liefert Metadaten oder Grund der Ablehnung."""
+def check_pdf(fitz, raw, source, trusted_retailer=False, expected_pages=None):
+    """Prüft ein PDF als vollständigen Prospekt; liefert Metadaten oder Grund der Ablehnung.
+
+    trusted_retailer: Händler ist durch Portaldaten (Händler + Markt) belegt; manche Händler-PDFs haben
+    eine verschlüsselte Textebene, in der der Name nicht lesbar ist.
+    expected_pages: angekündigte Seitenzahl; abweichende (z. B. abgeschnittene) PDFs werden abgelehnt.
+    """
     if raw[:5] != b'%PDF-' or len(raw) > MAX_PDF_BYTES:
         return None, 'kein PDF oder zu groß'
     try:
@@ -154,11 +160,13 @@ def check_pdf(fitz, raw, source):
             text = ' '.join(texts[:4])
     except Exception as exc:
         return None, 'nicht lesbar: ' + str(exc)[:120]
+    if expected_pages and pages != expected_pages:
+        return None, f'unvollständig ({pages} von {expected_pages} Seiten)'
     if pages < source.get('min_seiten', 4):
         return None, f'nur {pages} Seiten'
     words = source.get('erkennung', [])
     has_text = len(text.strip()) >= 200
-    if words and has_text and not any(w.casefold() in text.casefold() for w in words):
+    if words and has_text and not trusted_retailer and not any(w.casefold() in text.casefold() for w in words):
         return None, 'Händlername nicht im Prospekttext'
     from .einordnung import classify, acceptable
     kind = classify(texts)
@@ -180,6 +188,101 @@ def run(state, sources_path=None, only=None, fitz=None, fetcher_factory=None, to
         return _run(state, sources_path, only, fitz, fetcher_factory, today, log)
 
 
+def _portal_candidate(b, fetcher, fitz, entry, archive, retailer):
+    """Original-PDF des Portals; ist es unvollständig, die hochaufgelösten Seitenbilder."""
+    extra = {'valid_from': b.get('gueltig_von'), 'valid_to': b.get('gueltig_bis'), 'quelle': b['quelle'], 'titel': b.get('titel'),
+             'portal_code': b['code'], 'markt': b.get('markt'), 'seiten_erwartet': b.get('seiten') or None}
+    # Das Original-PDF (Vektor + Textebene) ist den Seitenbildern klar überlegen. Das Portal erzeugt es beim
+    # ersten Abruf und bricht dabei nach ca. 45 s ab; spätere Abrufe liefern die fertige Datei. Deshalb wird
+    # ein abgeschnittenes PDF nach einer Wartezeit erneut geladen, erst danach gelten die Seitenbilder.
+    waits = (0, 60, 180) if b.get('download') else ()
+    fetcher.max_requests = max(fetcher.max_requests, fetcher.requests + len(waits))
+    for attempt, wait in enumerate(waits, 1):
+        if wait:
+            time.sleep(wait * (1 if fetcher.sleep else 0))
+        try:
+            raw, _, _ = fetcher.get(b['download'], MAX_PDF_BYTES)
+        except FetchError as exc:
+            entry['fehler'].append({'url': b['url'], 'error': f'PDF (Versuch {attempt}): {exc}'})
+            continue
+        pages = 0
+        # Vollständig nur mit Dateiende-Marke: abgeschnittene PDFs lassen sich teils "reparieren",
+        # dann fehlen Seiteninhalte unbemerkt.
+        if raw[:5] == b'%PDF-' and b'%%EOF' in raw[-2048:]:
+            try:
+                with fitz.open(stream=raw, filetype='pdf') as doc:
+                    pages = len(doc)
+            except Exception:
+                pages = 0
+        if pages and (not b.get('seiten') or pages == b['seiten']):
+            extra['pdf_versuche'] = attempt
+            return (b['url'], raw, b['url'], extra)
+        last = attempt == len(waits)
+        entry['abgelehnt'].append({'url': b['url'], 'sha256': sha(raw),
+                                   'grund': f"PDF unvollständig ({pages} von {b.get('seiten')} Seiten, Versuch {attempt}), "
+                                            + ('nehme Seitenbilder' if last else 'lade erneut')})
+    if not b.get('bilder'):
+        return None
+    images = []
+    # Eigenes Budget: jede Seite plus bis zu 8 Wiederholungen nach einzelnen Netzaussetzern.
+    fetcher.max_requests = max(fetcher.max_requests, fetcher.requests + len(b['bilder']) + 8)
+    for url in b['bilder']:
+        for attempt in (1, 2):
+            try:
+                data, _, _ = fetcher.get(url, 25 * 1024 ** 2)
+                break
+            except FetchError as exc:
+                if attempt == 2 or 'budget' in str(exc).lower():
+                    entry['fehler'].append({'url': url, 'error': 'Seitenbild: ' + str(exc)})
+                    return None
+                time.sleep(5 * (fetcher.sleep or 0))
+        images.append(data)
+    size = image_size(images[0]) if images else None
+    if not size or max(size) < 1200:
+        entry['abgelehnt'].append({'url': b['url'], 'sha256': '', 'grund': f'Seitenbilder zu klein ({size})'})
+        return None
+    for i, raw in enumerate(images, 1):
+        path = archive / 'bilder' / retailer / b['code'] / f'{i:03d}.jpg'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(raw)
+    extra.update(bildfolge=True, bildhoehe=max(size))
+    entry.setdefault('bildfolgen', []).append({'seiten': len(images), 'erste_url': b['bilder'][0], 'prospekt_url': b['url'], 'bildhoehe': max(size)})
+    return ('bilder:' + b['bilder'][0], images_to_pdf(images, fitz), b['url'], extra)
+
+
+def _portal_hosts(config):
+    return [h for p in (config.get('portale') or {}).values() if isinstance(p, dict) for h in p.get('hosts', [])]
+
+
+def _portals(config, index, fetcher_factory, report, log, today=None):
+    """Prospekte der eigenen Ortsseiten (weekli) und Soll-Liste (kaufDA), einmal je Abruf."""
+    portals = config.get('portale') or {}
+    brochures, expected = [], []
+    report['portale'] = {}
+    weekli = portals.get('weekli') or {}
+    if weekli.get('aktiv') and weekli.get('url'):
+        f = (fetcher_factory or Fetcher)(weekli.get('hosts', []), max_requests=weekli.get('max_anfragen', 80))
+        cache = index.setdefault('weekli_cache', {})
+        horizon = (datetime.date.today() - datetime.timedelta(days=30)).isoformat()
+        for code in [c for c, b in cache.items() if (b.get('gueltig_bis') or '9999') < horizon]:
+            cache.pop(code)
+        try:
+            brochures = portale.weekli_city(f, weekli['url'], known=cache, log=log)
+            report['portale']['weekli'] = {'prospekte': len(brochures), 'anfragen': f.requests}
+        except FetchError as exc:
+            report['portale']['weekli'] = {'fehler': str(exc)}
+            log(f'weekli-Ortsseite nicht abrufbar: {exc}')
+    kaufda = portals.get('kaufda') or {}
+    if kaufda.get('aktiv') and kaufda.get('url'):
+        f = (fetcher_factory or Fetcher)(kaufda.get('hosts', []), max_requests=3)
+        try:
+            expected = portale.bonial_city(f, kaufda['url'])
+            report['portale']['kaufda'] = {'soll_prospekte': len(expected)}
+        except (FetchError, ValueError) as exc:
+            report['portale']['kaufda'] = {'fehler': str(exc)}
+    return brochures, expected
+
+
 def load_config(state, sources_path=None):
     """Paketkonfiguration plus eigene Ergänzungen aus <zustand>/quellen-eigene.json.
 
@@ -198,9 +301,15 @@ def load_config(state, sources_path=None):
             base['start'] = list(dict.fromkeys(list(extra['start']) + base.get('start', [])))
         if extra.get('hosts'):
             base['hosts'] = list(dict.fromkeys(base.get('hosts', []) + list(extra['hosts'])))
-        for key in ('aktiv', 'erkennung', 'min_seiten', 'max_anfragen', 'tiefe'):
+        for key in ('aktiv', 'erkennung', 'namen', 'ausschluss', 'min_seiten', 'max_anfragen', 'tiefe', 'max_prospekte', 'min_bildhoehe'):
             if key in extra:
                 base[key] = extra[key]
+    for key in ('standort', 'portale'):
+        if isinstance(own.get(key), dict):
+            merged = dict(config.get(key) or {})
+            for k, v in own[key].items():
+                merged[k] = dict(merged.get(k) or {}, **v) if isinstance(v, dict) and isinstance(merged.get(k), dict) else v
+            config[key] = merged
     if isinstance(own.get('webangebote'), dict):
         config['webangebote'] = dict(config.get('webangebote') or {}, **own['webangebote'])
     if own.get('viewer_hosts'):
@@ -215,10 +324,16 @@ def _run(state, sources_path, only, fitz, fetcher_factory, today, log):
         # Dieselbe private PDF-Laufzeit wie der Hauptlauf (wird bei Bedarf installiert).
         from quellen import _fitz
         fitz = _fitz(HERE.parent, state, None)
+    try:
+        fitz.TOOLS.mupdf_display_errors(False)  # leichte Formfehler in Händler-PDFs nicht ins Protokoll
+    except AttributeError:
+        pass
     index = read_json(archive / 'index.json', {'pdfs': {}, 'pages': []})
     week = week_id(today)
     report = {'woche': week, 'zeit': time.time(), 'haendler': {}, 'neue_pdfs': [], 'neue_seiten': 0, 'unveraenderte_seiten': 0}
     job_pages = []
+    portal_brochures, expected = _portals(config, index, fetcher_factory, report, log, today)
+    postcodes = set((config.get('standort') or {}).get('plz') or [])
     for retailer, source in config['haendler'].items():
         if not source.get('aktiv', True) or (only and retailer not in only):
             continue
@@ -226,20 +341,39 @@ def _run(state, sources_path, only, fitz, fetcher_factory, today, log):
         report['haendler'][retailer] = entry
         hosts = list(dict.fromkeys(source.get('hosts', []) + config.get('viewer_hosts', [])))
         fetcher = (fetcher_factory or Fetcher)(hosts, max_requests=source.get('max_anfragen', 30))
-        try:
-            found = discover(source, fetcher, max_depth=source.get('tiefe', 2))
-        except FetchError as exc:
-            entry['fehler'].append(str(exc))
-            continue
-        entry['abrufe'] = fetcher.log
+        from .abruf import flyer_relevant
+        exclude = re.compile(source['ausschluss'], re.I) if source.get('ausschluss') else None
+        # Kandidat: (adresse, pdf-bytes, prospektseite, zusatz). Sonderprospekte werden verworfen.
+        candidates = []
+        names = source.get('namen') or [retailer]
+        hits = portale.select_for_retailer(portal_brochures, names, postcodes, None, exclude)
+        entry['portal'] = [{k: b.get(k) for k in ('quelle', 'titel', 'seiten', 'gueltig_von', 'gueltig_bis', 'markt', 'url')} for b in hits]
+        portal_fetcher = (fetcher_factory or Fetcher)(list(dict.fromkeys(hosts + _portal_hosts(config))), max_requests=4 * len(hits) + 4)
+        for b in hits:
+            known = index.setdefault('portal', {}).get(b['code'])
+            if known and known in index['pdfs']:
+                item = index['pdfs'][known]
+                entry['pdfs'].append({'url': b['url'], 'sha256': known, 'status': 'bekannt', 'prospekt_url': b['url'], 'pages': item.get('pages'),
+                                      'valid_from': item.get('valid_from'), 'valid_to': item.get('valid_to'), 'quelle': b['quelle']})
+                entry['status'] = 'bekannt'
+                continue
+            candidate = _portal_candidate(b, portal_fetcher, fitz, entry, archive, retailer)
+            if candidate:
+                candidates.append(candidate)
+        if candidates or entry['status'] == 'bekannt':
+            # Örtlicher Prospekt vom Portal vorhanden: Händlerseite nicht zusätzlich durchsuchen.
+            found = {'pdfs': [], 'sequences': [], 'errors': [], 'kandidaten': {}, 'fremde_hosts': {}, 'api': []}
+        else:
+            try:
+                found = discover(source, fetcher, max_depth=source.get('tiefe', 2))
+            except FetchError as exc:
+                entry['fehler'].append(str(exc))
+                continue
+        entry['abrufe'] = portal_fetcher.log + fetcher.log
         entry['fehler'] += found['errors']
         entry['kandidaten'] = found.get('kandidaten', {})
         entry['fremde_hosts'] = found.get('fremde_hosts', {})
-        from .abruf import flyer_relevant
-        exclude = re.compile(source['ausschluss'], re.I) if source.get('ausschluss') else None
         entry['api_versuche'] = found.get('api', [])
-        # Kandidat: (adresse, pdf-bytes, prospektseite, zusatz). Sonderprospekte werden verworfen.
-        candidates = []
         for url, raw, page in found['pdfs']:
             if flyer_relevant(url, page, exclude=exclude):
                 candidates.append((url, raw, page, {}))
@@ -281,7 +415,7 @@ def _run(state, sources_path, only, fitz, fetcher_factory, today, log):
                     entry['pdfs'].append({'url': 'bilder:' + best['images'][0], 'sha256': known, 'status': 'bekannt', 'prospekt_url': best['page']})
                     entry['status'] = 'bekannt'
                     continue
-                pdf = images_to_pdf(images)
+                pdf = images_to_pdf(images, fitz)
                 index.setdefault('sequences', {})[identity] = sha(pdf)
                 candidates.append(('bilder:' + best['images'][0], pdf, best['page'], {'bildfolge': True, 'bildhoehe': height}))
                 entry.setdefault('bildfolgen', []).append({'seiten': len(images), 'erste_url': best['images'][0], 'prospekt_url': best['page'], 'bildhoehe': height})
@@ -291,14 +425,21 @@ def _run(state, sources_path, only, fitz, fetcher_factory, today, log):
                     path.write_bytes(raw)
         for url, raw, flyer_page, extra in candidates:
             digest = sha(raw)
+            if digest in index['pdfs'] and extra.get('portal_code'):
+                index.setdefault('portal', {})[extra['portal_code']] = digest
             if digest in index['pdfs']:
                 entry['pdfs'].append({'url': url, 'sha256': digest, 'status': 'bekannt', 'prospekt_url': flyer_page})
                 entry['status'] = 'bekannt'
                 continue
-            meta, reason = check_pdf(fitz, raw, source)
+            meta, reason = check_pdf(fitz, raw, source, trusted_retailer=bool(extra.get('portal_code')),
+                                     expected_pages=extra.get('seiten_erwartet'))
             if meta is None:
                 entry['abgelehnt'].append({'url': url, 'sha256': digest, 'grund': reason})
                 continue
+            # Gültigkeit aus den Portaldaten ist verlässlicher als aus dem Prospekttext.
+            meta.update({k: extra[k] for k in ('valid_from', 'valid_to') if extra.get(k)})
+            if extra.get('portal_code'):
+                index.setdefault('portal', {})[extra['portal_code']] = digest
             path = archive / week / retailer / (digest[:16] + '.pdf')
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(raw)
@@ -337,6 +478,13 @@ def _run(state, sources_path, only, fitz, fetcher_factory, today, log):
                 log(f'{retailer}: {len(offers)} Angebote von der Händler-Webseite ({len(web["seiten"])} Seiten)')
             except Exception as exc:
                 entry['webangebote'] = {'fehler': [{'fehler': str(exc)[:200]}], 'seiten': [], 'angebote': 0}
+    for retailer, entry in report['haendler'].items():
+        names = config['haendler'][retailer].get('namen') or [retailer]
+        archived = [{'seiten': p.get('pages')} for p in entry['pdfs']]
+        if expected:
+            entry['soll_abgleich'] = portale.expected_check(expected, archived, names)
+            if entry['soll_abgleich']['fehlend']:
+                log(f"{retailer}: laut Soll-Liste fehlen Prospekte mit {entry['soll_abgleich']['fehlend']} Seiten")
     write_json(archive / 'index.json', index)
     if job_pages:
         job_id = week + '-' + sha(json.dumps(job_pages, sort_keys=True).encode())[:10]
@@ -441,8 +589,15 @@ def summary(state):
     if not report:
         return 'Noch kein Abruf protokolliert.'
     out = [f"Abruf {report['woche']} · neue Seiten {report['neue_seiten']} · unverändert {report['unveraenderte_seiten']}"]
+    for name, info in (report.get('portale') or {}).items():
+        out.append(f"Portal {name}: {json.dumps(info, ensure_ascii=False)}")
     for retailer, e in report['haendler'].items():
         out.append(f"== {retailer}: {e['status']}")
+        for b in e.get('portal', [])[:6]:
+            out.append(f"   Portal {b['quelle']}: {b['titel']} · {b['seiten']} Seiten · {b['gueltig_von']}–{b['gueltig_bis']} · {b.get('markt') or ''}")
+        if e.get('soll_abgleich'):
+            s = e['soll_abgleich']
+            out.append(f"   Soll-Liste (kaufDA): Seiten {s['soll_seiten']} · geladen {s['ist_seiten']} · fehlend {s['fehlend'] or 'nichts'}")
         for a in e.get('abrufe', [])[:14]:
             out.append(f"   {a.get('status')} {a.get('server', '')} {a.get('url', '')[:110]} {a.get('error', '')[:60]}".rstrip())
         if len(e.get('abrufe', [])) > 14:

@@ -311,6 +311,9 @@ def discover(source, fetcher, max_depth=2):
             found['pdfs'].append((final, raw, final))
             continue
         pdfs, follow, sequences = extract(raw, final, kind, exclude)
+        if b'hasDownloadPdf":true' in raw and b'ipaper' in raw.lower():
+            # iPaper-Prospektviewer mit freigegebenem "PDF herunterladen" (z. B. ALDI Nord).
+            pdfs.insert(0, urljoin(final if final.endswith('/') else final + '/', 'GetPDF.ashx'))
         found['sequences'] += [{'page': final, 'images': q} for q in sequences]
         if not ASSET.search(final):
             found['kandidaten'][final] = {'pdfs': pdfs[:10], 'links': follow[:15], 'bildfolgen': [len(q) for q in sequences][:5]}
@@ -351,16 +354,27 @@ def discover(source, fetcher, max_depth=2):
     return found
 
 
-def images_to_pdf(images):
-    """Seitenbilder (Bytes) als PDF bündeln; Originalbilder speichert der Aufrufer separat."""
+def images_to_pdf(images, fitz=None):
+    """Seitenbilder als PDF bündeln.
+
+    Mit PyMuPDF werden die Original-JPEGs unverändert eingebettet (verlustfrei, ohne sie zu entpacken;
+    wichtig für 50+ Seiten à 2200 px auf dem Pi). Ohne PyMuPDF: Pillow (rechnet neu).
+    Feste Metadaten: gleiche Bilder ergeben byte-identische PDFs.
+    """
     import io
+    if fitz is not None:
+        from PIL import Image
+        with fitz.open() as doc:
+            for raw in images:
+                with Image.open(io.BytesIO(raw)) as im:
+                    width, height = im.size
+                page = doc.new_page(width=width * 72 / 150, height=height * 72 / 150)
+                page.insert_image(page.rect, stream=raw)
+            doc.set_metadata({'producer': 'Angebotsfinder', 'creator': 'Angebotsfinder'})
+            return doc.tobytes(garbage=3, deflate=True, no_new_id=True)
     from PIL import Image
-    pages = []
-    for raw in images:
-        im = Image.open(io.BytesIO(raw))
-        pages.append(im.convert('RGB'))
+    pages = [Image.open(io.BytesIO(raw)).convert('RGB') for raw in images]
     out = io.BytesIO()
-    # Feste Zeitstempel: gleiche Bilder ergeben byte-identische PDFs (sonst neue Prüfsumme je Abruf).
     fixed = time.gmtime(946684800)  # 2000-01-01T00:00:00Z
     pages[0].save(out, 'PDF', save_all=True, append_images=pages[1:], resolution=150.0,
                   creationDate=fixed, modDate=fixed, producer='Angebotsfinder')

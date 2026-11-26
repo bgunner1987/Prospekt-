@@ -122,7 +122,7 @@ def candidate_anchors(lines,width,height,body_h,image):
         if len(re.findall('[A-Za-z]',re.sub(r'\bEUR\b','',text,flags=re.I)))>1:
             continue
         patch=image.crop(tuple(map(round,b))).resize((13,13)).convert('RGB')
-        pixels=list(patch.getdata())
+        raw=patch.tobytes();pixels=[raw[i:i+3] for i in range(0,len(raw),3)]
         signature=[statistics.median(p[c] for p in pixels) for c in range(3)]
         proposed.append({'box':b,'value_cents':values[0],'explicit_separator':explicit,
                          'score':line['score'],'line_id':line['id'],'raw':text,

@@ -503,6 +503,103 @@ class DatabaseTests(unittest.TestCase):
                                    ('Edelstahl-Pfanne', 'Ø 24 cm', 1299, None, None, 'offen', '2026-KW48')])
 
 
+class PortalTests(unittest.TestCase):
+    """Nachbildung der live geprüften Strukturen (weekli-Ortsseite, kaufDA-Ortsseite, iPaper)."""
+
+    def brochure_page(self, base, code, retailer, pages, zip_code, title='Angebote ab 23.11.', download=True):
+        obj = {'id': 1, 'distributorName': retailer, 'numPages': pages, 'title': title, 'distributionCode': code,
+               'validFrom': '2026-11-23T00:00:00+01:00', 'validTo': '2099-11-28T23:59:00+01:00',
+               'pageZoomImageURL': f'{base}/img/{code}/2200x2200/{{page}}.jpg',
+               'storeDetails': {'zip': zip_code, 'city': 'Bleckede', 'shortAddress': f'Teststr. 1, {zip_code} Bleckede'}}
+        if download:
+            obj['downloadURL'] = f'{base}/api/brochure/download?brochure={code}'
+        return f'<html><script>\n\t\tvar brochureObj = {json.dumps(obj)};\n\t\tvar pageNumber = 1;</script></html>'.encode()
+
+    def test_weekli_city_page_local_flyers_truncated_pdf_and_soll_list(self):
+        site = FakeRetailer()
+        try:
+            b = site.base
+            site.files['/bleckede'] = (b'<a href="/prospekt/a2-b1-c11-rewe">REWE</a><a href="/prospekt/a2-b1-c27-edeka-other">EDEKA</a>'
+                                       b'<a href="/prospekt/a2-b1-c13-penny">PENNY</a><a href="/prospekt/a2-b1-c7-spiel">Kaufland</a>', 'text/html')
+            site.files['/prospekt/a2-b1-c11-rewe'] = (self.brochure_page(b, 'a2-b1-c11-rewe', 'REWE', 8, '21354'), 'text/html')
+            site.files['/prospekt/a2-b1-c27-edeka-other'] = (self.brochure_page(b, 'a2-b1-c27-edeka-other', 'EDEKA', 6, '29575'), 'text/html')
+            site.files['/prospekt/a2-b1-c13-penny'] = (self.brochure_page(b, 'a2-b1-c13-penny', 'PENNY', 5, '21354'), 'text/html')
+            site.files['/prospekt/a2-b1-c7-spiel'] = (self.brochure_page(b, 'a2-b1-c7-spiel', 'Kaufland', 5, '21354', 'Spielwarenflyer'), 'text/html')
+            site.files['/api/brochure/download?brochure=a2-b1-c11-rewe'] = (flyer('REWE', 8), 'application/pdf')
+            whole = flyer('PENNY', 5)
+            site.files['/api/brochure/download?brochure=a2-b1-c13-penny'] = (whole[:len(whole) // 2], 'application/pdf')  # abgeschnitten
+            from PIL import Image
+            import io
+            for i in range(1, 6):
+                buf = io.BytesIO()
+                Image.new('RGB', (1500, 2200), (30 * i, 90, 140)).save(buf, 'JPEG')
+                site.files[f'/img/a2-b1-c13-penny/2200x2200/{i:04d}.jpg'] = (buf.getvalue(), 'image/jpeg')
+            next_data = json.dumps({'props': {'pageProps': {'brochures': [
+                {'type': 'BROCHURE', 'id': 1, 'title': 'Dein Markt', 'pageCount': 8, 'publisher': {'name': 'REWE'},
+                 'validFrom': '2026-11-22T23:00:00.000+0000', 'validUntil': '2026-11-28T22:00:00.000+0000'},
+                {'type': 'BROCHURE', 'id': 2, 'title': 'Wer günstig will', 'pageCount': 5, 'publisher': {'name': 'Penny'},
+                 'validFrom': '2026-11-22T23:00:00.000+0000', 'validUntil': '2026-11-28T22:00:00.000+0000'}]}}})
+            site.files['/kaufda/Bleckede'] = (f'<script id="__NEXT_DATA__" type="application/json">{next_data}</script>'.encode(), 'text/html')
+            with tempfile.TemporaryDirectory() as folder:
+                state = Path(folder)
+                (state / 'q.json').write_text(json.dumps({
+                    'standort': {'plz': ['21354']},
+                    'portale': {'weekli': {'aktiv': True, 'url': b + '/bleckede', 'hosts': ['127.0.0.1']},
+                                'kaufda': {'aktiv': True, 'url': b + '/kaufda/Bleckede', 'hosts': ['127.0.0.1']}},
+                    'haendler': {'REWE': {'namen': ['REWE'], 'erkennung': ['rewe'], 'min_seiten': 4, 'start': []},
+                                 'EDEKA': {'namen': ['EDEKA'], 'erkennung': ['edeka'], 'min_seiten': 4, 'start': []},
+                                 'PENNY': {'namen': ['PENNY', 'Penny'], 'erkennung': ['penny'], 'min_seiten': 4, 'start': []}}}))
+                failed = []
+
+                class Flaky(abruf.Fetcher):
+                    def get(self, url, limit=abruf.MAX_PAGE_BYTES):
+                        if url.endswith('/0003.jpg') and not any(f.endswith('.jpg') for f in failed):
+                            failed.append(url)
+                            raise abruf.FetchError('URLError: Verbindung zurückgesetzt')
+                        raw, final, kind = super().get(url, limit)
+                        if url.endswith('brochure=a2-b1-c11-rewe') and 'rewe' not in failed:
+                            failed.append('rewe')  # erster Abruf: Portal erzeugt das PDF noch und bricht ab
+                            return raw[:len(raw) // 2], final, kind
+                        return raw, final, kind
+                factory = lambda hosts, max_requests=30: Flaky(hosts, max_requests=max_requests, sleep=0, verify=lambda u, a: u)
+                report = woche.run(state, state / 'q.json', fitz=fitz, fetcher_factory=factory, log=lambda *_: None)
+                self.assertEqual(len([f for f in failed if f.endswith('.jpg')]), 1, 'ein Seitenbild fällt einmal aus und wird erneut geladen')
+                h = report['haendler']
+                self.assertEqual([p['pages'] for p in h['REWE']['pdfs']], [8])
+                self.assertNotIn('bildfolgen', h['REWE'], 'abgeschnittenes PDF wird erneut geladen, nicht durch Bilder ersetzt')
+                self.assertTrue(any('Versuch 1' in a['grund'] for a in h['REWE']['abgelehnt']))
+                self.assertTrue(any('Versuch 3' in a['grund'] for a in h['PENNY']['abgelehnt']), 'dauerhaft abgeschnitten -> nach 3 Versuchen Bilder')
+                self.assertEqual(h['REWE']['soll_abgleich']['fehlend'], [])
+                self.assertEqual(h['EDEKA']['status'], 'keine_quelle', 'EDEKA aus anderem Ort (29575) wird nicht geladen')
+                self.assertEqual([p['pages'] for p in h['PENNY']['pdfs']], [5], 'abgeschnittenes PDF -> Seitenbilder')
+                self.assertEqual(h['PENNY']['bildfolgen'][0]['bildhoehe'], 2200)
+                self.assertEqual(h['PENNY']['pdfs'][0]['valid_from'], '2026-11-23')
+                self.assertEqual(report['portale']['kaufda']['soll_prospekte'], 2)
+                again = woche.run(state, state / 'q.json', fitz=fitz, fetcher_factory=factory, log=lambda *_: None)
+                self.assertEqual(again['haendler']['REWE']['status'], 'bekannt')
+                self.assertEqual(again['neue_seiten'], 0, 'bekannte Portalprospekte werden nicht erneut geladen')
+        finally:
+            site.close()
+
+    def test_kaufda_dates_are_german_local_dates(self):
+        from beschaffung.portale import _iso
+        self.assertEqual(_iso('2026-11-22T23:00:00.000+0000'), '2026-11-23')
+        self.assertEqual(_iso('2026-11-28T22:00:00.000+0000'), '2026-11-28')
+        self.assertEqual(_iso('2026-06-21T22:00:00.000+0000'), '2026-06-22', 'Sommerzeit')
+
+    def test_ipaper_viewer_offers_pdf_download(self):
+        html = b'<html><script>{"modules":{"hasDownloadPdf":true},"cdn":"https://cdn.ipaper.io/iPaper/Papers/x/"}</script></html>'
+        site = FakeRetailer()
+        try:
+            site.files['/aldi-nord/aldi-aktuell/2026/2026cw48/'] = (html, 'text/html')
+            site.files['/aldi-nord/aldi-aktuell/2026/2026cw48/GetPDF.ashx'] = (flyer('ALDI', 6), 'application/pdf')
+            fetcher = abruf.Fetcher(['127.0.0.1'], sleep=0, verify=lambda u, a: u)
+            found = abruf.discover({'start': [site.base + '/aldi-nord/aldi-aktuell/2026/2026cw48/']}, fetcher)
+            self.assertEqual([u.rsplit('/', 1)[-1] for u, _, _ in found['pdfs']], ['GetPDF.ashx'])
+        finally:
+            site.close()
+
+
 class ReselectionTests(unittest.TestCase):
     def test_select_skips_pages_without_offers_and_spreads(self):
         pages = [{'retailer': 'LIDL', 'pdf_sha256': 'a' * 64, 'pdf_page_1based': n} for n in range(1, 21)]

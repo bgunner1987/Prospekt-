@@ -3,13 +3,13 @@
   "version": "0.6.0",
   "date": "2026-11-26",
   "validation": "automated_checks_required_before_delivery",
-  "test_count": 197,
+  "test_count": 200,
   "tests_command": "python3 -W ignore::DeprecationWarning -B -m unittest discover -s tests -q",
   "previous_version_tests_passing": true,
   "recorded_real_pages_anchor_oracle": "35/35 (sechs echte Altseiten PENNY/REWE/EDEKA)",
   "synthetic_benchmark": "pruefstand/ERGEBNIS.md (Entwicklungssatz und zurückgehaltener Satz, echte OCR-Kette)",
   "weekly_fetch_tested_against": "lokaler Händler-Testserver (PDF-Link, eingebettetes PDF, JSON-Seitenbildliste)",
-  "weekly_fetch_live_retailer_sites_tested": false,
+  "weekly_fetch_live_retailer_sites_tested": "teilweise: weekli- und kaufDA-Ortsseite Bleckede live; Seitenbild- und iPaper-CDN in der Entwicklungsumgebung gesperrt",
   "actual_user_pi_jetson_run_tested": false,
   "vision_models_run_in_development": false,
   "new_original_pages_accuracy_percentage": null,
@@ -21,6 +21,7 @@
     "Die ZIP muss ihre eigene CRC, das vollständige SHA-Manifest und die vollständige Testsuite im entpackten Zustand bestehen.",
     "Erster echter Abruf (26.11.2026, Pi): LIDL geliefert; ALDI Nord Link-Sammler-Fehler und PENNY-404 behoben; REWE und EDEKA antworten mit 403 (Zugriffssperre, wird nicht umgangen).",
     "Zweiter echter Abruf (26.11.2026): ALDI-Nord-Wochenprospekt auf magazine.aldi-nord.de gefunden, PDF-Host an-pcm.com ergänzt; Lidl-Sonderprospekte und Vorschaubilder ausgeschlossen; PENNY-Teaserlinks erkannt. Live-Bestätigung steht aus.",
-    "Prospektart-Erkennung, Angebotsdatenbank und Webseiten-Angebotslisten gegen Testfälle geprüft; Live-Abruf der Händlerseiten aus der Entwicklungsumgebung weiterhin nicht möglich (Netzfreigabe vom Dienst abgelehnt)."
+    "Prospektart-Erkennung, Angebotsdatenbank und Webseiten-Angebotslisten gegen Testfälle geprüft; Live-Abruf der Händlerseiten aus der Entwicklungsumgebung weiterhin nicht möglich (Netzfreigabe vom Dienst abgelehnt).",
+    "Dritter Stand (26.11.2026): weekli-Ortsseite Bleckede live ausgewertet: REWE 34 S., EDEKA 29+7 S., PENNY 50 S., Lidl 43+36+78 S. (Markt 21354), Seitenzahlen deckungsgleich mit kaufDA. Erste PDF-Abrufe waren serverseitig abgeschnitten (kein %%EOF; REWE ohne Bilder ab S. 20, EDEKA ab S. 8); ein späterer Probeabruf (--nur REWE,PENNY) archivierte beide vollständig (50 bzw. 34 Seiten, alle mit Bildern, REWE mit sauberer Textebene), Soll-Abgleich ohne Lücke. Seitenbild-Rückfall (cdn.static-weekli.net) und ALDI-iPaper-PDF (cdn.ipaper.io) konnten hier nicht live geladen werden; geprüft mit nachgebildeten Seiten."
   ]
 }

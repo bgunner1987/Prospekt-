@@ -29,8 +29,33 @@ python3 -I -B ~/angebotsfinder-mehrseiten-060/<paket>/beschaffung/zeitplan.py an
 
 ## Woher kommen die Seiten?
 
-`beschaffung/` enthält einen händlerunabhängigen Abruf. Händlerspezifisch sind nur Startadressen,
-erlaubte Hosts und Erkennungswörter in `beschaffung/quellen.json`:
+**Hauptquelle: die örtlichen Zeitungsbeilagen.** Der Pi lädt die öffentliche Ortsseite
+<https://www.weekli.de/bleckede>. Sie verlinkt alle Prospekte, die in Bleckede als Beilage verteilt werden.
+Jede Prospektseite nennt Händler, Markt mit Postleitzahl, Seitenzahl und Gültigkeit und bietet einen
+Download-Knopf. Verwendet wird nur, was die Seite einem Besucher selbst anbietet:
+
+1. Nur Prospekte der eingetragenen Händler (`namen`) für die Postleitzahlen unter `standort.plz`, gültig ab heute,
+   ohne Sonderprospekte.
+2. Zuerst das **Original-PDF** über den Download-Knopf: das Druck-PDF mit Vektorgrafik und Textebene
+   (bei REWE stehen alle Artikel, Preise und Grundpreise exakt als Text darin, eine zweite, von der OCR
+   unabhängige Lesart). Es wird nur verwendet, wenn es **vollständig** ist (Dateiende vorhanden, Seitenzahl
+   wie angekündigt). Live zeigte sich: Beim ersten Abruf erzeugt das Portal die Datei erst und bricht nach
+   etwa 45 s ab (REWE 34 S. ohne Bilder ab Seite 20, EDEKA 29 S. ab Seite 8, PENNY 50 S. und Lidl 78 S. ganz
+   unlesbar). Spätere Abrufe lieferten dieselben Prospekte vollständig (PENNY 50 MB, REWE 33 MB, alle Seiten mit
+   Bildern). Deshalb wird ein abgeschnittenes PDF nach 1 und nach 3 Minuten erneut geladen.
+3. Erst wenn es dann noch unvollständig ist, werden die **Seitenbilder in 2200 px** geladen (je Seite eine
+   JPEG-Datei, einzeln mit Wiederholung), unverändert unter `zustand/archiv/bilder/<Händler>/<Code>/` abgelegt und
+   verlustfrei zu einem PDF gebündelt.
+4. Bekannte Prospekte (gleicher Prospektcode) werden nicht erneut geladen.
+
+**Soll-Liste:** Die öffentliche Ortsseite <https://www.kaufda.de/Bleckede> nennt unabhängig davon, welche Beilagen
+es diese Woche mit wie vielen Seiten gibt. Je Händler steht im Abrufbericht unter `soll_abgleich`, ob alle erwarteten
+Prospekte geladen wurden (`fehlend` = Seitenzahlen, die noch fehlen).
+
+**Weitere Wege** (nur wenn die Ortsseite für einen Händler nichts liefert, z. B. ALDI Nord): der
+händlerunabhängige Abruf ab den Händlerseiten. Händlerspezifisch sind nur Startadressen, erlaubte Hosts und
+Erkennungswörter in `beschaffung/quellen.json`. ALDI Nord stellt seinen Wochenprospekt im iPaper-Viewer mit
+„PDF herunterladen“ bereit; dieser Download (`GetPDF.ashx`) wird erkannt.
 
 1. Startseite laden, Prospekt-/Handzettel-/Viewer-Links und eingebettete PDF-Adressen sammeln
    (HTML, eingebettetes JSON, JSON-Antworten), begrenzte Breitensuche nur über erlaubte HTTPS-Hosts.
@@ -75,13 +100,15 @@ nicht erneut gewählt. Archiv, Laufzeiten und OCR-Speicherpunkte bleiben erhalte
 abgeschlossener eigener Auftrag nach `/var/lib/angebotsfinder-mehrseiten-060/fruehere/` verschoben, ein laufender
 eigener Auftrag geordnet angehalten (Whisper-Wiederherstellung wie gewohnt). Modell-Speicherpunkte bleiben erhalten.
 
-**Wichtig – noch nicht live geprüft:** Die Startadressen in `quellen.json` konnten in der
-Entwicklungsumgebung nicht abgerufen werden (Netzwerk dort gesperrt). Der Abruf ist gegen einen
-lokalen Testserver geprüft, der Händlerauftritte mit PDF-Link, eingebettetem PDF und JSON-Seitenbildliste
-nachbildet. Beim ersten Lauf auf dem Pi steht für jeden Händler in `zustand/archiv/letzter-abruf.json`
-und in der Diagnose-ZIP, welche Anfrage welchen Status lieferte. REWE und EDEKA sind marktbezogen:
-Dort ggf. die Handzettel-Adresse des Markts in Bleckede bzw. EDEKA Schreib als Startadresse ergänzen.
+**Live-Stand (26.11.2026, aus der Entwicklungsumgebung):** Die weekli-Ortsseite Bleckede lieferte REWE (34 S.),
+EDEKA (29 + 7 S.), PENNY (50 S.) und Lidl (43 + 36 + 78 S.) mit Markt 21354; die Seitenzahlen stimmen mit der kaufDA-Liste
+überein. Ein vollständiger Probeabruf (`--nur REWE,PENNY`) archivierte beide als Original-PDF, Soll-Abgleich ohne Lücke. Die Seitenbilder (cdn.static-weekli.net) und das ALDI-PDF (cdn.ipaper.io) waren dort gesperrt und sind
+erst auf dem Pi live erreichbar; dafür gibt es Testfälle mit nachgebildeten Seiten. REWE-, EDEKA- und Netto-Webseiten
+sperren automatische Abrufe (403); das wird nicht umgangen, die Beilagen kommen über die Ortsseite.
 Gelingt kein Abruf, greift der bisherige Weg (vorhandene Original-PDFs bzw. Upload über die Website).
+
+**Anderer Ort:** In `zustand/quellen-eigene.json` z. B.
+`{"standort": {"plz": ["21354", "21357"]}, "portale": {"weekli": {"url": "https://www.weekli.de/<ort>"}}}`.
 
 ## Angebotsdatenbank (für Speisepläne und Einkaufslisten)
 

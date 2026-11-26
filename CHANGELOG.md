@@ -64,6 +64,28 @@ konkreten Fehlern nachgewiesen, danach behoben.
   optional als Gegencheck einschaltbar.
 * Die Versionsnummer bleibt 0.6.0, damit Archiv, verwendete Seiten und Jetson-Einheit weiter genutzt werden.
 
+## Nachtrag: Zeitungsbeilagen des eigenen Orts als Hauptquelle
+
+Ursache: Die Händlerseiten lieferten Sonderprospekte (Lidl), Teaserbilder (PENNY) oder sperrten ab (REWE, EDEKA: 403).
+Die Prospekte, die als Beilage in der Zeitung liegen, stehen vollständig auf öffentlichen Ortsseiten.
+
+* `beschaffung/portale.py`: weekli-Ortsseite Bleckede als Hauptquelle (Prospektdaten und Download-Knopf der
+  Prospektseiten; keine direkten Schnittstellenaufrufe). Auswahl nach Händlername, Postleitzahl des Markts
+  (`standort.plz`), Gültigkeit und Prospektart.
+* Live festgestellt: Beim ersten Abruf erzeugt das Portal das PDF und bricht nach ca. 45 s ab (kein Dateiende). MuPDF
+  repariert solche Dateien stillschweigend, aber ohne Bilder ab der Abbruchstelle (REWE ab S. 20 von 34, EDEKA ab S. 8
+  von 29; PENNY 50 S. und Lidl 78 S. ganz unlesbar). Spätere Abrufe lieferten die vollständigen Druck-PDFs mit sauberer
+  Textebene (Artikel, Preise, Grundpreise). → PDF nur, wenn vollständig (`%%EOF`, Seitenzahl wie angekündigt);
+  abgeschnittene PDFs werden nach 1 und 3 Minuten erneut geladen; erst danach die 2200-px-Seitenbilder (je Seite mit
+  einer Wiederholung), verlustfrei als PDF gebündelt, Originale im Archiv.
+* kaufDA-Ortsseite als unabhängige Soll-Liste; Abgleich je Händler (`soll_abgleich` im Abrufbericht).
+* Händlerseiten-Suche nur noch, wenn die Ortsseite für den Händler nichts liefert (ALDI Nord).
+* ALDI Nord: iPaper-Viewer mit „PDF herunterladen“ → `GetPDF.ashx` wird als Prospekt-PDF erkannt.
+* Seitenbilder werden mit MuPDF verlustfrei eingebettet (vorher Pillow: ca. 500 MB RAM bei 78 Seiten).
+* Prospekte vom Portal: Händlername im PDF-Text nicht erforderlich (EDEKA-PDF hat eine verstümmelte Textebene);
+  Gültigkeit aus den Portaldaten.
+* `quellen-eigene.json`: zusätzlich `standort`, `portale`, `namen`, `ausschluss`, `max_prospekte`, `min_bildhoehe`.
+
 ## Messung
 
 * `pruefstand/erzeugen.py`, `lauf.py`, `auswerten.py`: echte OCR- und Zuordnungskette auf Seiten mit exakter Referenz;
