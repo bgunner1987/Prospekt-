@@ -1,5 +1,5 @@
 {
-  "algorithm_sha256": "5e76ec401c77b29dbd8e1e0c5ddc469e34294249e7f40c34ebe33a7e8307c3d5",
+  "algorithm_sha256": "dc2b290f7ba58e3f997d356580bdc0d69224abb6590bfb5146ff048b675f60c0",
   "execution": {
     "overnight_authorized": true,
     "paperless_windows": [
@@ -25,10 +25,11 @@
     "autonomy/variant_export.py": "48eef8894f6e5bd6a5115159c8d8e18b4343405d800274caf6ac456a8333f998",
     "autonomy/variants.py": "0e00155629d7e036e7b307a5779e52724dfa935cd07934d7bc8e62de960c2d8a",
     "beschaffung/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "beschaffung/abruf.py": "22c285243b92ab1587f66a47445384a31015f525df4d9c536f331e3555633fcc",
+    "beschaffung/abruf.py": "738e1a4a2119f4400a2d2432d82b38cdba37a218a955dfa7f4775ca5ecdb68f7",
     "beschaffung/angebotsliste.py": "a1d6d04ae3cec9cc13335b5781d33e5a6008780a24049bd2d95d9623aa837407",
     "beschaffung/einordnung.py": "d4e5ece4abfe7b760133a80455b58bc0f27288b7bd32e1ce0c67d50b181dc662",
-    "beschaffung/woche.py": "2a26957a90dff018a7d7da5638ee9ef396cd044894491d590a6c9d137e78adc2",
+    "beschaffung/portale.py": "b27460aaa8582ae6bda194d6ab2cf1ee37cc21bca0222dc02dc64aac25fbfde1",
+    "beschaffung/woche.py": "8b35757027e58111ffcf2ca5c6bcd8bb5e9c9e572c00f7e567584abd86464a7c",
     "beschaffung/zeitplan.py": "ab6c53f1f8fa25ad11acc4032096e7a6a83b067be2fd49cd5942017b6a871774",
     "build.py": "eeea4b9ba48f3741c28a8cf9d0e6ff9aadeed29ea2c1d76f5544738335b36169",
     "client.py": "ce696be1c5e8604c58c60bc025c36c671755af42eb46c18552d031ff395226c3",
@@ -51,7 +52,7 @@
     "ocr/observations.py": "214e4b4e206989a9070b62c981c70dee9d7a6e3993968d76e8852c86b2969c87",
     "ocr/ocr_engine.py": "4b1036513ce9e83d1f50d1771046c6b242d15977fbcd4c76a7576e50b353ed9e",
     "ocr/panels.py": "7d0f24171cb69d2e72c4437aff89569987fc6028cdbf316fb4555bfaad8a0563",
-    "ocr/price_pipeline.py": "7860beb1a3ab37eea5fbbea384896fbb153896fff5cbdeb0f141e8085b1633a3",
+    "ocr/price_pipeline.py": "1517021049d4e75704c67722c6af729c1dc4ce4e34449a6c05bc7781136d2159",
     "ocr/runtime.json": "b8e8923062b853e2312a0ca7c94ecd78a13b1548ba2f8c18fd50f80b0ff0a24a",
     "pruefstand/auswerten.py": "fa8da3350204f881faea5faa695af50de7c60e3f3fa6f9ab424da2cccc97b21d",
     "pruefstand/erzeugen.py": "f1d978db6e4cc4f53562eb9511b7604fa6a120f3969b4939c0a7bdb646b89bbd",
@@ -60,7 +61,7 @@
     "quellenplan.json": "0bcc555951a37ac1f585bfb01e57c1d25122dd229ffcc2532672aee475cba26f",
     "selection.json": "0b03ed15a44bc45104323e2572ae9ee8f6317ed90369086a37f102218a5d319f",
     "start.py": "53be28b12da88472545e514ebb965823c5e7e8d69e8d523b415436bacf3b72b2",
-    "tests/test_060.py": "4d4b6c40b0aac70af5dab86a4d30578b6e5c14e1e40fc0444bcb42d81d7d1235",
+    "tests/test_060.py": "e11b7af527e87056f00c314300b70be15bc71289e55ac62cb11bfaf36af48466",
     "tests/test_autonomy.py": "01d4ce65e515d86837aa9e3a66aa3fe568125bd6c40e0a9507fda497b5e7281d",
     "tests/test_bootstrap.py": "37dfd79e11f4091653e9a2aa16bcfbead0483471b5e78cb9b8b91a0545b1fc48",
     "tests/test_delivery.py": "0ada9c464dc2abdb577484d43d758574430de3501d66f535dd91a5d444127e07",
