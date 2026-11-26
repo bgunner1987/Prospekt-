@@ -1,0 +1,275 @@
+"""Wöchentliche, selbstständige Prospektbeschaffung mit Archiv und Seiten-Fingerabdrücken.
+
+Ablauf je Aufruf (per Timer täglich Mo–Sa, damit spät veröffentlichte Prospekte wie
+REWE ebenfalls erfasst werden):
+
+1. Für jeden aktiven Händler aus quellen.json die Startseiten abrufen (abruf.discover).
+2. Jedes gefundene PDF prüfen (lesbar, unverschlüsselt, Mindestseiten, Händlerwort im
+   Text sofern Text vorhanden) und nach SHA-256 im Archiv ablegen. Bekannte Prüfsummen
+   werden nicht erneut verarbeitet.
+3. Jede Seite erhält einen Fingerabdruck (normierter PDF-Text + 64-Bit-Bild-Hash).
+   Seiten, die einer bereits verarbeiteten Seite desselben Händlers entsprechen,
+   werden als "unverändert" markiert und nicht erneut erkannt.
+4. Neue Seiten werden als Auftrag (auftraege/<id>.json) für die Erkennung abgelegt.
+
+Aufruf: python3 -m beschaffung.woche --zustand <ordner> [--quellen <json>] [--nur PENNY,REWE]
+Ergebnis und Protokoll: <zustand>/archiv/letzter-abruf.json
+"""
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+if __package__ in (None, ''):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    __package__ = 'beschaffung'
+
+from .abruf import Fetcher, FetchError, discover, images_to_pdf, MAX_PDF_BYTES  # noqa: E402
+
+HERE = Path(__file__).resolve().parent
+DATE = re.compile(r'(\d{1,2})\.(\d{1,2})\.(\d{2,4})?')
+
+
+def sha(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def write_json(path, value):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix='.' + path.name, dir=path.parent)
+    with os.fdopen(fd, 'w') as f:
+        json.dump(value, f, ensure_ascii=False, indent=1, sort_keys=True)
+    os.replace(name, path)
+
+
+def read_json(path, default=None):
+    try:
+        return json.loads(Path(path).read_text())
+    except (FileNotFoundError, ValueError):
+        return default
+
+
+def week_id(today=None):
+    today = today or datetime.date.today()
+    year, week, _ = today.isocalendar()
+    return f'{year}-KW{week:02d}'
+
+
+def validity(text, today=None):
+    """Gültigkeit aus 'gültig vom 24.11. bis 29.11.2026' o. ä.; sonst (None, None)."""
+    today = today or datetime.date.today()
+    m = re.search(r'(?:gültig|gilt|angebote)\D{0,25}?(\d{1,2}\.\d{1,2}\.(?:\d{2,4})?)\s*(?:bis|-|–)\s*(?:\w+,?\s*)?(\d{1,2}\.\d{1,2}\.(?:\d{2,4})?)', text, re.I)
+    if not m:
+        return None, None
+
+    def parse(value, fallback_year):
+        d = DATE.match(value)
+        year = int(d[3]) if d[3] else fallback_year
+        year += 2000 if year < 100 else 0
+        try:
+            return datetime.date(year, int(d[2]), int(d[1]))
+        except ValueError:
+            return None
+    end = parse(m[2], today.year)
+    start = parse(m[1], end.year if end else today.year)
+    if start and end and start > end:
+        start = start.replace(year=start.year - 1)
+    return (start.isoformat() if start else None), (end.isoformat() if end else None)
+
+
+def dhash(image):
+    """64-Bit-Differenz-Hash einer Seitenansicht (robust gegen Neukodierung)."""
+    small = image.convert('L').resize((9, 8))
+    px = list(small.getdata())
+    bits = 0
+    for row in range(8):
+        for col in range(8):
+            bits = (bits << 1) | (px[row * 9 + col] > px[row * 9 + col + 1])
+    return f'{bits:016x}'
+
+
+def hamming(a, b):
+    return bin(int(a, 16) ^ int(b, 16)).count('1')
+
+
+def text_key(text):
+    value = re.sub(r'\s+', ' ', text.casefold()).strip()
+    return sha(value.encode()) if len(value) >= 40 else None
+
+
+def fingerprints(fitz, raw):
+    from PIL import Image
+    out = []
+    with fitz.open(stream=raw, filetype='pdf') as doc:
+        for index, page in enumerate(doc, 1):
+            scale = 160 / max(1, page.rect.width)
+            pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+            image = Image.frombytes('RGB', (pix.width, pix.height), pix.samples)
+            text = page.get_text()
+            out.append({'page': index, 'dhash': dhash(image), 'text_sha': text_key(text), 'text_chars': len(text)})
+    return out
+
+
+def check_pdf(fitz, raw, source):
+    """Prüft ein PDF als vollständigen Prospekt; liefert Metadaten oder Grund der Ablehnung."""
+    if raw[:5] != b'%PDF-' or len(raw) > MAX_PDF_BYTES:
+        return None, 'kein PDF oder zu groß'
+    try:
+        with fitz.open(stream=raw, filetype='pdf') as doc:
+            if doc.needs_pass:
+                return None, 'verschlüsselt'
+            pages = len(doc)
+            text = ' '.join(doc[i].get_text() for i in range(min(pages, 4)))
+    except Exception as exc:
+        return None, 'nicht lesbar: ' + str(exc)[:120]
+    if pages < source.get('min_seiten', 4):
+        return None, f'nur {pages} Seiten'
+    words = source.get('erkennung', [])
+    has_text = len(text.strip()) >= 200
+    if words and has_text and not any(w.casefold() in text.casefold() for w in words):
+        return None, 'Händlername nicht im Prospekttext'
+    start, end = validity(text)
+    return {'pages': pages, 'valid_from': start, 'valid_to': end, 'text_checked': has_text and bool(words)}, None
+
+
+def run(state, sources_path=None, only=None, fitz=None, fetcher_factory=None, today=None, log=print):
+    state = Path(state)
+    archive = state / 'archiv'
+    config = read_json(sources_path or HERE / 'quellen.json')
+    if fitz is None:
+        import importlib
+        fitz = importlib.import_module('fitz')
+    index = read_json(archive / 'index.json', {'pdfs': {}, 'pages': []})
+    week = week_id(today)
+    report = {'woche': week, 'zeit': time.time(), 'haendler': {}, 'neue_pdfs': [], 'neue_seiten': 0, 'unveraenderte_seiten': 0}
+    job_pages = []
+    for retailer, source in config['haendler'].items():
+        if not source.get('aktiv', True) or (only and retailer not in only):
+            continue
+        entry = {'status': 'keine_quelle', 'pdfs': [], 'abgelehnt': [], 'fehler': []}
+        report['haendler'][retailer] = entry
+        fetcher = (fetcher_factory or Fetcher)(source.get('hosts', []), max_requests=source.get('max_anfragen', 30))
+        try:
+            found = discover(source, fetcher, max_depth=source.get('tiefe', 2))
+        except FetchError as exc:
+            entry['fehler'].append(str(exc))
+            continue
+        entry['abrufe'] = fetcher.log
+        entry['fehler'] += found['errors']
+        candidates = list(found['pdfs'])
+        # Seitenbildfolgen nur, wenn kein PDF gefunden wurde.
+        if not candidates and found['sequences']:
+            best = max(found['sequences'], key=len)
+            images = []
+            for url in best[:source.get('max_bildseiten', 80)]:
+                try:
+                    data, _, _ = fetcher.get(url, 25 * 1024 ** 2)
+                    images.append(data)
+                except FetchError as exc:
+                    entry['fehler'].append({'url': url, 'error': str(exc)})
+                    images = []
+                    break
+            if len(images) >= source.get('min_seiten', 4):
+                candidates.append(('bilder:' + best[0], images_to_pdf(images)))
+                entry['bildfolge'] = {'seiten': len(images), 'erste_url': best[0]}
+                for i, raw in enumerate(images, 1):
+                    path = archive / 'bilder' / retailer / f'{sha(images[0])[:12]}-{i:03d}.jpg'
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(raw)
+        for url, raw in candidates:
+            digest = sha(raw)
+            if digest in index['pdfs']:
+                entry['pdfs'].append({'url': url, 'sha256': digest, 'status': 'bekannt'})
+                entry['status'] = 'bekannt'
+                continue
+            meta, reason = check_pdf(fitz, raw, source)
+            if meta is None:
+                entry['abgelehnt'].append({'url': url, 'sha256': digest, 'grund': reason})
+                continue
+            path = archive / week / retailer / (digest[:16] + '.pdf')
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(raw)
+            prints = fingerprints(fitz, raw)
+            pages_new = 0
+            for fp in prints:
+                previous = _same_page(index['pages'], retailer, fp)
+                record = dict(fp, retailer=retailer, pdf_sha256=digest, week=week, unchanged_from=previous)
+                index['pages'].append(record)
+                if previous:
+                    report['unveraenderte_seiten'] += 1
+                else:
+                    pages_new += 1
+                    job_pages.append({'retailer': retailer, 'pdf_sha256': digest, 'pdf_path': str(path), 'pdf_page_1based': fp['page'],
+                                      'valid_from': meta['valid_from'], 'valid_to': meta['valid_to'], 'source_url': url})
+            item = dict(meta, url=url, sha256=digest, path=str(path), week=week, retailer=retailer, fetched=time.time(), new_pages=pages_new)
+            index['pdfs'][digest] = item
+            entry['pdfs'].append(dict(item, status='neu'))
+            entry['status'] = 'neu'
+            report['neue_pdfs'].append(digest)
+            report['neue_seiten'] += pages_new
+            log(f'{retailer}: neuer Prospekt {meta["pages"]} Seiten, {pages_new} neue Seiten ({url[:80]})')
+        if entry['status'] == 'keine_quelle':
+            log(f'{retailer}: kein verwendbarer Prospekt gefunden ({len(entry["fehler"])} Fehler, {len(entry["abgelehnt"])} abgelehnt)')
+    write_json(archive / 'index.json', index)
+    if job_pages:
+        job_id = week + '-' + sha(json.dumps(job_pages, sort_keys=True).encode())[:10]
+        write_json(state / 'auftraege' / (job_id + '.json'), {'id': job_id, 'woche': week, 'seiten': job_pages, 'erstellt': time.time()})
+        report['auftrag'] = job_id
+    write_json(archive / 'letzter-abruf.json', report)
+    history = read_json(archive / 'abrufprotokoll.json', [])
+    history.append({k: report[k] for k in ('woche', 'zeit', 'neue_seiten', 'unveraenderte_seiten')} | {'auftrag': report.get('auftrag'),
+                    'haendler': {r: e['status'] for r, e in report['haendler'].items()}})
+    write_json(archive / 'abrufprotokoll.json', history[-200:])
+    return report
+
+
+def _same_page(pages, retailer, fp):
+    for old in reversed(pages):
+        if old['retailer'] != retailer or old.get('unchanged_from'):
+            continue
+        same_text = fp['text_sha'] and fp['text_sha'] == old.get('text_sha')
+        close = hamming(fp['dhash'], old['dhash']) <= 3
+        if same_text and close or (not fp['text_sha'] and not old.get('text_sha') and hamming(fp['dhash'], old['dhash']) == 0):
+            return {'pdf_sha256': old['pdf_sha256'], 'page': old['page'], 'week': old['week']}
+    return None
+
+
+def select(job, mode='alle', per_retailer=3, done=()):
+    """Seitenauswahl für einen Erkennungslauf: alle neuen Seiten oder Stichprobe je Händler."""
+    pages = [p for p in job['seiten'] if (p['pdf_sha256'], p['pdf_page_1based']) not in set(done)]
+    if mode == 'alle':
+        return pages
+    chosen = []
+    for retailer in sorted({p['retailer'] for p in pages}):
+        own = sorted((p for p in pages if p['retailer'] == retailer), key=lambda p: (p['pdf_sha256'], p['pdf_page_1based']))
+        # Titelseite (Seite 1) enthält meist kaum Einzelpreise; Stichprobe beginnt dahinter.
+        if own and own[0]['pdf_page_1based'] == 1 and len(own) > per_retailer + 1:
+            own = own[1:]
+        if len(own) <= per_retailer:
+            chosen += own
+            continue
+        picks = sorted({round((i + 1) * len(own) / (per_retailer + 1)) - 1 for i in range(per_retailer)})
+        chosen += [own[i] for i in picks]
+    return chosen
+
+
+def main():
+    ap = argparse.ArgumentParser(description='Prospekte selbstständig abrufen und archivieren')
+    ap.add_argument('--zustand', required=True)
+    ap.add_argument('--quellen')
+    ap.add_argument('--nur')
+    args = ap.parse_args()
+    report = run(args.zustand, args.quellen, set(args.nur.split(',')) if args.nur else None)
+    print(json.dumps({'woche': report['woche'], 'neue_seiten': report['neue_seiten'], 'unveraenderte_seiten': report['unveraenderte_seiten'],
+                      'auftrag': report.get('auftrag'), 'haendler': {r: e['status'] for r, e in report['haendler'].items()}}, ensure_ascii=False))
+
+
+if __name__ == '__main__':
+    main()

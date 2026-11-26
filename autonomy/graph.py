@@ -132,6 +132,8 @@ def finish_graph(page,prices,descriptions,physical,slots):
             peers=[o for o in objects if valid_box(o.get('box')) and intersection(obj['box'],o['box'])/max(1,min(area(obj['box']),area(o['box'])))>.5 and len(words(o.get('label_text',''))&common)>=2 and o.get('identity_verified') and not o.get('unclear',False)]
             fams={o.get('model_family') for o in peers if o.get('model_family')} if obj.get('identity_verified') and not obj.get('unclear',False) else set()
             links.append({'object_id':obj['id'],'description_id':d['id'],'status':'supported' if unique and len(fams)>=2 else 'proposed','shared_literal_words':sorted(common),'source_raw_keys':sorted({o['source_raw_key'] for o in peers if o.get('source_raw_key')}),'model_families':sorted(fams),'amount_confirmed':False,'role_confirmed':False})
+    from .assignment import spatial_object_links
+    links+=spatial_object_links(dict(page,descriptions=descriptions),links)
     for p in prices:
         d=next((d for d in descriptions if d['id']==p.get('description_id')),None)
         if d and container_relation(p,d,page)=='different_containers':

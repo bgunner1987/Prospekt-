@@ -1,0 +1,277 @@
+"""Händlerunabhängiger Prospektabruf: Startseiten -> Prospekt-PDF oder Seitenbilder.
+
+Jede Quelle wird über `beschaffung/quellen.json` beschrieben (Startadressen, erlaubte
+Hosts, Erkennungswörter). Die Abruflogik selbst ist generisch:
+
+1. Startseite laden (HTML oder JSON).
+2. Kandidaten sammeln: direkte PDF-Links, in Skripten/JSON eingebettete PDF-Adressen,
+   Viewer-/Prospektseiten (Wörter wie prospekt, handzettel, flyer, leaflet, katalog)
+   und Listen von Seitenbildern in JSON-Antworten.
+3. Begrenzte Breitensuche (Tiefe, Anfragen, Bytes) nur über erlaubte HTTPS-Hosts.
+4. Ein PDF zählt, wenn es lesbar, unverschlüsselt und mehrseitig ist. Seitenbildfolgen
+   werden zu einem PDF gebündelt; die Originalbilder werden unverändert mitgespeichert.
+
+Es werden keine Zugangsdaten verwendet und keine Bezahlschranken umgangen.
+"""
+import html
+import ipaddress
+import json
+import re
+import time
+from html.parser import HTMLParser
+from urllib.parse import urljoin, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+USER_AGENT = 'Mozilla/5.0 (X11; Linux aarch64) Angebotsfinder/0.6 (privater Haushalt; Prospektarchiv)'
+MAX_PDF_BYTES = 160 * 1024 ** 2
+MAX_PAGE_BYTES = 6 * 1024 ** 2
+KEYWORDS = re.compile(r'prospekt|handzettel|flyer|leaflet|bl(?:ae|ä)tter|katalog|angebote|magazin|wochen', re.I)
+PDF_URL = re.compile(r'https?:(?:\\?/){2}[^\s"\'<>]+?\.pdf(?:\?[^\s"\'<>]*)?', re.I)
+IMAGE_URL = re.compile(r'\.(?:jpe?g|png|webp)(?:\?|$)', re.I)
+
+
+class FetchError(RuntimeError):
+    pass
+
+
+def check_https(url, allowed_hosts=None):
+    value = urlsplit(url)
+    if value.scheme != 'https' or not value.hostname or value.username or value.password:
+        raise FetchError('Nur öffentliche HTTPS-Adressen: ' + url[:120])
+    host = value.hostname.casefold()
+    if host in ('localhost',) or host.endswith(('.local', '.localhost', '.internal', '.lan', '.fritz.box')):
+        raise FetchError('Lokale Adresse ist keine Prospektquelle')
+    try:
+        if not ipaddress.ip_address(host).is_global:
+            raise FetchError('Private Netzwerkadresse ist keine Prospektquelle')
+    except ValueError:
+        pass
+    if allowed_hosts is not None and not any(host == h or host.endswith('.' + h) for h in allowed_hosts):
+        raise FetchError('Host nicht für diesen Händler freigegeben: ' + host)
+    return url
+
+
+class Fetcher:
+    """HTTP mit festen Grenzen; zählt Anfragen und protokolliert jedes Ergebnis."""
+
+    def __init__(self, allowed_hosts, max_requests=30, timeout=30, opener=None, sleep=1.0, verify=check_https):
+        self.allowed = allowed_hosts
+        self.max_requests = max_requests
+        self.timeout = timeout
+        self.requests = 0
+        self.log = []
+        self.sleep = sleep
+        self.verify = verify
+        allowed = self.allowed
+        verify_fn = verify
+
+        class Redirect(HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                verify_fn(newurl, allowed)
+                return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+        self.opener = opener or build_opener(Redirect())
+
+    def get(self, url, limit=MAX_PAGE_BYTES):
+        self.verify(url, self.allowed)
+        if self.requests >= self.max_requests:
+            raise FetchError('Anfragebudget erschöpft')
+        self.requests += 1
+        if self.requests > 1 and self.sleep:
+            time.sleep(self.sleep)
+        started = time.monotonic()
+        entry = {'url': url, 'status': None, 'bytes': 0, 'type': None}
+        try:
+            request = Request(url, headers={'User-Agent': USER_AGENT, 'Accept': '*/*', 'Accept-Language': 'de-DE,de;q=0.9'})
+            with self.opener.open(request, timeout=self.timeout) as response:
+                final = response.geturl()
+                self.verify(final, self.allowed)
+                entry.update(status=getattr(response, 'status', 200), final=final,
+                             type=response.headers.get('Content-Type', ''))
+                declared = int(response.headers.get('Content-Length') or 0)
+                if declared > limit:
+                    raise FetchError('Antwort zu groß')
+                chunks, size = [], 0
+                while True:
+                    block = response.read(256 * 1024)
+                    if not block:
+                        break
+                    size += len(block)
+                    if size > limit or time.monotonic() - started > 120:
+                        raise FetchError('Größen- oder Zeitlimit überschritten')
+                    chunks.append(block)
+                entry['bytes'] = size
+                return b''.join(chunks), final, entry['type'] or ''
+        except FetchError as exc:
+            entry['error'] = str(exc)
+            raise
+        except Exception as exc:  # Netzfehler, HTTP-Fehler, Zeitüberschreitung
+            entry['error'] = type(exc).__name__ + ': ' + str(exc)[:200]
+            raise FetchError(entry['error']) from exc
+        finally:
+            entry['seconds'] = round(time.monotonic() - started, 2)
+            self.log.append(entry)
+
+
+class _Links(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.links = []
+        self._anchor = None
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        for key, value in values.items():
+            if not value:
+                continue
+            if key in ('href', 'src', 'data', 'content') or key.startswith('data-'):
+                self.links.append((value, ' '.join(str(v) for v in values.values() if v)[:300]))
+        if tag == 'a':
+            self._anchor = len(self.links) - 1 if values.get('href') else None
+
+    def handle_data(self, data):
+        if self._anchor is not None and data.strip():
+            value, context = self.links[self._anchor]
+            self.links[self._anchor] = (value, (context + ' ' + data.strip())[:400])
+
+    def handle_endtag(self, tag):
+        if tag == 'a':
+            self._anchor = None
+
+
+def _clean(value):
+    return html.unescape(value).replace('\\/', '/').replace('\\u002F', '/').strip()
+
+
+def extract(raw, base, content_type=''):
+    """Liefert (pdf_urls, follow_urls, image_sequences) aus HTML oder JSON."""
+    text = raw.decode('utf-8', errors='replace')
+    pdfs, follow, sequences = [], [], []
+
+    def add(target, value):
+        if value not in target:
+            target.append(value)
+
+    for m in PDF_URL.finditer(text):
+        add(pdfs, _clean(m[0]))
+    data = None
+    if 'json' in content_type or text.lstrip()[:1] in '{[':
+        try:
+            data = json.loads(text)
+        except ValueError:
+            data = None
+    if data is not None:
+        _walk_json(data, base, pdfs, follow, sequences)
+    else:
+        parser = _Links()
+        try:
+            parser.feed(text)
+        except Exception:
+            pass
+        for value, context in parser.links:
+            value = _clean(value)
+            if value.startswith(('javascript:', 'mailto:', 'tel:', '#')):
+                continue
+            url = urljoin(base, value)
+            if re.search(r'\.pdf(?:$|[?#])', url, re.I):
+                add(pdfs, url)
+            elif KEYWORDS.search(url) or KEYWORDS.search(context):
+                add(follow, url)
+        # Eingebettete JSON-Zustände (z. B. __NEXT_DATA__) mit Viewer-Adressen.
+        for m in re.finditer(r'<script[^>]*type=["\']application/(?:ld\+)?json["\'][^>]*>(.*?)</script>', text, re.S | re.I):
+            try:
+                _walk_json(json.loads(m[1]), base, pdfs, follow, sequences)
+            except ValueError:
+                continue
+    return pdfs, follow, sequences
+
+
+def _walk_json(node, base, pdfs, follow, sequences, key=''):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            _walk_json(v, base, pdfs, follow, sequences, str(k))
+    elif isinstance(node, list):
+        urls = [_clean(v) for v in node if isinstance(v, str) and IMAGE_URL.search(v)]
+        if len(urls) >= 2:
+            sequences.append([urljoin(base, u) for u in urls])
+        objects = [v for v in node if isinstance(v, dict)]
+        if len(objects) >= 2:
+            # Seitenlisten wie [{"image": "...", "number": 1}, ...]
+            images = []
+            for o in objects:
+                candidates = [(k, v) for k, v in o.items() if isinstance(v, str) and IMAGE_URL.search(v)]
+                if candidates:
+                    best = max(candidates, key=lambda kv: (('zoom' in kv[0].lower() or 'large' in kv[0].lower() or 'hi' in kv[0].lower()), len(kv[1])))
+                    images.append(urljoin(base, _clean(best[1])))
+            if len(images) >= 2 and len(images) >= .8 * len(objects):
+                sequences.append(images)
+        for v in node:
+            _walk_json(v, base, pdfs, follow, sequences, key)
+    elif isinstance(node, str):
+        value = _clean(node)
+        if re.match(r'https?://|/', value):
+            url = urljoin(base, value)
+            if re.search(r'\.pdf(?:$|[?#])', url, re.I) or 'pdf' in key.lower() and url.startswith('http'):
+                if url not in pdfs:
+                    pdfs.append(url)
+            elif KEYWORDS.search(url) and not IMAGE_URL.search(url) and url not in follow:
+                follow.append(url)
+
+
+def discover(source, fetcher, max_depth=2):
+    """Breitensuche ab den Startadressen einer Quelle.
+
+    Liefert {'pdfs': [(url, bytes)], 'sequences': [[bild-urls]], 'visited': [...]}.
+    PDFs werden bereits hier geladen, weil nur ihr Inhalt über die Verwendbarkeit entscheidet.
+    """
+    queue = [(u, 0) for u in source.get('start', [])]
+    seen, pdf_seen = set(), set()
+    found = {'pdfs': [], 'sequences': [], 'visited': [], 'errors': []}
+    while queue and fetcher.requests < fetcher.max_requests:
+        url, depth = queue.pop(0)
+        if url in seen:
+            continue
+        seen.add(url)
+        try:
+            raw, final, kind = fetcher.get(url)
+        except FetchError as exc:
+            found['errors'].append({'url': url, 'error': str(exc)})
+            continue
+        found['visited'].append(final)
+        if raw[:5] == b'%PDF-':
+            found['pdfs'].append((final, raw))
+            continue
+        pdfs, follow, sequences = extract(raw, final, kind)
+        found['sequences'] += sequences
+        for pdf in pdfs:
+            if pdf in pdf_seen or fetcher.requests >= fetcher.max_requests:
+                continue
+            pdf_seen.add(pdf)
+            try:
+                data, pdf_final, _ = fetcher.get(pdf, MAX_PDF_BYTES)
+                if data[:5] == b'%PDF-':
+                    found['pdfs'].append((pdf_final, data))
+            except FetchError as exc:
+                found['errors'].append({'url': pdf, 'error': str(exc)})
+        if depth < max_depth:
+            for nxt in follow[:source.get('max_links', 12)]:
+                try:
+                    fetcher.verify(nxt, fetcher.allowed)
+                except FetchError:
+                    continue
+                if nxt not in seen:
+                    queue.append((nxt, depth + 1))
+    return found
+
+
+def images_to_pdf(images):
+    """Seitenbilder (Bytes) als PDF bündeln; Originalbilder speichert der Aufrufer separat."""
+    import io
+    from PIL import Image
+    pages = []
+    for raw in images:
+        im = Image.open(io.BytesIO(raw))
+        pages.append(im.convert('RGB'))
+    out = io.BytesIO()
+    pages[0].save(out, 'PDF', save_all=True, append_images=pages[1:], resolution=150.0)
+    return out.getvalue()

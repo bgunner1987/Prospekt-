@@ -90,6 +90,7 @@ def candidate_anchors(lines,width,height,body_h,image):
     proposed=[]
     all_money=[]
     for line in lines:
+        if line.get('superscript_part_of'):continue
         text=line['text']; b=line['box']; h=b[3]-b[1]
         values=money_values(text)
         if values:
@@ -252,6 +253,13 @@ def descriptions(lines,anchors,width,body_h):
         for j in range(i):
             b=small[j];bb=b['box'];bx,by=center(bb)
             gap=max(ab[1]-bb[3],bb[1]-ab[3],0)
+            ah=ab[3]-ab[1];bh=bb[3]-bb[1]
+            if abs(ay-by)<body_h*.45 and .6<ah/max(1,bh)<1.65:
+                # Wörter derselben Zeile (z. B. "Kaffee" | "Crema"), die die OCR
+                # getrennt liefert. Spaltenzwischenräume sind deutlich breiter.
+                hgap=max(ab[0]-bb[2],bb[0]-ab[2],0)
+                if hgap<body_h*.9:parent[find(i)]=find(j)
+                continue
             if gap>body_h*.75 or abs(ay-by)<body_h*.30:continue
             overlap=max(0,min(ab[2],bb[2])-max(ab[0],bb[0]))
             align=(abs(ab[0]-bb[0])<body_h*.55 or abs(ab[2]-bb[2])<body_h*.55)
@@ -264,7 +272,10 @@ def descriptions(lines,anchors,width,body_h):
         rows=reading_rows(members)
         joined=' '.join(t['text'] for t in rows)
         units,qty=unit_prices_from_rows(rows)
-        if not units and not qty and not (len(members)>=2 and len(re.findall('[A-Za-zÄÖÜäöüß]',joined))>=25):continue
+        letters=len(re.findall('[A-Za-zÄÖÜäöüß]',joined))
+        # Non-Food-Angebote (Gestecke, Pflanzen, Haushaltswaren) haben oft
+        # weder Menge noch Grundpreis und nur zwei kurze Zeilen.
+        if not units and not qty and not ((len(rows)>=2 and letters>=12) or letters>=25):continue
         if not units and len(re.findall('[A-Za-zÄÖÜäöüß]',joined))<10:continue
         blocks.append({'id':'d'+str(len(blocks)+1).zfill(2),
                        'box':union([t['box'] for t in members]),'text':joined,
@@ -388,9 +399,23 @@ def global_rules(image):
     return sorted(out,key=lambda r:r['y'])
 
 
+def _textnorm():
+    try:
+        from autonomy import textnorm
+    except ImportError:
+        import sys
+        from pathlib import Path
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+        from autonomy import textnorm
+    return textnorm
+
+
 def analyze(image,raw_lines):
     width,height=image.size
-    lines=deduplicate(raw_lines);body_h=text_height(lines,width)
+    textnorm=_textnorm()
+    lines=textnorm.normalize_lines(deduplicate(raw_lines));body_h=text_height(lines,width)
+    # Hochgestellte Cent-Ziffern bilden mit der großen Euro-Ziffer einen Betrag.
+    lines=sorted(textnorm.assemble_superscripts(lines,body_h),key=lambda r:(r['box'][1],r['box'][0]))
     anchors,money=candidate_anchors(lines,width,height,body_h,image)
     blocks=descriptions(lines,anchors,width,body_h)
     assigned=match_descriptions(anchors,blocks,width,height)

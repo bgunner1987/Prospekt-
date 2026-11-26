@@ -20,6 +20,7 @@ QUANTITY = re.compile(r'(?<![\w.,])(?:(\d+)\s*[x×]\s*)?(\d+(?:[.,]\d+)?)\s*(?:[
 PIECE = re.compile(r'\bje\s+(?:st(?:ück|\.)?|set|paar|packung|beutel)|größen|onesize|antihaft', re.I)
 FOOTER = re.compile(r'niedrigster.*(?:gesamt)?preis|letzten\s*30\s*tage|druckfehler|ausgenommen|treuepunkt|so funktioniert|punkte einlösen|haftung|registriert\w*.*app|vorratsmengen|haushaltsüblich|ohne\s+deko\w*|ersparnis\s+gegenüber|teilnehmend\w*|anmeldung\s+zu|kundenkonto|die\s+abgabe|alle\s+(?:artikel|preise)', re.I)
 PACKAGE = re.compile(r'flüssig\s*gewür|zum\s*(?:er)?neuten\s*gar|fein\s*zerkleinert|nutri.?score', re.I)
+FEATURE = re.compile(r'herdart|induktion|spülmaschin|backofen|geeignet|ultrakompakt|kratzfest|bpa.?frei|frostsicher|wasserdicht', re.I)
 ROLE_NAMES = {'sale_price','app_price','old_price','unit_price','deposit','bonus','unknown','other'}
 STOP = set('der die das und oder mit ohne je pro für aus von eine ein einer versch verschiedene verschiedenen sorten sorte stück set kg ml gramm penny rewe edeka app preis'.split())
 
@@ -71,7 +72,7 @@ def money_role(text, start, end):
         return 'app_price'
     if re.search(r'bonus[^\d]{0,15}$', segment) or re.match(r'\s*(?:€\s*)?bonus\b', text[end:], re.I):
         return 'bonus'
-    if re.search(r'je\s+(?:st(?:ück|\.)?|set|paar|packung)\s*$', segment):
+    if re.search(r'je\s+(?:st(?:ück|\.)?|set|paar|packung)\s*$', segment) or re.search(r'\bje\s*$', segment):
         return 'sale_price'
     return 'unknown'
 
@@ -88,6 +89,7 @@ def is_date(text, start, end):
 
 
 def expand_lines(lines):
+    from .textnorm import normalize_text
     out = []
     seen = set()
     for i, line in enumerate(lines):
@@ -95,6 +97,11 @@ def expand_lines(lines):
         for j, item in enumerate(candidates):
             if not item.get('text') or len(item.get('box', [])) != 4 or area(item['box']) <= 0:
                 continue
+            fixed = normalize_text(item['text'])
+            if fixed != item['text']:
+                item = dict(item, text=fixed, ocr_text=item.get('ocr_text', item['text']))
+            if line.get('superscript_part_of') and not item.get('superscript_part_of'):
+                item = dict(item, superscript_part_of=line['superscript_part_of'])
             family = item.get('engine', line.get('engine', 'ppocr'))
             key = digest([item['text'], [round(x,1) for x in item['box']], family])
             if key in seen:
@@ -107,10 +114,14 @@ def expand_lines(lines):
 
 
 def line_readings(lines, body):
+    from .textnorm import row_neighbours
     out = []
     ignored = []
+    left = row_neighbours([l for l in lines if l.get('engine') != 'pdf_text' or True])
     for line in lines:
         text = line['text']
+        if line.get('superscript_part_of'):
+            ignored.append({'line_id':line['id'],'text':text[:300],'reason':'superscript_part','box':line['box'],'part_of':line['superscript_part_of']});continue
         if '\t' in text or '\n' in text or len(text)>4096:
             ignored.append({'line_id':line['id'],'text':text[:300],'reason':'invalid_ocr_row','box':line['box']});continue
         if line['score']<.7 and line['box'][3]-line['box'][1]<body*.65:
@@ -137,6 +148,13 @@ def line_readings(lines, body):
             if not 0 < value < 1000000:
                 continue
             role = money_role(text, m.start(), m.end())
+            context = ' '.join(n['text'] for n in reversed(left.get(line['id'], [])))
+            if context:
+                # Rollenhinweis aus getrennt gelesenen Nachbarwörtern derselben Zeile.
+                joined = context + ' ' + text
+                shifted = money_role(joined, m.start() + len(context) + 1, m.end() + len(context) + 1)
+                if shifted != 'unknown' and shifted != role:
+                    role = shifted
             pure = not re.sub(r'[\s€*¹²³.,\d–—-]|\bab\b|EUR', '', text, flags=re.I)
             out.append({'raw':m[0], 'line_text':text, 'box':line['box'], 'value_cents':value,
                         'form':form,'role':role, 'score':line['score'], 'engine':line['engine'],
@@ -281,8 +299,14 @@ def select_descriptions(original, raw, lines):
         tokens=re.findall(r'[A-Za-zÄÖÜäöüß]{3,}',text.casefold())
         if len(tokens)>=4 and len(set(tokens))==1 and not q and not unit:
             ignored.append({'id':d['id'],'text':text,'reason':'repeated_logo_text','box':d['box']});continue
-        if FOOTER.search(text) or re.search(r'payback|coupons nutzen|°punkte',text,re.I) or (not q and not unit and re.search(r'reisen|aktionscode|bonus.guthaben|herdarten|induktion|ultrakompakt',text,re.I)):
+        if FOOTER.search(text) or re.search(r'payback|coupons nutzen|°punkte',text,re.I) or (not q and not unit and re.search(r'\breisen\b|aktionscode|bonus.guthaben',text,re.I)):
             ignored.append({'id':d['id'],'text':text,'reason':'advertisement_or_conditions','box':d['box']});continue
+        # Kurze Merkmals-/Piktogrammhinweise ("Für alle Herdarten inkl. Induktion")
+        # sind keine Angebotsbeschreibung. Lange Produkttexte mit denselben Wörtern
+        # ("Pfanne, antihaftbeschichtet, induktionsgeeignet ...") bleiben erhalten.
+        terms=re.findall(r'[A-Za-zÄÖÜäöüß]{3,}',text)
+        if not q and not unit and not re.search(r'\bje\b',text,re.I) and len(terms)<=6 and (FEATURE.search(text) or d['box'][2]-d['box'][0]<raw.get('width',10**6)*.07):
+            ignored.append({'id':d['id'],'text':text,'reason':'feature_badge','box':d['box']});continue
         if PACKAGE.search(text) and not unit and not re.search(r'\bje\b',text,re.I):
             ignored.append({'id':d['id'],'text':text,'reason':'package_label','box':d['box']});continue
         inside = [o for o in raw.get('objects',[]) if intersection(d['box'],o['box'])/max(1,area(d['box']))>.8]
@@ -310,7 +334,15 @@ def select_descriptions(original, raw, lines):
 
 
 def local_labels(prices, lines, width, body):
+    from .textnorm import row_neighbours
     labels=[l for l in lines if re.search(r'bonus|app|uvp|statt|pfand',l['text'],re.I)]
+    # Getrennt gelesene Hinweiswörter ("nur" | "mit" | "App") als eine Zeile prüfen.
+    left=row_neighbours([l for l in lines if len(l['text'])<=24])
+    for l in list(labels):
+        chain=left.get(l['id'],[])
+        if chain:
+            merged=list(reversed(chain))+[l]
+            labels.append(dict(l,id=l['id']+'+row',text=' '.join(x['text'] for x in merged),box=union([x['box'] for x in merged])))
     for p in prices:
         p['qualifier']='ab' if any(re.fullmatch(r'\s*ab\s*',l['text'],re.I) and distance(l['box'],p['box'])<body*2
                                      and abs(center(l['box'])[0]-center(p['box'])[0])<body*3 for l in lines) else None
@@ -659,8 +691,9 @@ def classify_status(p):
 def analyse_page(page, baseline, extra_lines=(), vision=()):
     page=copy.deepcopy(page)
     page['objects']=page.get('objects') or []
-    lines=expand_lines(list(baseline['lines'])+list(extra_lines))
     body=baseline.get('text_height',40)
+    from .textnorm import normalize_lines,assemble_superscripts
+    lines=expand_lines(list(baseline['lines'])+assemble_superscripts(normalize_lines(list(extra_lines)),body))
     prices,ignored=inventory(lines,page.get('prices',[]),page['id'],body,page['image'])
     descriptions,rejected=select_descriptions(page['descriptions'],page,lines)
     from .graph import prepare_containers,establish_roles,physical_groups,bind_slots,finish_graph
@@ -668,6 +701,8 @@ def analyse_page(page, baseline, extra_lines=(), vision=()):
     local_labels(prices,lines,page['width'],body)
     context_roles(prices,descriptions,rejected,lines,body)
     resolve(prices,descriptions,page,body)
+    from .assignment import global_assign
+    assignment_changes=global_assign(prices,descriptions,page,body)
     establish_roles(prices,body)
     changes=validate_vision(prices,descriptions,vision,page)
     physical=physical_groups(prices,page)
@@ -688,8 +723,11 @@ def analyse_page(page, baseline, extra_lines=(), vision=()):
                              'source':'recorded_ocr_and_constraints','qualifier':None})
         if own and all(p['status']=='auto_validated' for p in own):row['status']='auto_validated'
         if not own:row['checks'].append('description_without_amount')
-        row['object_ids']=sorted({link['object_id'] for link in links if link['description_id']==d['id'] and link['status']=='supported'})
-        row['possible_object_ids']=sorted({link['object_id'] for link in links if link['description_id']==d['id'] and link['status']!='supported'})
+        row['object_ids']=sorted({link['object_id'] for link in links if link['description_id']==d['id'] and link['status'] in ('supported','spatial')})
+        row['possible_object_ids']=sorted({link['object_id'] for link in links if link['description_id']==d['id'] and link['status'] not in ('supported','spatial')})
+        boxes=[o['box'] for o in page.get('objects',[]) if o['id'] in row['object_ids']]
+        # Zugehöriges Produktbild: Fläche der verknüpften Produktobjekte im Original.
+        row['image_box']=union(boxes) if boxes else None
         rows.append(row)
     for row in rows:
         # One purchasing price may be printed twice. Keep both physical
@@ -717,6 +755,7 @@ def analyse_page(page, baseline, extra_lines=(), vision=()):
         if not row['price_ids']:obligations.append({'id':row['id'],'kind':'description','box':row['box'],'reasons':['description_without_price']})
     anchors={a['id'] for a in page.get('prices',[]) if a.get('origin')=='large_anchor'}
     retained={x for p in prices for x in p['original_anchor_ids']}
+    page['global_assignment_changes']=assignment_changes
     page.update(prices=prices,descriptions=descriptions,rows=rows,ignored_texts=rejected,
                 ignored_numeric_texts=ignored,obligations=obligations,vision_corrections=changes,
                 unlinked_prices=[p['id'] for p in prices if p['role'] not in ('unit_price','deposit','other') and not p.get('description_id') and not p.get('duplicate_of')],

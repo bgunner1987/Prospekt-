@@ -135,7 +135,13 @@ def analyse(root, state):
             for variant in group['variants']:
                 if variant['status']!='auto_validated':
                     page['obligations'].append({'id':variant['id'],'kind':'variant','box':variant['box'],'reasons':variant['checks']})
+        from .assignment import contradictions,apply_contradictions
+        apply_contradictions(page,contradictions(page))
+        from .belege import attach_evidence
+        attach_evidence(page)
         page['coverage']['pending']=len(page['obligations'])
+        page['coverage']['auto_validated']=sum(p['status']=='auto_validated' for p in page['prices'])
+        page['coverage']['contradictions']=len(page['widersprueche'])
     report['variant_totals']={k:sum(p['variant_coverage'][k] for p in report['pages']) for k in ('groups','variants','validated','pending')}
     report['prior_validation']=read(root/'recorded056/analysis.json',{}).get('validation',{})
     report['model_evidence']='fresh_originals_059' if not (root/'recorded056').exists() else 'compatible_recorded_evidence_replay'
@@ -143,7 +149,7 @@ def analyse(root, state):
                             'physical_price_groups':sum(len(p.get('evidence_graph',{}).get('physical_price_groups',[])) for p in report['pages']),
                             'object_description_links':sum(len(p.get('evidence_graph',{}).get('object_description_links',[])) for p in report['pages'])}
     report['totals']={k:sum(p['coverage'][k] for p in report['pages']) for k in
-                      ('price_occurrences','sale_occurrences','auto_validated','pending','original_anchors','original_anchors_retained')}
+                      ('price_occurrences','sale_occurrences','auto_validated','pending','original_anchors','original_anchors_retained','contradictions')}
     report['all_original_anchors_retained']=all(not p['coverage']['original_anchors_lost'] for p in report['pages'])
     if not report['all_original_anchors_retained']:raise RuntimeError('Rückschritt erkannt: ursprüngliche Preisanker fehlen')
     report['validation']={'state':'known_constraints_satisfied' if report['totals']['pending']==0 else 'automatic_recheck',

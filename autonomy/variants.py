@@ -9,10 +9,10 @@ from decimal import Decimal
 from .common import area, center, digest, intersection, union
 from .ledger import MONEY, money_role, is_date, norm
 
-DIAMETER=re.compile(r'(?<!\w)(?:[Øø⌀]|[0Oo])\s*(?:ca\.?\s*)?(\d+(?:[.,]\d+)?)\s*(mm|cm)\b',re.I)
+DIAMETER=re.compile(r'(?<!\w)(?:[Øø⌀∅]|[0Oo])\s*(?:ca\.?\s*)?(\d+(?:[.,]\d+)?)\s*(mm|cm)\b',re.I)
 SIZE=re.compile(r'\b(?:größe|grösse|gr\.)\s*[:\-]?\s*([\w/–-]+)',re.I)
 QUANTITY=re.compile(r'(?<![\w.,])(\d+(?:[.,]\d+)?)\s*(kg|g|ml|cl|l)\b',re.I)
-SELLING=re.compile(r'\bje\s+(?:st(?:ück|ueck|k|\.)?|set|paar|packung|beutel|dose|flasche)|\b(?:preis|angebot)\s*:',re.I)
+SELLING=re.compile(r'\bje\s+(?:st(?:ück|ueck|k|\.)?|set|paar|packung|beutel|dose|flasche)|\b(?:preis|angebot)\s*:|\bje\s*$',re.I)
 CONDITION=re.compile(r'ohne\s+(?:\w+\s+){0,2}app|app.?preis|nur\s+mit.*app|coupon|pfand|bonus|uvp|statt',re.I)
 GENERIC=re.compile(r'^(?:für\s+)?(?:ca\.?\s*)?(?:je\s+)?(?:stück|st\.?|set|preis|angebot|inhalt|nur|für|ca\.?|mit|im|pro|\s|[,;:*•●])+?$',re.I)
 
