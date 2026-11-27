@@ -148,6 +148,9 @@ def fingerprint(report):
                     for p in page['prices'] if not p.get('duplicate_of')] for page in report['pages']])
 
 
+REFRESH_SECONDS=600
+
+
 def local_loop(root,state,engine_factory=None,only_tesseract=False):
     from .pipeline import analyse
     root=Path(root);state=Path(state);iteration=read(state/'iteration.json',{'version':VERSION,'completed_stages':[],'history':[]})
@@ -160,7 +163,7 @@ def local_loop(root,state,engine_factory=None,only_tesseract=False):
         if stage in iteration['completed_stages']:continue
         done={r['job']['key'] for path in (state/'ocr-checkpoints').glob('*.json') if (r:=read(path))}
         jobs=plans(report,stage,done)
-        before=fingerprint(report);started=time.monotonic()
+        before=fingerprint(report);started=time.monotonic();refreshed=started
         for i,job in enumerate(jobs,1):
             resource=snapshot()
             if resource.get('MemAvailable_mib',9999)<384:
@@ -188,7 +191,9 @@ def local_loop(root,state,engine_factory=None,only_tesseract=False):
                     atomic(state/'description-checkpoints'/(job['id']+'.json'),{'descriptions':blocks})
                 except (ValueError,KeyError) as exc:
                     record['errors'].append('Textgruppierung: '+str(exc));atomic(state/'ocr-checkpoints'/(job['id']+'.json'),record)
-            if i%4==0:report=analyse(root,state)
+            # Zwischenstand für Webseite/Datenbank höchstens alle 10 Minuten: Die Ausschnitte dieser Stufe stehen fest;
+            # eine Neuberechnung aller Seiten nach je 4 Ausschnitten kostete bei ~280 Seiten viele Stunden.
+            if time.monotonic()-refreshed>=REFRESH_SECONDS:report=analyse(root,state);refreshed=time.monotonic()
         report=analyse(root,state);after=fingerprint(report)
         iteration['completed_stages'].append(stage)
         iteration['history'].append({'stage':stage,'jobs':len(jobs),'changed':before!=after,'pending':report['totals']['pending'],

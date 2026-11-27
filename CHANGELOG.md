@@ -14,7 +14,22 @@ Erster echter Lauf von 0.7.0 auf dem Pi brach nach Abruf und Seitenauswahl ab:
 * Diagnose-ZIP war bei ca. 280 Seiten 1,1 GB groß (alle Seitenbilder, Quell-PDFs, Speicherpunkte). → Kurzdiagnose als
   Standard (Berichte, Status, Fehler, Protokollenden, Seitenbilder bis 25 MB); Vollversion über `download-voll.zip`.
   Auch die automatisch am Laufende erzeugte Diagnose ist nur noch die Kurzfassung.
-* Geprüft mit dem echten Pi-Ablauf auf den echten REWE- (34 S.) und PENNY-Prospekten (50 S.) dieser Woche.
+* Jetson-Auftrag: Pi und Jetson hielten den ganzen Auftrag im RAM (Grenze 320 MB). Bei allen Angebotsseiten
+  (~280 Seiten à 2,5 MB) wäre der Lauf nach der lokalen Nachprüfung mit „Jetson-Auftrag zu groß“ stehen geblieben.
+  → Auftrag wird dateiweise geschrieben, übertragen und entpackt (Prüfsumme je Datei), Grenze 1,2 GB; der Jetson
+  prüft vorher seinen freien Speicher und entfernt Seitenbilder früherer Aufträge.
+* Verwendete Seiten: 0.7.0 markierte alle ausgewählten Seiten schon beim Vorbereiten als verwendet, also auch die
+  ~280 Seiten des abgebrochenen Laufs. Ein neues Paket hätte keine Angebotsseiten mehr gefunden. → Seiten gelten erst
+  als verwendet, wenn der Lauf abgeschlossen ist oder eine Neuauswahl angefordert wird; der abgebrochene Lauf eines
+  älteren Pakets gibt seine Seiten beim Paketwechsel automatisch wieder frei.
+* Angebotsdatenbank: Die neueste Auswertung einer Prospektseite ersetzt frühere Einträge dieser Seite (vorher blieben
+  anders gelesene Artikel eines älteren Laufs als Doppel stehen).
+* Lokale Nachprüfung: Der Bericht über alle Seiten wurde nach je 4 OCR-Ausschnitten neu berechnet (bei 71 Seiten
+  ~10 s je Neuberechnung, bei ~280 Seiten auf dem Pi viele Stunden je Stufe). → höchstens alle 10 Minuten.
+* Geprüft mit dem echten Pi-Ablauf (ohne Jetson) auf den echten REWE- (34 S.) und PENNY-Prospekten (50 S.) dieser
+  Woche: 71 Angebotsseiten ausgewählt, gerendert, OCR, Auswertung ohne Seitenfehler, 631 Datenbankeinträge.
+  Stichprobe REWE S. 4: alle 9 Angebote mit richtigem Preis und Grundpreis, 8 automatisch bestätigt; ein
+  Artikelname falsch gekürzt („il“ statt „Meine Lieblinge“).
 
 # Änderungen 0.6.0 → 0.7.0
 
