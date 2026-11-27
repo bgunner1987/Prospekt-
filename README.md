@@ -1,17 +1,37 @@
-# Angebotsfinder 0.7.0 – selbstständiger Prospektabruf und Erkennung
+# Angebotsfinder 0.8.0 – Angebotstabelle direkt aus den Prospekt-PDFs
 
-Der Server-Pi ruft die aktuellen Prospekte selbst ab (örtliche Zeitungsbeilagen), archiviert sie,
-erkennt neue Seiten und wertet sie mit lokaler OCR, exklusiver Preis-Angebots-Zuordnung,
-Widerspruchsprüfung und (auf dem Jetson) zwei Bildmodellen aus. Alte Versionsordner und Dienste
-bleiben unangetastet.
+Der Server-Pi ruft die aktuellen Prospekte selbst ab (örtliche Zeitungsbeilagen), archiviert sie und wählt je Händler
+3 Angebotsseiten aus. Die Angebote werden **direkt aus der Textebene der Original-PDFs** gelesen: Preise, Namen, Mengen
+und Grundpreise stehen dort exakt. Nach wenigen Sekunden steht die **Angebotstabelle der Woche** auf der Webseite
+(mit Suche, als CSV und in der Angebotsdatenbank). Jede Zeile ist „bestätigt“ (unabhängig geprüft, z. B. Menge ×
+Grundpreis = Preis) oder „unsicher“ (mit Grund). Reine Bildprospekte laufen wie bisher über OCR und Jetson.
 
-Was sich geändert hat und warum: `CHANGELOG.md` (ab 0.5.9 auch `REVIEW.md`).
-Gemessene Qualität: `pruefstand/ERGEBNIS.md`.
+Was sich geändert hat und warum: `CHANGELOG.md`. Gemessene Qualität an echten Seiten: `VALIDIERUNG.json`
+(`pdf_textebene_messung`), Messwerkzeug `pruefstand/pdf_messung.py`.
+
+## Angebotstabelle der Woche
+
+Link „Angebotstabelle der Woche“ auf der Webseite (`angebotstabelle.html`), dazu `angebotstabelle.csv` (Semikolon,
+für Tabellenkalkulation) und `angebotstabelle.json`. Je Artikel: Händler, Seite, Artikel, Variante, Beschreibung,
+Preis, App-/Kartenpreis, Streichpreis/UVP, Rabatt, Grundpreis, Gültigkeit, Status und Beleg.
+
+* **bestätigt**: Der Preis stammt aus der Textebene und die Zuordnung zum Artikel ist unabhängig belegt
+  (Rechenprobe Menge × Grundpreis, eindeutige Lage, Rabatt passt, Preis und Name in einer Zeile).
+* **unsicher**: richtig gelesen, aber ohne zweite Bestätigung (meist Non-Food ohne Grundpreis). Diese Zeilen sollen
+  künftig die Bildmodelle auf dem Jetson nachprüfen.
+* **offen für die Bildprüfung**: Preise, die im PDF nur als Grafik gesetzt sind (z. B. große Aktionspfeile), und
+  Seiten ohne Textebene.
+
+Gemessen an echten Seiten der KW48 (REWE, PENNY, EDEKA, Kaufland, Lidl; 213 Angebote, von Hand am Seitenbild geprüft):
+98,5 % gefunden, 0 stille Fehler (falsch, aber bestätigt), rund 77 % automatisch bestätigt.
+
+Seitenauswahl: Standard 3 Angebotsseiten je Händler (über den Prospekt verteilt). Alle Seiten:
+`{"auswahl": {"modus": "alle"}}` in `~/angebotsfinder-mehrseiten-060/zustand/quellen-eigene.json`.
 
 ## Versionen
 
-Jedes ausgelieferte Paket hat eine eigene Versionsnummer: `Angebotsfinder_0.7.0.zip`, danach 0.7.1 usw.
-Startseite, Webansicht und Terminal zeigen Version und Paketkennung (z. B. „0.7.0 · Paket 1a2b3c4d“), daran ist
+Jedes ausgelieferte Paket hat eine eigene Versionsnummer: `Angebotsfinder_0.8.0.zip`, danach 0.8.1 usw.
+Startseite, Webansicht und Terminal zeigen Version und Paketkennung (z. B. „0.8.0 · Paket 1a2b3c4d“), daran ist
 erkennbar, welches Paket gerade läuft. Jedes Paket wird in einen eigenen Ordner
 `~/angebotsfinder-mehrseiten-060/<Version>-<Prüfsumme>` entpackt; `~/angebotsfinder-mehrseiten-060/aktuell` zeigt
 immer auf das zuletzt gestartete Paket.
@@ -134,8 +154,9 @@ Läufe erhalten) und als `angebote.csv`. Beides ist auch auf der Webseite herunt
 Artikel, Variante, Menge, Preis, App-Preis, Streichpreis, Grundpreis, Gültigkeit, **Status** (`bestaetigt`/`offen`),
 **Quelle** (`prospekt` = Prospekterkennung, `webseite` = Angebotsliste der Händler-Webseite), Prospektseite und Belegverweis.
 
-Hauptweg ist die **Prospekterkennung** (OCR, Zuordnung, Widerspruchsprüfung, Bildmodelle) über alle Angebotsseiten
-der normalen Wochenprospekte (Standard `auswahl.modus = "alle"`). Prospekte gibt es unabhängig davon, wie ein Händler
+Hauptweg ist die **Prospekterkennung** aus der PDF-Textebene (Quelle `prospekt_pdf`); für reine Bildprospekte
+OCR, Zuordnung, Widerspruchsprüfung und Bildmodelle (Quelle `prospekt`). Standard ist die Stichprobe mit 3 Seiten je
+Händler (`auswahl.modus = "stichprobe"`). Prospekte gibt es unabhängig davon, wie ein Händler
 seine Webseite gestaltet.
 
 Optional (standardmäßig aus) lassen sich die **Angebotslisten der Händler-Webseiten** als Gegencheck einschalten
@@ -187,9 +208,10 @@ wenige MB, zum Verschicken gedacht). Die **Vollversion** mit allen Seitenbildern
 Quell-PDFs gibt es unter derselben Adresse mit `download-voll.zip` statt `download.zip` (bei vielen Seiten über 1 GB).
 SSH-Verbindungsdaten und Passwörter gehören nicht zum Diagnoseexport.
 
-## Laufzeit bei allen Angebotsseiten
+## Laufzeit
 
-Mit der Standardauswahl „alle“ verarbeitet ein Lauf sämtliche Angebotsseiten der Woche (bei REWE, EDEKA, PENNY, Lidl
+Die Angebotstabelle aus der Textebene braucht auf dem Pi Sekunden je Seite. Nur reine Bildprospekte durchlaufen den
+langsamen Bildweg. Mit der Auswahl „alle“ verarbeitet ein Lauf sämtliche Angebotsseiten der Woche (bei REWE, EDEKA, PENNY, Lidl
 und ALDI Nord etwa 200–300 Seiten). OCR mit sieben Ansichten je Seite, lokale Nachprüfung und anschließend die zwei
 Bildmodelle auf dem Jetson brauchen dafür viele Stunden; der Fortschritt steht auf der Webseite. Der Jetson-Auftrag
 wird dateiweise übertragen und entpackt (Grenze 1,2 GB, der Jetson prüft vorher seinen freien Speicher).

@@ -78,6 +78,16 @@
         "EDEKA"
       ]
     },
+    "KAUFLAND": {
+      "aktiv": true,
+      "start": [],
+      "hosts": ["kaufland.de"],
+      "erkennung": ["kaufland"],
+      "namen": ["Kaufland"],
+      "min_seiten": 6,
+      "max_prospekte": 3,
+      "_quelle": "Örtliche Zeitungsbeilage über das Portal (weekli); keine eigene Startadresse nötig."
+    },
     "LIDL": {
       "aktiv": true,
       "start": [

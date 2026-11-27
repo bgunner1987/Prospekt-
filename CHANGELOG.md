@@ -1,3 +1,33 @@
+# Änderungen 0.7.1 → 0.8.0
+
+Neuer Hauptweg: Die Angebote werden direkt aus der **Textebene der Prospekt-PDFs** gelesen statt per Bild-OCR.
+
+* Befund: Alle Wochenprospekte der Ortsquelle (REWE, PENNY, EDEKA, Kaufland, Lidl) enthalten jeden Preis, Namen, jede
+  Menge und jeden Grundpreis als exakten Text mit Position und Schrift. Die Textebene wurde seit 0.5 zwar gelesen und
+  gespeichert, ging aber nie in die Auswertung ein; die Erkennung lief ausschließlich über OCR. Die lokalen
+  OCR-Nachprüfstufen verschlechterten das Ergebnis messbar (offene Punkte 1160 → 1393, Widersprüche 189 → 342).
+* `angebote/pdfleser.py`: Preise aus der Preisschrift (auch getrennt gesetzte Euro/Cent, Cent über dem Punkt),
+  Beschreibungsrahmen des Layouts, Gesamtzuordnung Preis ↔ Beschreibung (Abstand, aus sicheren Paaren gelernte Lage,
+  Kacheln, Absatzstil) und **Rechenprobe Menge × Grundpreis = Preis** als unabhängiger Zeuge.
+  Sonderfälle: App-/XTRA-Preise (Fußnoten, „ohne PENNY App 2.29“, Kaufland „KNÜLLER 1.69 / XTRA 1.49“),
+  „ab“-Preise mit Varianten im Text (Pfanne 20/24/28 cm), Einzelartikel mit eigenem Preis neben gemeinsamem Text,
+  Gruppenüberschriften (Nordmanntanne Größe M/L/XL), zwei Artikel in einem Textrahmen, „… oder …“-Alternativen.
+* Freigabe „bestätigt“ nur mit unabhängiger Bestätigung (Rechenprobe, eindeutige Lage, Rabatt passt, Preis und Name in
+  einer Zeile); sonst „unsicher“ mit Grund. Preise, die nur als Grafik gesetzt sind, werden als offen ausgewiesen.
+* `angebote/wochentabelle.py`: Unmittelbar nach der Seitenauswahl entsteht in Sekunden die **Angebotstabelle der Woche**
+  (Webseite `angebotstabelle.html` mit Suche, CSV, JSON, Datenbank-Quelle `prospekt_pdf`). Haben alle Seiten eine
+  Textebene, ist der Lauf damit fertig; die stundenlange Bild-OCR läuft nur noch für reine Bildprospekte.
+* Seitenauswahl: Standard ist jetzt die Stichprobe mit 3 Angebotsseiten je Händler; über
+  `zustand/quellen-eigene.json` → `{"auswahl": {"modus": "alle"}}` auf alle Seiten umschaltbar.
+* Kaufland als Händler ergänzt (örtliche Beilage über das Portal).
+* Messung an echten Seiten (KW48, von Hand am Seitenbild geprüft, `pruefstand/pdf_messung.py`):
+  Entwicklungsseiten 135 Angebote: 98,5 % gefunden, 0 stille Fehler, 78,5 % automatisch bestätigt.
+  Zurückgehaltene Seiten 78 Angebote: erste Messung 4 stille Fehler (App-Preis als Normalpreis eingetragen), nach
+  allgemeiner Korrektur 98,7 % gefunden, 0 stille Fehler, 76,9 % automatisch bestätigt. Die zurückgehaltenen Seiten
+  sind damit nicht mehr unabhängig; die nächste Woche liefert neue Prüfseiten.
+* Bisheriger Bildweg (OCR-Nachprüfung, Jetson): die Textebene wird dort jetzt ebenfalls genutzt (offene Punkte
+  1160 → 476 auf 71 echten Seiten), sobald die OCR sie auf der Seite bestätigt.
+
 # Änderungen 0.7.0 → 0.7.1
 
 Erster echter Lauf von 0.7.0 auf dem Pi brach nach Abruf und Seitenauswahl ab:

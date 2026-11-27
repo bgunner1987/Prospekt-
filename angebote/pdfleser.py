@@ -453,6 +453,11 @@ def unit_prices(text):
     return out
 
 
+def unit_name(text):
+    m = re.search(r'(?:\d+(?:[.,]\d+)?)?\s*(kg|l|L|g|ml)\s*=', text)
+    return {'g': 'kg', 'ml': 'l', 'L': 'l'}.get(m.group(1), m.group(1)) if m else None
+
+
 def arithmetic(cents, text):
     """True: Menge x Grundpreis ergibt den Preis; False: widerspricht; None: nicht prüfbar."""
     qs, us = quantities(text), unit_prices(text)
@@ -931,7 +936,7 @@ def offers_from(page, prior):
         offer = {'haendler': page['retailer'], 'seite': page['page'], 'name': name, 'beschreibung': details,
                  'preis_cent': price, 'app_preis_cent': app_price, 'preis_art': g['kind'],
                  'streichpreis_cent': old_price, 'streichpreis_art': old_kind, 'rabatt_prozent': g.get('percent'),
-                 'grundpreis': [[float(a), float(b)] for a, b in units],
+                 'grundpreis': [[float(a), float(b)] for a, b in units], 'grundpreis_einheit': unit_name(text) if units else None,
                  'mengen': [[float(a), float(b)] for a, b in quantities(text)],
                  'preis_box': p['box'], 'text_box': union(b['box'] for b in chain) if chain else None,
                  'pruefungen': checks, 'gruende': reasons, 'varianten': variants, 'quelle': 'pdf_text'}
@@ -965,6 +970,7 @@ def offers_from(page, prior):
                            'beschreibung': details if len(rows) == 1 else '', 'preis_cent': r['cents'], 'app_preis_cent': None,
                            'preis_art': 'preis', 'streichpreis_cent': r['uvp'], 'streichpreis_art': 'uvp' if r['uvp'] else None,
                            'rabatt_prozent': None, 'grundpreis': [[float(a), float(c)] for a, c in unit_prices(b['text'])],
+                           'grundpreis_einheit': unit_name(b['text']),
                            'mengen': [[float(a), float(c)] for a, c in quantities(r['zeile'])], 'preis_box': b['box'], 'text_box': b['box'],
                            'pruefungen': ['preis_und_name_in_einer_zeile'], 'gruende': [], 'varianten': [], 'quelle': 'pdf_text',
                            'status': 'bestaetigt'})

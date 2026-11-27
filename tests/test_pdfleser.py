@@ -112,3 +112,50 @@ class Sonderfaelle(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+@unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+class Wochentabelle(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.state = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_table_csv_html_and_database(self):
+        import json
+        doc = page_with([(30, 100, 'Skyr Natur', 9, True), (30, 112, '500 g', 8, False), (30, 124, '1 kg = 2,22', 8, False),
+                         (100, 165, '1.11', 30, True), (300, 100, 'Weihnachtswichtel', 9, True), (300, 112, 'je Stück', 8, False),
+                         (380, 165, '4.99', 30, True)])
+        image_only = fitz.open()
+        image_only.new_page()
+        pdf, empty = self.state / 'p.pdf', self.state / 'leer.pdf'
+        doc.save(pdf)
+        image_only.save(empty)
+        plan = {'plan_id': 'x', 'week': '2026-KW48', 'pages': [
+            {'retailer': 'PENNY', 'pdf_path': str(pdf), 'pdf_page_1based': 1, 'pdf_sha256': 'a' * 64, 'valid_from': '2026-11-23', 'valid_to': '2026-11-28'},
+            {'retailer': 'LIDL', 'pdf_path': str(empty), 'pdf_page_1based': 1, 'pdf_sha256': 'b' * 64}]}
+        (self.state / 'selected-sources-plan.json').write_text(json.dumps(plan))
+        from angebote.wochentabelle import build
+        summary = build(self.state, fitz)
+        self.assertEqual(summary['artikel'], 2)
+        self.assertEqual(summary['bestaetigt'], 2)
+        data = json.loads((self.state / 'angebotstabelle.json').read_text())
+        skyr = next(r for r in data['angebote'] if r['artikel'].startswith('Skyr'))
+        self.assertEqual((skyr['preis_cent'], skyr['grundpreis_einheit']), (111, 'kg'))
+        self.assertTrue(any('ohne Textebene' in o['grund'] and o['haendler'] == 'LIDL' for o in data['offen_fuer_bildpruefung']))
+        csv_text = (self.state / 'angebotstabelle.csv').read_text(encoding='utf-8-sig')
+        self.assertIn('Skyr Natur', csv_text)
+        self.assertIn('1,11', csv_text)
+        self.assertIn('2,22 €/kg', csv_text)
+        self.assertIn('Bestätigt (2)', (self.state / 'angebotstabelle.html').read_text())
+        import datenbank
+        with datenbank.connect(self.state) as db:
+            got = {r['artikel'][:10]: (r['preis_cent'], r['status'], r['quelle']) for r in db.execute('SELECT * FROM angebote')}
+        self.assertEqual(got['Skyr Natur'], (111, 'bestaetigt', 'prospekt_pdf'))
+        # Ein zweiter Lauf derselben Seite ersetzt die Zeilen statt sie zu verdoppeln
+        build(self.state, fitz)
+        with datenbank.connect(self.state) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM angebote WHERE quelle='prospekt_pdf'").fetchone()[0], 2)

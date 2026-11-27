@@ -148,11 +148,37 @@ def import_analysis(state, report, lauf=None):
         # sonst blieben dort anders gelesene Artikel als Doppel stehen.
         for page in {(r['prospekt_pdf'], r['prospekt_seite']) for r in records if r.get('prospekt_pdf') and r.get('prospekt_seite')}:
             db.execute("DELETE FROM angebote WHERE quelle='prospekt' AND prospekt_pdf=? AND prospekt_seite=?", page)
+        # Seiten, die der PDF-Leser aus der exakten Textebene gelesen hat, bleiben bei dessen Ergebnis.
+        covered = {(row[0], row[1]) for row in db.execute("SELECT DISTINCT prospekt_pdf, prospekt_seite FROM angebote WHERE quelle='prospekt_pdf'")}
         for r in records:
+            if (r.get('prospekt_pdf'), r.get('prospekt_seite')) in covered:
+                continue
             upsert(db, r)
     abgleich(state)
     export_csv(state)
     return len(records)
+
+
+def import_pdf_offers(state, table, lauf=None):
+    """Zeilen der Wochentabelle (PDF-Textebene) übernehmen. Sie ersetzen frühere Stände derselben Prospektseite."""
+    with connect(state) as db:
+        for page in {(r['prospekt_pdf'], r['seite']) for r in table if r.get('prospekt_pdf')}:
+            db.execute("DELETE FROM angebote WHERE quelle IN ('prospekt_pdf','prospekt') AND prospekt_pdf=? AND prospekt_seite=?", page)
+        for r in table:
+            g = r.get('grundpreis') or []
+            upsert(db, {'woche': iso_week(r.get('gueltig_von')), 'haendler': r['haendler'], 'gueltig_von': r.get('gueltig_von'),
+                        'gueltig_bis': r.get('gueltig_bis'), 'artikel': r['artikel'][:200], 'beschreibung': r['beschreibung'],
+                        'variante': r.get('variante'), 'menge': None, 'preis_cent': r['preis_cent'], 'app_preis_cent': r.get('app_preis_cent'),
+                        'streichpreis_cent': r.get('streichpreis_cent'), 'grundpreis_cent': round(g[0][0] * 100) if g else None,
+                        'grundpreis_einheit': (r.get('grundpreis_einheit') or 'kg') if g else None,
+                        'status': 'bestaetigt' if r['status'] == 'bestaetigt' else 'offen', 'quelle': 'prospekt_pdf',
+                        'quelle_url': r.get('quelle_url'), 'prospekt_pdf': r.get('prospekt_pdf'), 'prospekt_seite': r['seite'],
+                        'beleg': json.dumps({'pruefungen': r['pruefungen'], 'gruende': r['gruende'], 'preis_box': r.get('preis_box'),
+                                             'text_box': r.get('text_box')}, ensure_ascii=False), 'lauf': lauf,
+                        'schluessel': _key('prospekt_pdf', r['haendler'], r.get('prospekt_pdf'), r['seite'], r['artikel'],
+                                           r.get('variante'), r['preis_cent'], (r.get('preis_box') or [None])[:2])})
+    export_csv(state)
+    return len(table)
 
 
 def import_web_offers(state, retailer, offers, week=None, lauf=None):

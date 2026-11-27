@@ -134,6 +134,32 @@ def collect():
             time.sleep(8)
 
 
+def week_table(url):
+    """Angebotstabelle direkt aus der PDF-Textebene (Sekunden). True: alle Seiten haben Text, Lauf ist fertig."""
+    try:
+        from quellen import _fitz
+        from angebote.wochentabelle import build
+        progress('Angebotstabelle aus der Textebene der Prospekte erstellen')
+        summary=build(STATE,_fitz(ROOT,STATE,progress),progress)
+    except Exception as exc:
+        print('Angebotstabelle nicht erstellt: '+str(exc)[:300],flush=True)
+        atomic(STATE/'angebotstabelle-fehler.json',{'fehler':str(exc)[:1500],'zeit':time.time()})
+        return False
+    if not summary:return False
+    print(f"ANGEBOTSTABELLE: {summary['artikel']} Artikel · {summary['bestaetigt']} bestätigt · {summary['unsicher']} unsicher · "
+          f"{summary['offen_fuer_bildpruefung']} Grafikpreise offen\nTABELLE: {url}angebotstabelle.html",flush=True)
+    textless=[o for o in read(STATE/'angebotstabelle.json',{}).get('offen_fuer_bildpruefung',[]) if 'ohne Textebene' in o.get('grund','')]
+    if textless or os.environ.get('AF_BILDPRUEFUNG')=='1':
+        # Reine Bildseiten: der bisherige Bildweg (OCR, Jetson) läuft weiter.
+        return False
+    text=(f"Angebotstabelle fertig: {summary['artikel']} Artikel, {summary['bestaetigt']} bestätigt, {summary['unsicher']} unsicher. "
+          'Link „Angebotstabelle der Woche“ öffnen.')
+    progress(text,state='complete')
+    atomic(STATE/'complete.json',{'version':VERSION,'outcome':'complete','modus':'pdf_textebene','tabelle':summary,'zeit':time.time()})
+    print('FERTIG: '+text,flush=True)
+    return True
+
+
 def main():
     if os.geteuid()==0:raise RuntimeError('Auf dem Server-Pi als user ohne sudo starten')
     register(STATE,'client')
@@ -182,6 +208,9 @@ def main():
                 atomic(STATE/'weekly-error.json',{'error':str(exc)[:1500],'time':time.time()})
                 print('Wochenabruf nicht möglich: '+str(exc)[:300],flush=True)
             if sources is None:sources=prepare_sources(ROOT,STATE,progress)
+            # 0.8.0: Angebotstabelle zuerst aus der exakten Textebene. Haben alle Seiten Text, ist der Lauf damit fertig;
+            # die langsame Bild-OCR läuft nur noch für reine Bildprospekte.
+            if sources.get('mode')=='weekly_download' and week_table(url):return
             prepare_observations(ROOT,STATE,sources['pages'],progress)
             plan=dict(read(ROOT/'testplan.json'),pages=sources['pages'],execution={'overnight_authorized':True,'paperless_windows':[{'start':'01:55','end':'04:15'}]})
             plan['source_selection']={'mode':sources.get('mode','fixed_original_sources'),'plan_id':sources['plan_id']}
