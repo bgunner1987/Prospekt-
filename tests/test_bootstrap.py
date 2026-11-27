@@ -35,7 +35,8 @@ start=next(i for i,line in enumerate(lines) if '<<' in line and 'python3' in lin
 import re
 marker=re.search(r"<<\s*['\"]?([A-Za-z0-9_]+)",lines[start]).group(1)
 end=next(i for i in range(start+1,len(lines)) if lines[i].strip()==marker)
-from util import RELEASE
+import re as _re
+RELEASE=_re.search(r"^RELEASE='([^']+)'",(root/'util.py').read_text(),_re.M).group(1)  # util nicht importieren: install() lädt die eigene
 source='\n'.join(lines[start+1:end]).replace('@RELEASE@',RELEASE);tree=ast.parse(source)
 prefix=[]
 for node in tree.body:

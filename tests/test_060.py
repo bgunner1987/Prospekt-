@@ -833,3 +833,159 @@ class PaketwechselTests(unittest.TestCase):
                     self.assertEqual(link.resolve(), (base / name).resolve())
                 with unittest.mock.patch.object(start, 'ROOT', Path(folder + '-anders') / 'x'):
                     self.assertIsNone(start.link_current(), 'nur im eigenen Projektordner')
+
+
+class StrichpreisTests(unittest.TestCase):
+    """Echter Absturz 0.7.0 auf dem Pi: Grundpreise unter 1 € werden als „-.89“ gedruckt."""
+
+    def test_unit_price_below_one_euro_with_dash(self):
+        from autonomy.ledger import MONEY, money_cents, select_descriptions
+        self.assertEqual([money_cents(m) for m in MONEY.finditer('(1 kg = -.89) statt 2.- jetzt 1.49')], [89, 200, 149])
+        desc = {'id': 'd', 'box': [50, 100, 400, 200], 'text': 'Speisekartoffeln festkochend je 2,5-kg-Beutel (1 kg = -.64)',
+                'ad_strength': 3, 'quantities': [], 'unit_prices': [], 'reading_rows': [], 'text_ids': []}
+        kept, _ = select_descriptions([desc], {'width': 1000, 'objects': []}, [])
+        self.assertEqual([(u['unit'], u['per_unit_cents']) for u in kept[0]['unit_prices']], [('kg', 64.0)])
+
+    def test_variants_and_price_pipeline_accept_dash_euros(self):
+        from autonomy.variants import attach  # noqa: F401  (Modul lädt money_cents)
+        from ocr.price_pipeline import money_values
+        self.assertIn(99, money_values('nur -.99'))
+
+    def test_failed_page_does_not_stop_the_run(self):
+        from autonomy import pipeline
+        page = {'id': 's1', 'image': 'a' * 64, 'width': 1000, 'height': 1000, 'retailer': 'REWE', 'objects': [],
+                'container_candidates': [], 'descriptions': [], 'prices': []}
+        try:
+            raise ValueError("invalid literal for int() with base 10: '-'")
+        except ValueError as exc:
+            failed = pipeline._failed_page(page, {'lines': [], 'text_height': 40}, exc)
+        self.assertEqual(failed['analysefehler']['art'], 'ValueError')
+        self.assertIn('test_060.py', failed['analysefehler']['ort'])
+        self.assertEqual([o['kind'] for o in failed['obligations']], ['analysefehler'], 'Seite bleibt offen, nicht still leer')
+
+
+class DiagnoseTests(unittest.TestCase):
+    """Kurzdiagnose bleibt verschickbar (Pi: 1,1 GB bei ~280 Seiten), Vollversion nur auf Abruf."""
+
+    def test_compact_bundle_bounded_and_full_bundle_complete(self):
+        import os
+        import zipfile
+        from autonomy import pipeline
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder)
+            (state / 'input').mkdir()
+            for i in range(1, 41):
+                (state / 'input' / f'seite-{i}.jpg').write_bytes(os.urandom(1024 ** 2))
+            (state / 'ocr-checkpoints').mkdir()
+            (state / 'ocr-checkpoints' / 'x.json').write_text('{}')
+            (state / 'work' / 'inputs').mkdir(parents=True)
+            (state / 'work' / 'inputs' / 'seite-1.pdf').write_bytes(b'%PDF-' + os.urandom(1024))
+            (state / 'fehler.json').write_text(json.dumps({'fehler': "invalid literal for int() with base 10: '-'", 'ort': 'ledger.py:328'}))
+            (state / 'cpu.log').write_bytes(b'x' * (2 * 1024 ** 2) + b'\nLETZTE ZEILE\n')
+            path = pipeline.bundle(state, state / 'work', code_root=ROOT)
+            self.assertEqual(path.name, 'Selbstpruefung_Diagnose.zip')
+            self.assertLess(path.stat().st_size, 30 * 1024 ** 2)
+            with zipfile.ZipFile(path) as z:
+                names = set(z.namelist())
+                manifest = json.loads(z.read('manifest.json'))
+                self.assertIn('fehler.json', names)
+                self.assertTrue(z.read('protokolle/cpu.log').endswith(b'LETZTE ZEILE\n'), 'Protokollende enthalten')
+                self.assertIn('input/seite-1.jpg', names)
+                self.assertIn('input/seite-40.jpg', manifest['ausgelassen_zu_gross'])
+                self.assertFalse(any(n.startswith(('quellen/', 'ocr-checkpoints/')) for n in names))
+                self.assertEqual(manifest['umfang'], 'kurz')
+            full = pipeline.bundle(state, state / 'work', code_root=ROOT, full=True)
+            with zipfile.ZipFile(full) as z:
+                names = set(z.namelist())
+                self.assertIn('input/seite-40.jpg', names)
+                self.assertIn('quellen/seite-1.pdf', names)
+                self.assertIn('ocr-checkpoints/x.json', names)
+
+
+class JetsonAuftragTests(unittest.TestCase):
+    """Alle Angebotsseiten einer Woche (~280 Seiten à 2,5 MB) passen in einen Auftrag; nichts liegt komplett im RAM."""
+
+    def make(self, state):
+        import os
+        from util import digest
+        work = state / 'work'
+        (work / 'inputs').mkdir(parents=True)
+        pages = []
+        for i in range(1, 6):
+            (work / 'inputs' / f'seite-{i}.jpg').write_bytes(os.urandom(300 * 1024))
+            pages.append({'file': f'seite-{i}.jpg'})
+        (work / 'inputs' / 'input.json').write_text(json.dumps(pages))
+        (work / 'testplan.json').write_text(json.dumps({'pages': pages, 'models': {}}))
+        plan = json.dumps({'tasks': [{'id': f't{i}', 'original': f'seite-{i}.jpg'} for i in (1, 3, 5)]})
+        (state / 'vision-plan.json').write_text(plan)
+        (state / 'cpu-ready.json').write_text(json.dumps({'plan_sha256': digest(plan.encode())}))
+        return work
+
+    def test_stream_package_unpack_and_tamper_detection(self):
+        import zipfile
+        import client
+        sys.path.insert(0, str(ROOT / 'jetson'))
+        import install
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder)
+            work = self.make(state)
+            with unittest.mock.patch.multiple(client, STATE=state, WORK=work):
+                path, sha = client.package()
+                again, sha2 = client.package()
+                self.assertEqual(sha, sha2, 'Auftrag ist reproduzierbar (feste Zeitstempel)')
+                with unittest.mock.patch.object(client, 'JOB_LIMIT', 1024):
+                    with self.assertRaisesRegex(ValueError, r'zu groß \(\d+ MB, Grenze 0 MB\)'):
+                        client.package()
+            with zipfile.ZipFile(path) as z:
+                self.assertEqual(z.getinfo('seite-3.jpg').compress_type, zipfile.ZIP_STORED)
+                self.assertNotIn('seite-2.jpg', z.namelist())
+            with path.open('rb') as handle:
+                manifest = install.unpack(handle, state / 'staging')
+            self.assertEqual((state / 'staging' / 'seite-5.jpg').read_bytes(), (work / 'inputs' / 'seite-5.jpg').read_bytes())
+            self.assertIn('install.py', manifest)
+            raw = bytearray(path.read_bytes())
+            marker = (work / 'inputs' / 'seite-3.jpg').read_bytes()[1000:1032]
+            index = raw.find(marker)
+            raw[index] ^= 0xFF
+            tampered = state / 'kaputt.zip'
+            tampered.write_bytes(bytes(raw))
+            with tampered.open('rb') as handle, self.assertRaises((ValueError, zipfile.BadZipFile)):
+                install.unpack(handle, state / 'staging2')
+
+
+class VerwendeteSeitenTests(unittest.TestCase):
+    """0.7.0 markierte ~280 Seiten schon vor dem Absturz als verwendet; 0.7.1 muss sie wieder auswählen können."""
+
+    def test_unfinished_run_of_old_package_releases_its_pages(self):
+        import laufwechsel
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder)
+            pages = [{'retailer': 'REWE', 'pdf_sha256': 'r' * 64, 'pdf_page_1based': n} for n in (2, 3, 4)]
+            (state / 'selected-sources-plan.json').write_text(json.dumps({'pages': pages}))
+            (state / 'dataset-ready.json').write_text('{}')
+            older = {'retailer': 'LIDL', 'pdf_sha256': 'l' * 64, 'pdf_page_1based': 7}
+            (state / 'verwendete-seiten.json').write_text(json.dumps(pages + [older]))
+            laufwechsel.archive_run(state, reason='Neues Programmpaket', force=True, mark_used=False, release_unfinished=True)
+            self.assertEqual(json.loads((state / 'verwendete-seiten.json').read_text()), [older])
+
+    def test_client_no_longer_marks_pages_while_preparing(self):
+        source = (ROOT / 'client.py').read_text()
+        self.assertNotIn("used+=[{'pdf_sha256'", source)
+        self.assertIn("mark_used=(STATE/'complete.json').is_file()", source)
+
+    def test_newest_page_analysis_replaces_older_database_rows(self):
+        import datenbank
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder)
+            with datenbank.connect(state) as db:
+                datenbank.upsert(db, {'quelle': 'prospekt', 'haendler': 'REWE', 'prospekt_pdf': 'p' * 64, 'prospekt_seite': 4,
+                                      'artikel': 'Erasc0 Eintopf (alt gelesen)', 'preis_cent': 199, 'lauf': 'alt', 'status': 'offen'})
+            report = {'pages': [{'retailer': 'REWE', 'printed_page': 4, 'metadata': {'original_pdf_sha256': 'p' * 64},
+                                 'descriptions': [{'id': 'd', 'text': 'Erasco Eintopf je 800-g-Dose'}],
+                                 'rows': [{'description_id': 'd', 'text': 'Erasco Eintopf je 800-g-Dose', 'status': 'auto_validated',
+                                           'without_app': [{'value_cents': 199}]}]}]}
+            datenbank.import_analysis(state, report, lauf='neu')
+            with datenbank.connect(state) as db:
+                rows = db.execute("SELECT artikel, lauf FROM angebote").fetchall()
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0][1], 'neu')

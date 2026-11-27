@@ -144,6 +144,10 @@ def import_analysis(state, report, lauf=None):
         # Erkennung desselben Laufs ersetzt ihren früheren Stand (Status kann sich ändern).
         if lauf:
             db.execute("DELETE FROM angebote WHERE quelle='prospekt' AND lauf=?", (lauf,))
+        # Die neueste Auswertung einer Prospektseite ersetzt frühere (z. B. eines älteren Programmpakets),
+        # sonst blieben dort anders gelesene Artikel als Doppel stehen.
+        for page in {(r['prospekt_pdf'], r['prospekt_seite']) for r in records if r.get('prospekt_pdf') and r.get('prospekt_seite')}:
+            db.execute("DELETE FROM angebote WHERE quelle='prospekt' AND prospekt_pdf=? AND prospekt_seite=?", page)
         for r in records:
             upsert(db, r)
     abgleich(state)

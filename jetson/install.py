@@ -33,15 +33,49 @@ def retire(previous):
     return {}
 
 
+MAX_FILES=3000;MAX_BYTES=1300*1024**2
+
+
+def _sha_file(handle):
+    h=hashlib.sha256()
+    for block in iter(lambda:handle.read(1024*1024),b''):h.update(block)
+    return h.hexdigest()
+
+
+def unpack(handle,staging):
+    """Auftrag Datei für Datei entpacken und gegen das Manifest prüfen. Nicht im RAM: Bei allen Angebotsseiten
+    einer Woche sind es mehrere hundert MB Seitenbilder, der Jetson-Speicher gehört den Modellen."""
+    with zipfile.ZipFile(handle) as z:
+        infos=z.infolist();names=[i.filename for i in infos];size=sum(i.file_size for i in infos)
+        if len(names)!=len(set(names)) or len(names)>MAX_FILES or any(Path(n).name!=n or n in ('.','..') for n in names) or size>MAX_BYTES or 'manifest.json' not in names:raise ValueError('Ungültiger Auftrag.')
+        manifest=json.loads(z.read('manifest.json'))
+        if set(names)-{'manifest.json'}!=set(manifest):raise ValueError('Auftragsdateien verändert.')
+        if staging.exists():shutil.rmtree(staging)
+        staging.mkdir(mode=0o700,parents=True)
+        free=shutil.disk_usage(staging).free
+        if free<2*size+256*1024**2:raise ValueError(f'Zu wenig freier Speicher auf dem Jetson ({free//1024**2} MB frei, {2*size//1024**2+256} MB nötig).')
+        for info in infos:
+            if info.filename=='manifest.json':continue
+            h=hashlib.sha256()
+            with z.open(info) as src,(staging/info.filename).open('wb') as dst:
+                for block in iter(lambda:src.read(1024*1024),b''):h.update(block);dst.write(block)
+            if h.hexdigest()!=manifest[info.filename]:raise ValueError('Auftragsdateien verändert.')
+    return manifest
+
+
 def main(archive,sha):
     if os.geteuid()!=0:raise RuntimeError('Installation benötigt sudo.')
-    raw=Path(archive).read_bytes()
-    if hashlib.sha256(raw).hexdigest()!=sha:raise ValueError('Übertragenes Paket verändert.')
-    with zipfile.ZipFile(io.BytesIO(raw)) as z:
-        names=z.namelist()
-        if len(names)!=len(set(names)) or len(names)>800 or any(Path(n).name!=n or n in ('.','..') for n in names) or sum(i.file_size for i in z.infolist())>384*1024**2:raise ValueError('Ungültiger Auftrag.')
-        content={n:z.read(n) for n in names};manifest=json.loads(content.pop('manifest.json'))
-    if set(content)!=set(manifest) or any(hashlib.sha256(b).hexdigest()!=manifest[n] for n,b in content.items()):raise ValueError('Auftragsdateien verändert.')
+    secure(VAR);staging=VAR/'.auftrag-neu'
+    try:
+        with open(archive,'rb') as handle:
+            if _sha_file(handle)!=sha:raise ValueError('Übertragenes Paket verändert.')
+            handle.seek(0);manifest=unpack(handle,staging)
+        install_job(manifest,staging)
+    finally:
+        if staging.exists():shutil.rmtree(staging,ignore_errors=True)
+
+
+def install_job(manifest,staging):
     jobid=hashlib.sha256(json.dumps(manifest,sort_keys=True).encode()).hexdigest()
     previous=json.loads((VAR/'report.json').read_text()) if (VAR/'report.json').is_file() else {}
     if previous and previous.get('id')!=jobid:
@@ -57,10 +91,13 @@ def main(archive,sha):
         secure(APP);secure(VAR)
         if subprocess.run(['/usr/bin/python3','-I','-B','-c','from PIL import Image'],capture_output=True).returncode:
             raise RuntimeError('Das für frühere Bildtests benötigte python3-pil fehlt.')
-        for name,data in content.items():
+        for name in manifest:
             dest=APP/name
             if dest.is_symlink():raise ValueError('Verknüpfte Programmdatei.')
-            dest.write_bytes(data);dest.chmod(0o644)
+            shutil.copyfile(staging/name,dest);dest.chmod(0o644)
+        # Seitenbilder früherer Aufträge, die dieser Auftrag nicht enthält, entfernen (Speicherplatz).
+        for old in APP.glob('seite-*.jpg'):
+            if old.name not in manifest and not old.is_symlink() and __import__('re').fullmatch(r'seite-\d+\.jpg',old.name):old.unlink()
         sys.path.insert(0,str(APP));import handoff as h
         h.modules()
         for unit in ('jetson-whisper.service','ollama.service','paperless-guard.service'):

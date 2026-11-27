@@ -1,9 +1,9 @@
 """Build a deterministic release archive; no recognition outputs are packaged."""
-import hashlib,json,sys,zipfile
+import hashlib,json,re,sys,zipfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
-sys.path.insert(0,str(ROOT))
-from util import RELEASE  # noqa: E402
+# Paketversion aus util.py lesen, ohne util zu importieren (der Startblock-Test lädt build und danach das installierte util).
+RELEASE=re.search(r"^RELEASE='([^']+)'",(ROOT/'util.py').read_text(),re.M).group(1)
 
 BOOTSTRAP = r"""# Auf dem Server-Pi als user ohne sudo einfügen
 python3 -I -B -u - <<'ANGEBOTSFINDER'

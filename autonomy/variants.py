@@ -7,7 +7,7 @@ import copy
 import re
 from decimal import Decimal
 from .common import area, center, digest, intersection, union
-from .ledger import MONEY, money_role, is_date, norm
+from .ledger import MONEY, money_cents, money_role, is_date, norm
 
 DIAMETER=re.compile(r'(?<!\w)(?:[Øø⌀∅]|[0Oo])\s*(?:ca\.?\s*)?(\d+(?:[.,]\d+)?)\s*(mm|cm)\b',re.I)
 SIZE=re.compile(r'\b(?:größe|grösse|gr\.)\s*[:\-]?\s*([\w/–-]+)',re.I)
@@ -51,7 +51,7 @@ def spans(text):
     for m in MONEY.finditer(text):
         if is_date(text,m.start(),m.end()):continue
         if re.match(r'\s*[-–]?\s*(?:%|cm\b|mm\b|kg\b|g\b|ml\b|l\b)',text[m.end():],re.I):continue
-        val=int(m[1].replace('–','-').replace('-','0'))*100+(0 if m[2] in '-–—' else int(m[2]))
+        val=money_cents(m)
         if val>0:result.append({'start':m.start(),'end':m.end(),'raw':m[0],'value_cents':val,
                                 'role':money_role(text,m.start(),m.end())})
     return result

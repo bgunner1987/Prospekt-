@@ -34,7 +34,7 @@ def union(boxes):
 
 
 def money_values(text):
-    found=[(m.start(),int(m[1].replace('–','-').replace('-','0'))*100+int(m[2]))
+    found=[(m.start(),(0 if m[1] in '-–' else int(m[1]))*100+int(m[2]))
            for m in MONEY.finditer(text)]
     found.extend((m.start(),int(m[1])*100) for m in
                  re.finditer(r'(?<!\d)(\d{1,4})\s*[.,]\s*[-–—](?!\d)',text))

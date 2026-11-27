@@ -24,24 +24,45 @@ def transport():
     return module,module.Admin()
 
 
+JOB_LIMIT=1200*1024**2  # muss unter der Grenze in jetson/install.py liegen
+
+
+def _file_digest(path):
+    h=__import__('hashlib').sha256()
+    with Path(path).open('rb') as f:
+        for block in iter(lambda:f.read(1024*1024),b''):h.update(block)
+    return h.hexdigest()
+
+
 def package():
-    data={p.name:p.read_bytes() for p in (ROOT/'jetson').iterdir() if p.is_file() and p.suffix in ('.py','.ttf','.txt')}
-    data['testplan.json']=(WORK/'testplan.json').read_bytes()
-    data['vision-plan.json']=(STATE/'vision-plan.json').read_bytes()
+    """Jetson-Auftrag als Datei (nicht im RAM): bei allen Angebotsseiten einer Woche mehrere hundert MB Seitenbilder."""
+    small={p.name:p.read_bytes() for p in (ROOT/'jetson').iterdir() if p.is_file() and p.suffix in ('.py','.ttf','.txt')}
+    small['testplan.json']=(WORK/'testplan.json').read_bytes()
+    small['vision-plan.json']=(STATE/'vision-plan.json').read_bytes()
     meta=read(STATE/'cpu-ready.json')
-    if digest(data['vision-plan.json'])!=meta['plan_sha256']:raise ValueError('Automatischer Prüfplan wurde verändert')
-    # Nur Seiten mit Bildmodell-Aufgaben zum Jetson: weniger Übertragung und weniger RAM beim
-    # Entpacken dort (das Installationsskript hält den Auftrag vollständig im Speicher).
+    if digest(small['vision-plan.json'])!=meta['plan_sha256']:raise ValueError('Automatischer Prüfplan wurde verändert')
+    # Nur Seiten mit Bildmodell-Aufgaben zum Jetson.
     needed={t['original'] for t in read(STATE/'vision-plan.json',{}).get('tasks',[])}
-    for p in read(WORK/'inputs/input.json'):
-        if p['file'] in needed:data[p['file']]=(WORK/'inputs'/p['file']).read_bytes()
-    if sum(map(len,data.values()))>320*1024**2:raise ValueError('Jetson-Auftrag zu groß; Seitenauswahl verkleinern (quellen.json → auswahl)')
-    hashes={n:digest(b) for n,b in data.items()};jobid=digest(json.dumps(hashes,sort_keys=True).encode())
-    data['manifest.json']=json.dumps(hashes,sort_keys=True).encode();buffer=io.BytesIO()
-    with zipfile.ZipFile(buffer,'w',zipfile.ZIP_DEFLATED,compresslevel=3) as z:
-        for n,b in data.items():z.writestr(n,b)
-    path=STATE/'auftrag.zip';path.write_bytes(buffer.getvalue());atomic(STATE/'auftrag-id.json',{'id':jobid})
-    return path,digest(buffer.getvalue())
+    pages={p['file']:WORK/'inputs'/p['file'] for p in read(WORK/'inputs/input.json') if p['file'] in needed}
+    total=sum(map(len,small.values()))+sum(path.stat().st_size for path in pages.values())
+    if total>JOB_LIMIT:
+        raise ValueError(f'Jetson-Auftrag zu groß ({total//1024**2} MB, Grenze {JOB_LIMIT//1024**2} MB); Seitenauswahl verkleinern (quellen.json → auswahl)')
+    hashes={n:digest(b) for n,b in small.items()}
+    hashes.update({n:_file_digest(path) for n,path in pages.items()})
+    jobid=digest(json.dumps(hashes,sort_keys=True).encode())
+    path=STATE/'auftrag.zip';temp=path.with_name('auftrag.zip.part')
+    fixed=(2026,1,1,0,0,0)
+    with zipfile.ZipFile(temp,'w') as z:
+        for n,b in small.items():
+            info=zipfile.ZipInfo(n,date_time=fixed);info.compress_type=zipfile.ZIP_DEFLATED;z.writestr(info,b,compresslevel=3)
+        for n,source in pages.items():
+            info=zipfile.ZipInfo(n,date_time=fixed);info.compress_type=zipfile.ZIP_STORED;info.file_size=source.stat().st_size
+            with source.open('rb') as src,z.open(info,'w',force_zip64=True) as dst:
+                for block in iter(lambda:src.read(1024*1024),b''):dst.write(block)
+        info=zipfile.ZipInfo('manifest.json',date_time=fixed);info.compress_type=zipfile.ZIP_DEFLATED
+        z.writestr(info,json.dumps(hashes,sort_keys=True).encode())
+    temp.replace(path);atomic(STATE/'auftrag-id.json',{'id':jobid})
+    return path,_file_digest(path)
 
 
 def collected(raw,jobid):
@@ -124,10 +145,13 @@ def main():
         progress('Neue Seitenauswahl · bisheriger Lauf archiviert, andere Angebotsseiten werden gesucht',state='starting')
     elif foreign_run(STATE,RELEASE,code):
         # Ein neues Programmpaket setzt nie den Lauf eines anderen Pakets fort (sonst zeigt es alte Seiten und Ergebnisse).
-        moved=archive_run(STATE,reason='Neues Programmpaket '+RELEASE,force=True,mark_used=False)
+        # Abgeschlossene Läufe sperren ihre Seiten (Ergebnis steht in der Datenbank); abgebrochene geben sie frei.
+        moved=archive_run(STATE,reason='Neues Programmpaket '+RELEASE,force=True,mark_used=(STATE/'complete.json').is_file(),
+                          release_unfinished=True)
         print('NEUES PROGRAMMPAKET '+RELEASE+': Lauf des vorherigen Pakets archiviert unter '+str(moved),flush=True)
         progress('Neues Programmpaket '+RELEASE+' · Prospekte werden neu abgerufen und ausgewählt',state='starting')
     claim_run(STATE,RELEASE,code)
+    (STATE/'fehler.json').unlink(missing_ok=True)  # Fehler eines früheren Startversuchs (steckt in dessen Kurzdiagnose)
     if not read(STATE/'complete.json'):
         progress('Start läuft · Originalbelege prüfen und Webansicht vorbereiten',state='starting')
     verify_inputs()
@@ -165,10 +189,8 @@ def main():
                 plan['source_selection']['selected_plan_sha256']=digest((STATE/'selected-sources-plan.json').read_bytes())
             atomic(WORK/'testplan.json',plan)
             verify_dataset();atomic(STATE/'dataset-ready.json',{'version':VERSION,'pages':len(sources['pages']),'mode':sources.get('mode')})
-            if sources.get('mode')=='weekly_download':
-                used=read(STATE/'verwendete-seiten.json',[])
-                used+=[{'pdf_sha256':p['original_pdf_sha256'],'pdf_page_1based':p['page'],'retailer':p['retailer']} for p in sources['pages']]
-                atomic(STATE/'verwendete-seiten.json',used)
+            # Seiten gelten erst als verwendet, wenn der Lauf abgeschlossen oder eine Neuauswahl angefordert ist
+            # (laufwechsel.archive_run). Ein abgebrochener Lauf sperrt seine Seiten nicht.
         except SourceUnavailable as exc:
             progress('Vollständige Originalprospekte noch nicht gefunden. Die Webansicht zeigt fehlende Quellen und nimmt PDF/ZIP-Uploads an.',state='waiting_for_sources',details=exc.details)
             print('QUELLEN FEHLEN: '+str(exc)+'. Fortschrittsseite öffnen; Quellen können dort hochgeladen werden.',flush=True)
@@ -222,5 +244,15 @@ if __name__=='__main__':
                 except BlockingIOError:raise RuntimeError('Der Start läuft bereits in einem anderen Terminal') from None
                 main()
     except Exception as exc:
-        progress('Start angehalten: '+str(exc),state='error')
-        print('START ANGEHALTEN: '+str(exc),flush=True);raise SystemExit(2)
+        import traceback
+        frames=traceback.extract_tb(exc.__traceback__)
+        where=f'{Path(frames[-1].filename).name}:{frames[-1].lineno}' if frames else '?'
+        atomic(STATE/'fehler.json',{'fehler':str(exc),'art':type(exc).__name__,'ort':where,'traceback':traceback.format_exc(),
+                                    'release':RELEASE,'zeit':time.time()})
+        progress('Start angehalten: '+str(exc)+' ('+type(exc).__name__+' in '+where+'). Kurzdiagnose auf der Webseite enthält die Einzelheiten.',state='error')
+        print('START ANGEHALTEN: '+str(exc)+' ('+type(exc).__name__+' in '+where+')',flush=True)
+        try:
+            from autonomy.pipeline import bundle
+            print('KURZDIAGNOSE: '+str(bundle(STATE,WORK,code_root=ROOT)),flush=True)
+        except Exception:pass
+        raise SystemExit(2)

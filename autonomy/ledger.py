@@ -14,6 +14,13 @@ from .common import area, center, digest, distance, intersection, union
 
 MONEY = re.compile(r'(?<![\w.,])(\d{1,4}|[-–])\s*[.,]\s*(\d{2}|[-–—])(?=$|[^\d])')
 EURO = re.compile(r'(?<![\w.,])(\d{1,4})\s*(?:€|EUR)(?!\w)', re.I)
+DASHES = '-–—'
+
+
+def money_cents(m):
+    """Cent-Betrag eines MONEY-Treffers. Strich statt Euro- oder Cent-Ziffern bedeutet 0 („-.89“, „2.-“)."""
+    euros = 0 if m[1] in DASHES else int(m[1])
+    return euros * 100 + (0 if m[2] in DASHES else int(m[2]))
 UNIT = re.compile(r'(?<!\w)(?:(100|1)\s*)?(kg|g|ml|l|wl)\s*[=:]', re.I)
 DATE = re.compile(r'(?<!\d)\d{1,2}\.\d{1,2}(?:\.\d{2,4})?\.?')
 QUANTITY = re.compile(r'(?<![\w.,])(?:(\d+)\s*[x×]\s*)?(\d+(?:[.,]\d+)?)\s*(?:[-–]\s*(\d+(?:[.,]\d+)?))?\s*[-–]?\s*(kg|g|ml|cl|l|wl)\b', re.I)
@@ -140,7 +147,7 @@ def line_readings(lines, body):
                 ignored.append({'line_id':line['id'], 'text':text, 'reason':'quantity_or_percentage','box':line['box']})
                 continue
             if m.re == MONEY:
-                value = int(m[1].replace('–','-').replace('-','0'))*100 + (0 if m[2] in '-–—' else int(m[2]))
+                value = money_cents(m)
                 form = 'decimal'
             else:
                 value = int(m[1])*100
@@ -325,7 +332,7 @@ def select_descriptions(original, raw, lines):
             denominator*=Decimal('.001') if u in ('g','ml') else 1
             u={'g':'kg','ml':'l'}.get(u,u)
             for money in MONEY.finditer(segment):
-                val=Decimal(int(money[1])*100+(0 if money[2] in '-–—' else int(money[2])))/denominator
+                val=Decimal(money_cents(money))/denominator
                 if not any(x.get('unit')==u and Decimal(str(x['per_unit_cents']))==val for x in d['unit_prices']):
                     d['unit_prices'].append({'unit':u,'per_unit_cents':float(val),'text_ids':d.get('text_ids',[]),'source':'literal_reassembled_description'})
         d['ad_strength']=2*bool(q)+2*unit+bool(PIECE.search(text))+bool(re.search(r'\bje\b',text))
@@ -362,7 +369,7 @@ def local_labels(prices, lines, width, body):
             if role=='old_price' and re.search(r'\d',t):
                 # A UVP sentence labels its own amount, never the larger sale
                 # badge underneath it.
-                vals=[int(m[1])*100+(0 if m[2] in '-–—' else int(m[2])) for m in MONEY.finditer(t) if money_role(t,m.start(),m.end())=='old_price']
+                vals=[money_cents(m) for m in MONEY.finditer(t) if money_role(t,m.start(),m.end())=='old_price']
                 if p['value_cents'] not in vals or intersection(lb,b)/max(1,min(area(lb),area(b)))<.55:continue
             elif role=='old_price' and abs(center(lb)[1]-center(b)[1])>body*.65:
                 continue
@@ -408,7 +415,7 @@ def context_roles(prices, descriptions, ignored, lines, body):
             for p in prices:
                 if intersection(p['box'],row['box'])/max(1,area(p['box']))<.55:continue
                 for m in MONEY.finditer(row['text']):
-                    val=int(m[1].replace('-','0').replace('–','0'))*100+(0 if m[2] in '-–—' else int(m[2]))
+                    val=money_cents(m)
                     if val!=p['value_cents']:continue
                     own=money_role(row['text'],m.start(),m.end())
                     if own=='unit_price' or (own=='unknown' and any(abs(Decimal(str(u['per_unit_cents']))-val)<1 for u in d.get('unit_prices',[]))):p['role']='unit_price'

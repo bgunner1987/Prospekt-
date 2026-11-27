@@ -54,6 +54,20 @@ def initialize(root, state):
                               'seed_sha256':digest((seed/'observations.json').read_bytes())})
 
 
+def _failed_page(page, baseline, exc):
+    import traceback
+    frames=traceback.extract_tb(exc.__traceback__)
+    where=f'{Path(frames[-1].filename).name}:{frames[-1].lineno}' if frames else '?'
+    error={'art':type(exc).__name__,'fehler':str(exc)[:500],'ort':where,'traceback':traceback.format_exc()[-4000:]}
+    empty=dict(page,descriptions=[],prices=[],objects=[],container_candidates=[])
+    n=analyse_page(empty,{'lines':[],'text_height':baseline.get('text_height',40)},[],[])
+    n['analysefehler']=error
+    n.setdefault('obligations',[]).append({'id':page['id']+'-analysefehler','kind':'analysefehler',
+                                           'box':[0,0,page.get('width',0),page.get('height',0)],
+                                           'reasons':['Seite nicht ausgewertet: '+error['art']+' in '+where+': '+error['fehler']]})
+    return n
+
+
 def analyse(root, state):
     root=Path(root);state=Path(state)
     original=read(root/'seed/observations.json');baseline=read(root/'seed/baseline.json')
@@ -123,7 +137,12 @@ def analyse(root, state):
                 from .common import intersection,area
                 if not any(intersection(d['box'],o['box'])/max(1,min(area(d['box']),area(o['box'])))>.5 for o in enriched['descriptions']):
                     enriched['descriptions'].append(d)
-        n=analyse_page(enriched,b,extra,observations)
+        try:
+            n=analyse_page(enriched,b,extra,observations)
+        except Exception as exc:
+            # Ein Programmfehler auf einer Seite hält nicht den ganzen Lauf an: Die Seite bleibt mit einem offenen
+            # Befund "analysefehler" (samt Fundstelle) im Bericht, alle anderen Seiten werden normal ausgewertet.
+            n=_failed_page(enriched,b,exc)
         # Remove bulky legacy suggestions from the new interface, retaining
         # their raw evidence in the source seed supplied with this release.
         for key in ('candidates','legacy','views','issues'):n.pop(key,None)
@@ -150,6 +169,7 @@ def analyse(root, state):
                             'object_description_links':sum(len(p.get('evidence_graph',{}).get('object_description_links',[])) for p in report['pages'])}
     report['totals']={k:sum(p['coverage'][k] for p in report['pages']) for k in
                       ('price_occurrences','sale_occurrences','auto_validated','pending','original_anchors','original_anchors_retained','contradictions')}
+    report['seiten_mit_analysefehler']=[dict(p['analysefehler'],seite=i,id=p['id']) for i,p in enumerate(report['pages'],1) if p.get('analysefehler')]
     report['all_original_anchors_retained']=all(not p['coverage']['original_anchors_lost'] for p in report['pages'])
     if not report['all_original_anchors_retained']:raise RuntimeError('Rückschritt erkannt: ursprüngliche Preisanker fehlen')
     report['validation']={'state':'known_constraints_satisfied' if report['totals']['pending']==0 else 'automatic_recheck',
@@ -193,37 +213,69 @@ def write_csv(state,report):
     variants_csv(state,report)
 
 
-def bundle(state,root=None,code_root=None):
+DIAGNOSE_FILE_LIMIT=40*1024**2
+DIAGNOSE_LOG_TAIL=512*1024
+DIAGNOSE_IMAGE_BUDGET=25*1024**2
+
+
+def bundle(state,root=None,code_root=None,full=False):
+    """Diagnose-ZIP. Standard: kurz (Berichte, Status, Fehler mit Fundstelle, Protokollenden; keine Bilder/PDFs),
+    damit sie sich verschicken lässt. full=True: zusätzlich Seitenbilder, Speicherpunkte, Ausschnitte und Quell-PDFs."""
     state=Path(state);code_root=Path(code_root) if code_root else Path(__file__).resolve().parents[1]
     root=Path(root) if root else state/'work' if (state/'work/seed/observations.json').is_file() else code_root
     import tempfile
     fd,name=tempfile.mkstemp(prefix='.export-',suffix='.part',dir=state);os.close(fd)
-    temp=Path(name);manifest={}
-    with zipfile.ZipFile(temp,'w',zipfile.ZIP_DEFLATED,compresslevel=3) as z:
+    temp=Path(name);manifest={};skipped={}
+    with zipfile.ZipFile(temp,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
         def add(path,name):
+            size=path.stat().st_size
+            if not full and size>DIAGNOSE_FILE_LIMIT:
+                skipped[name]=size;return
             data=path.read_bytes();z.writestr(name,data);manifest[name]={'bytes':len(data),'sha256':digest(data)}
+        def tail(path,name):
+            size=path.stat().st_size
+            with path.open('rb') as f:
+                if size>DIAGNOSE_LOG_TAIL:f.seek(size-DIAGNOSE_LOG_TAIL)
+                data=f.read()
+            z.writestr(name,data);manifest[name]={'bytes':len(data),'sha256':digest(data),'ende_von':size}
         for n in ('analysis.json','source.json','status.json','iteration.json','runtime.json','vision-observations.json',
-                  'jetson-status.json','index.html','preisuebersicht.csv','complete.json','error.json','vision-plan.json','connection-status.json','fresh-status.json','input-manifest.json',
-                  'source_inventory.json','selected-sources-plan.json','dataset-ready.json','weekly-error.json',
+                  'jetson-status.json','index.html','preisuebersicht.csv','complete.json','error.json','fehler.json','vision-plan.json','connection-status.json','fresh-status.json','input-manifest.json',
+                  'source_inventory.json','selected-sources-plan.json','dataset-ready.json','weekly-error.json','lauf.json','cpu-ready.json',
                   'verwendete-seiten.json','archiv/letzter-abruf.json','archiv/abrufprotokoll.json','archiv/index.json',
-                  'angebote.csv','angebotsdichte.json','prospektart.json'):
+                  'angebote.csv','angebotsdichte.json','prospektart.json','quellen-eigene.json'):
             p=state/n
             if p.is_file():add(p,n)
-        for folder in ('input','ocr-checkpoints','description-checkpoints','vision-evidence'):
-            for p in sorted((state/folder).glob('*')):
-                if p.is_file() and not p.is_symlink() and p.suffix in ('.json','.jpg'):add(p,str(p.relative_to(state)))
+        for p in sorted(state.glob('*.log'))+sorted((state/'archiv').glob('*.log')):
+            if p.is_file() and not p.is_symlink():tail(p,'protokolle/'+str(p.relative_to(state)))
+        for p in sorted((state/'fruehere-laeufe').glob('*/archivierung.json')):add(p,str(p.relative_to(state)))
+        images=0
+        for p in sorted((state/'input').glob('*.jpg'),key=lambda q:(len(q.name),q.name)):
+            # Seitenbilder bis zum Budget (kleine Läufe vollständig); alle übrigen nur in der Vollversion.
+            if not p.is_file() or p.is_symlink():continue
+            if full or images+p.stat().st_size<=DIAGNOSE_IMAGE_BUDGET:
+                images+=p.stat().st_size;add(p,str(p.relative_to(state)))
+            else:skipped[str(p.relative_to(state))]=p.stat().st_size
+        if full:
+            for folder in ('ocr-checkpoints','description-checkpoints','vision-evidence'):
+                for p in sorted((state/folder).glob('*')):
+                    if p.is_file() and not p.is_symlink() and p.suffix in ('.json','.jpg'):add(p,str(p.relative_to(state)))
         for p in sorted((root/'seed').rglob('*.json')):add(p,'seed/'+str(p.relative_to(root/'seed')))
         for p in sorted((root/'recorded056').rglob('*')):
             if p.is_file() and not p.is_symlink():add(p,str(p.relative_to(root)))
         for n in ('testplan.json','selection.json','quellenplan.json','input-manifest.json','fresh-run.json','fresh-input-identity.json'):
             if (root/n).exists():add(root/n,'work/'+n)
+        if (root/'inputs/input.json').is_file():add(root/'inputs/input.json','work/inputs/input.json')
         if (code_root/'testplan.json').is_file():add(code_root/'testplan.json','software/testplan.json')
         if (code_root/'quellenplan.json').is_file():add(code_root/'quellenplan.json','software/quellenplan.json')
-        for p in sorted((root/'inputs').glob('*.pdf')):add(p,'quellen/'+p.name)
+        if full:
+            for p in sorted((root/'inputs').glob('*.pdf')):add(p,'quellen/'+p.name)
         try:
             from util import RELEASE,package_code
             package={'release':RELEASE,'paket':package_code()}
         except ImportError:
             package={}
-        z.writestr('manifest.json',json.dumps(dict(package,version=VERSION,files=manifest),sort_keys=True))
-    dest=state/'Selbstpruefung_Diagnose_060.zip';temp.replace(dest);return dest
+        z.writestr('manifest.json',json.dumps(dict(package,version=VERSION,umfang='voll' if full else 'kurz',
+                                                   files=manifest,ausgelassen_zu_gross=skipped),sort_keys=True))
+    dest=state/('Selbstpruefung_Diagnose_voll.zip' if full else 'Selbstpruefung_Diagnose.zip');temp.replace(dest)
+    (state/'Selbstpruefung_Diagnose_060.zip').unlink(missing_ok=True)  # große Datei früherer Pakete
+    return dest

@@ -1,3 +1,21 @@
+# Änderungen 0.7.0 → 0.7.1
+
+Erster echter Lauf von 0.7.0 auf dem Pi brach nach Abruf und Seitenauswahl ab:
+`invalid literal for int() with base 10: '-'`.
+
+* Ursache: Grundpreise unter 1 € werden gedruckt als „(1 kg = -.89)“. Der Preis-Ausdruck erlaubt einen Strich als
+  Euro-Teil, vier Stellen in `autonomy/ledger.py` lasen ihn trotzdem mit `int()`. Mit den bisherigen Testseiten trat das
+  nie auf. → Ein gemeinsames `money_cents()` für alle Stellen (ledger, variants, price_pipeline); Test mit dem
+  Original-Fehlerbild.
+* Ein Programmfehler auf einer einzelnen Seite hält nicht mehr den ganzen Lauf an: Die Seite bleibt mit dem offenen
+  Befund `analysefehler` (Fehlerart und Fundstelle) im Bericht (`seiten_mit_analysefehler`), alle anderen Seiten werden
+  ausgewertet.
+* Startfehler werden mit Fundstelle gemeldet (Terminal, Webseite) und mit Traceback in `zustand/fehler.json` abgelegt.
+* Diagnose-ZIP war bei ca. 280 Seiten 1,1 GB groß (alle Seitenbilder, Quell-PDFs, Speicherpunkte). → Kurzdiagnose als
+  Standard (Berichte, Status, Fehler, Protokollenden, Seitenbilder bis 25 MB); Vollversion über `download-voll.zip`.
+  Auch die automatisch am Laufende erzeugte Diagnose ist nur noch die Kurzfassung.
+* Geprüft mit dem echten Pi-Ablauf auf den echten REWE- (34 S.) und PENNY-Prospekten (50 S.) dieser Woche.
+
 # Änderungen 0.6.0 → 0.7.0
 
 ## Versionen und Paketwechsel

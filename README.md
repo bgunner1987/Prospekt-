@@ -181,8 +181,11 @@ Datenstruktur aller Zwischenergebnisse und Belege: `docs/DATENMODELL.md`.
 ## Website und Downloads
 
 Fortschritt, Wartezustände, alle Seiten mit erkannten Preis-/Artikelbeziehungen, Varianten als eigene Zeilen,
-**Widersprüche je Seite** und Diagnose-ZIP (Originalausschnitte, OCR-Belege, Modellantworten, Prüfsummen,
-Abrufprotokoll, Seitenplan). SSH-Verbindungsdaten und Passwörter gehören nicht zum Diagnoseexport.
+**Widersprüche je Seite** und Diagnose-ZIP. Der Link auf der Webseite liefert die **Kurzdiagnose** (Berichte, Status,
+Fehler mit Fundstelle `fehler.json`, Protokollenden, Abrufprotokoll, Seitenplan, Seitenbilder bis 25 MB; üblicherweise
+wenige MB, zum Verschicken gedacht). Die **Vollversion** mit allen Seitenbildern, Ausschnitten, OCR-Speicherpunkten und
+Quell-PDFs gibt es unter derselben Adresse mit `download-voll.zip` statt `download.zip` (bei vielen Seiten über 1 GB).
+SSH-Verbindungsdaten und Passwörter gehören nicht zum Diagnoseexport.
 
 ## Nachtbetrieb
 

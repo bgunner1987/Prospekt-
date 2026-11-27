@@ -77,11 +77,13 @@ def claim_run(state, release, code):
     return owner
 
 
-def archive_run(state, reason='Neue Seitenauswahl angefordert', force=False, mark_used=True):
+def archive_run(state, reason='Neue Seitenauswahl angefordert', force=False, mark_used=True, release_unfinished=False):
     """Verschiebt den bisherigen Lauf; liefert den Zielordner oder None ohne Anforderung.
 
     force: auch ohne Anforderung (neues Programmpaket). mark_used=False: die Seiten des alten Laufs bleiben
-    wählbar, damit das neue Paket sie mit dem neuen Programmstand erneut auswertet.
+    wählbar, damit das neue Paket sie mit dem neuen Programmstand erneut auswertet. release_unfinished: Pakete bis
+    0.7.0 markierten Seiten schon beim Vorbereiten als verwendet; die Seiten eines abgebrochenen Laufs werden
+    wieder freigegeben.
     """
     state = Path(state)
     if not (force or requested(state)):
@@ -100,6 +102,14 @@ def archive_run(state, reason='Neue Seitenauswahl angefordert', force=False, mar
     if plan.is_file():
         selected = json.loads(plan.read_text()).get('pages', [])
         pages = [{'retailer': p['retailer'], 'pdf_page_1based': p['pdf_page_1based']} for p in selected]
+    if plan.is_file() and release_unfinished and not mark_used:
+        used_path = state / 'verwendete-seiten.json'
+        if used_path.is_file():
+            mine = {(p.get('pdf_sha256'), p.get('pdf_page_1based')) for p in selected}
+            used = [u for u in json.loads(used_path.read_text()) if (u.get('pdf_sha256'), u.get('pdf_page_1based')) not in mine]
+            tmp = used_path.with_suffix('.tmp')
+            tmp.write_text(json.dumps(used, ensure_ascii=False))
+            tmp.replace(used_path)
     if plan.is_file() and mark_used:
         # Auch ein nicht fertig vorbereiteter Lauf gilt als verwendet: diese Seiten nicht erneut wählen.
         used_path = state / 'verwendete-seiten.json'

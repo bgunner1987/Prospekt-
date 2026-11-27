@@ -37,11 +37,13 @@ def serve(state,host):
    if name=='quellenplan.json':
     p=state/'selected-sources-plan.json'
     return self.send(200,(p if p.is_file() else ROOT/name).read_bytes(),'application/json')
-   if name=='download.zip':
+   if name in ('download.zip','download-voll.zip'):
+    # download.zip: Kurzdiagnose zum Verschicken; download-voll.zip: mit allen Bildern und PDFs (groß).
     try:
      from autonomy.pipeline import bundle
-     with export_lock:data=bundle(state,state/'work',code_root=ROOT).read_bytes()
-     return self.send(200,data,'application/zip','Selbstpruefung_Diagnose_'+RELEASE+'.zip')
+     full=name=='download-voll.zip'
+     with export_lock:data=bundle(state,state/'work',code_root=ROOT,full=full).read_bytes()
+     return self.send(200,data,'application/zip','Selbstpruefung_Diagnose_'+RELEASE+('_voll' if full else '')+'.zip')
     except Exception as exc:return self.send(503,str(exc).encode())
    if name in ('','index.html'):
     p=state/'index.html';return self.send(200,p.read_bytes() if p.is_file() else PENDING.replace('@RELEASE@',RELEASE+' · Paket '+CODE[:8]).encode(),'text/html; charset=utf-8')
