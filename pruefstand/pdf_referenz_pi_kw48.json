@@ -1,0 +1,48 @@
+{
+  "beschreibung": "Seiten, die der Pi mit 0.8.0 selbst ausgewählt hat (KW48/49), am Seitenbild geprüft. Zuvor nie gesehen: erste Messung = Pi-Tabelle 0.8.0.",
+  "satz": "pi_kw48",
+  "dateien": {"PENNY": "PENNY-50.pdf", "EDEKA": "EDEKA-29.pdf"},
+  "seiten": [
+    {"haendler": "ALDI_NORD", "datei": "ALDI-48.pdf", "seite": 12, "angebote": [
+      {"preis": 89, "name": "haribo"}, {"preis": 299, "name": "sushi"}, {"preis": 149, "name": "currywurst"},
+      {"preis": 299, "name": "frikadellen"}, {"preis": 599, "name": "rouladen"}, {"preis": 129, "name": "senf", "alt": 145},
+      {"preis": 199, "name": "schnitzel"}, {"preis": 169, "name": "sprotten"}, {"preis": 249, "name": "eier"},
+      {"preis": 79, "name": "kondens"}]},
+    {"haendler": "ALDI_NORD", "datei": "ALDI-48.pdf", "seite": 24, "angebote": [
+      {"preis": 999, "name": "besteckgarnitur"}, {"preis": 299, "name": "spezialbesteck"}, {"preis": 299, "name": "essig"},
+      {"preis": 449, "name": "pfeffermühle"}, {"preis": 599, "name": "dessertgläser"}, {"preis": 299, "name": "kerze"}]},
+    {"haendler": "ALDI_NORD", "datei": "ALDI-49.pdf", "seite": 17, "angebote": [
+      {"preis": 299, "name": "filament"}, {"preis": 1499, "name": "3d-stift"}, {"preis": 799, "name": "fenstermalfarben"},
+      {"preis": 199, "name": "disco"}, {"preis": 399, "name": "häkelset"}, {"preis": 299, "name": "backform"},
+      {"preis": 99, "name": "gutschein-box"}, {"preis": 99, "name": "band"}, {"preis": 99, "name": "papier"}]},
+    {"haendler": "EDEKA", "seite": 10, "angebote": [
+      {"preis": 159, "name": "beefsteaks", "alt": 179}, {"preis": 666, "name": "puten-oberschenkel", "alt": 899},
+      {"preis": 111, "name": "suppenfleisch", "alt": 129}, {"preis": 399, "name": "lammlachse", "alt": 479},
+      {"preis": 99, "name": "innenfilet", "alt": 149}, {"preis": 599, "name": "schnitzelbraten", "alt": 999},
+      {"preis": 599, "name": "schweinebauch", "alt": 899}, {"preis": 429, "name": "hähnchen schenkel", "alt": 529},
+      {"preis": 399, "name": "geschnetzeltes", "alt": 459}]},
+    {"haendler": "EDEKA", "seite": 28, "angebote": [
+      {"preis": 399, "name": "schweinebraten", "alt": 699}, {"preis": 399, "name": "bratwurst", "alt": 499},
+      {"preis": 55, "name": "kohlrabi", "alt": 79}, {"preis": 199, "name": "tafeläpfel", "alt": 279},
+      {"preis": 39, "name": "milchreis", "alt": 99}, {"preis": 88, "name": "landmilch", "alt": 159},
+      {"preis": 229, "name": "frosta", "alt": 479}, {"preis": 179, "name": "lenor", "alt": 289}]},
+    {"haendler": "LIDL", "datei": "Lidl-43.pdf", "seite": 4, "angebote": [
+      {"preis": 4999, "name": "heißluftfritteuse", "alt": 12499}, {"preis": 399, "name": "backpapier", "alt": 899},
+      {"preis": 6999, "name": "crystal", "alt": 8999}, {"preis": 999, "name": "0,7 l", "alt": 1999},
+      {"preis": 3999, "name": "gaia", "alt": 5999}, {"preis": 999, "name": "1 l", "alt": 1799}]},
+    {"haendler": "LIDL", "datei": "Lidl-36.pdf", "seite": 20, "angebote": [
+      {"preis": 499, "name": "prosciutto"}, {"preis": 299, "name": "wurst"}, {"preis": 299, "name": "bresaola"},
+      {"preis": 1999, "name": "parma"}]},
+    {"haendler": "LIDL", "datei": "Lidl-78.pdf", "seite": 44, "angebote": [
+      {"preis": 4999, "name": "gusseisentopf-set", "alt": 5999}, {"preis": 2999, "name": "bräter", "alt": 4199},
+      {"preis": 2999, "name": "servierpfanne", "alt": 4499}, {"preis": 1299, "name": "pizzaplatte", "alt": 1999, "app": 999},
+      {"preis": 499, "name": "organizer", "alt": 699}]},
+    {"haendler": "PENNY", "seite": 5, "angebote": [
+      {"preis": 79, "name": "romana"}, {"preis": 69, "name": "weißkohl", "app": 59}, {"preis": 100, "name": "karottenkrüstchen", "alt": 147},
+      {"preis": 99, "name": "wirsing"}, {"preis": 59, "name": "paprika-snack"}]},
+    {"haendler": "PENNY", "seite": 12, "angebote": [
+      {"preis": 199, "name": "rama mit butter", "alt": 319}, {"preis": 199, "name": "culinesse"}, {"preis": 111, "name": "almette", "alt": 199, "app": 99},
+      {"preis": 188, "name": "cremefine"}, {"preis": 199, "name": "hirtenkäse", "alt": 299}, {"preis": 159, "name": "kroketten", "alt": 289},
+      {"preis": 369, "name": "piccolinis", "app": 179}, {"preis": 399, "name": "calabrese", "alt": 549}]}
+  ]
+}

@@ -84,6 +84,8 @@
       "hosts": ["kaufland.de"],
       "erkennung": ["kaufland"],
       "namen": ["Kaufland"],
+      "plz": ["21339"],
+      "_plz": "Nächste Kaufland-Filiale (Lüneburg, Am Alten Eisenwerk); das Portal führt sie für Bleckede. Abschalten: {\"haendler\": {\"KAUFLAND\": {\"aktiv\": false}}} in zustand/quellen-eigene.json",
       "min_seiten": 6,
       "max_prospekte": 3,
       "_quelle": "Örtliche Zeitungsbeilage über das Portal (weekli); keine eigene Startadresse nötig."

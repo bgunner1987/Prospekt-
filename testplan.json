@@ -1,5 +1,5 @@
 {
-  "algorithm_sha256": "267e2500981e77cc7efa199fc8498e101d8f4ab2e45d81e5ec675fb28a701956",
+  "algorithm_sha256": "5d4ecc0a1a597237a488a485a99a6b48606135ead67597d3ea6684d717878274",
   "execution": {
     "overnight_authorized": true,
     "paperless_windows": [
@@ -11,8 +11,8 @@
   },
   "frozen_code_sha256": {
     "angebote/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "angebote/pdfleser.py": "93c5d50dc354d05cd20c9901d322ce8679fb8e3e50e13c04ac8b45bc9bc794a7",
-    "angebote/wochentabelle.py": "e272fde79e9f10b652d608114a6fa930e1f96a54d7a610a0c7a1dd71f6226358",
+    "angebote/pdfleser.py": "ec0a90254ce74ecc6488da65e499eb59c012993721b56f4047972310f215e597",
+    "angebote/wochentabelle.py": "93ea57690d840b9a7b8202a3efa69fa24dfccdf1a09173d28b44f4d79d13fba4",
     "autonomy/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "autonomy/activity.py": "16c41c260a8e1f6375ae2e6d9a1b05b1d274e06743ac58f327e1dd87747760c1",
     "autonomy/assignment.py": "b5c2c5cddab7ec5a95c030ecf9d2ac08089b7434ce01b8f972959321ffab473d",
@@ -33,7 +33,7 @@
     "beschaffung/angebotsliste.py": "a1d6d04ae3cec9cc13335b5781d33e5a6008780a24049bd2d95d9623aa837407",
     "beschaffung/einordnung.py": "d4e5ece4abfe7b760133a80455b58bc0f27288b7bd32e1ce0c67d50b181dc662",
     "beschaffung/portale.py": "b27460aaa8582ae6bda194d6ab2cf1ee37cc21bca0222dc02dc64aac25fbfde1",
-    "beschaffung/woche.py": "6ead8e7f173ee2a643322414764518c01645640c394c89a7e679e18302ee922e",
+    "beschaffung/woche.py": "e121150830c29c016655686a236c53c325cac52cd404046a9eb385eae1045aec",
     "beschaffung/zeitplan.py": "ab6c53f1f8fa25ad11acc4032096e7a6a83b067be2fd49cd5942017b6a871774",
     "build.py": "0a67ae102eb9991712f54b8f6135fd5b1796065fa576070f0a4532c9260988b6",
     "client.py": "baca5c00fdf46c207126513a748fcd7c2c0a616646faab086fa3c10588da7278",
@@ -61,8 +61,8 @@
     "pruefstand/auswerten.py": "fa8da3350204f881faea5faa695af50de7c60e3f3fa6f9ab424da2cccc97b21d",
     "pruefstand/erzeugen.py": "f1d978db6e4cc4f53562eb9511b7604fa6a120f3969b4939c0a7bdb646b89bbd",
     "pruefstand/lauf.py": "47f36ea3a00371785b6aef30c0ed8c890707c378675d9a1b1407e8765a953973",
-    "pruefstand/pdf_messung.py": "3a431ce7a669f4dde6e2170f9ff7d727389bdc7db1a34cb0f9655d9da65c59b8",
-    "quellen.py": "b6e072c9d3df279512102315145cfa5a0b31065c2ae4a5faa4d0ba5942e087ed",
+    "pruefstand/pdf_messung.py": "4acebf6d82edc68f79c084ff21f95b36010faa2e96e480e34a56799be9366f40",
+    "quellen.py": "1129c23a5c9877ea90f84c8230379971c7155907d65039a80a3c739fc0947e38",
     "quellenplan.json": "0bcc555951a37ac1f585bfb01e57c1d25122dd229ffcc2532672aee475cba26f",
     "selection.json": "0b03ed15a44bc45104323e2572ae9ee8f6317ed90369086a37f102218a5d319f",
     "start.py": "1cf88e317b68b4b5c28f2d4ce6f8bfbd09842bc563a243869df275d035c0be44",
@@ -77,11 +77,11 @@
     "tests/test_live.py": "a815dba5ac7ff708aabaded4eae0dabf8d07683203874ab05908a5b81f050bcf",
     "tests/test_multimodal.py": "eac7dd28ca4862ea81075e9152ed494f9ab87d73e1fcd662ae667628381f9674",
     "tests/test_night.py": "7c3f12138c4d096782c846019590b606cfb7dbcc183b26f54b9414f4a93bf722",
-    "tests/test_pdfleser.py": "ead3a67bbde93fbbeb411733d601a304ef2a0cf094057c609f0e3303543a69d5",
+    "tests/test_pdfleser.py": "130db59fa93e7030d72fac9a074d1f9d3b158ad1832cf64d78cbef06be260f09",
     "tests/test_quellen.py": "826f7745202895ed1167d63b300ccdaa37859896834e8597b29cbb2826d0c61f",
     "tests/test_retry.py": "922556964801df4244181d2950061daba99d866f353912d2e9a7ed2daaf17598",
     "tests/test_variants.py": "5dc7ef495d171f4ea63274d41136d7d4d3ff1aaf505184810cbd62d18c88d31f",
-    "util.py": "2ae5c86830db4b93a9f837fe9983ddbc247f396bd55aa4699b4efce016dcee1a"
+    "util.py": "b766b861954073385ba07c37a8b18d8a0adcc53ed0d4af3ea240644ed6da305c"
   },
   "models": {
     "gemma4:e2b-it-qat": "07ea59a474013479c8b6b802bef095c40e964a1d776ba02f264c0e30e1aede0c",

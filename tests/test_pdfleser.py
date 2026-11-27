@@ -159,3 +159,70 @@ class Wochentabelle(unittest.TestCase):
         build(self.state, fitz)
         with datenbank.connect(self.state) as db:
             self.assertEqual(db.execute("SELECT count(*) FROM angebote WHERE quelle='prospekt_pdf'").fetchone()[0], 2)
+
+
+@unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+class FundeAusDerPiTabelle(unittest.TestCase):
+    """Fehlerbilder aus der ersten echten Pi-Tabelle (0.8.0, KW48)."""
+
+    def test_struck_old_price_in_badge_is_not_part_of_main_price(self):
+        # EDEKA S. 28: viel Kleingedrucktes -> kleine Grundschrift; "4.79" (15 pt) neben "2" "." "29" darf nicht verschmelzen
+        items = [(30, 100, 'Frosta Pfannengerichte', 9, True), (30, 112, '400 - 500 g', 8, False), (30, 124, '1 kg = 5,72 - 4,58', 8, False),
+                 (100, 200, '2', 64, True), (125, 195, '.', 34, True), (128, 172, '29', 34, True), (140, 200, '4.79', 15, True)]
+        items += [(20, 700 + i * 8, 'Kleingedrucktes ' * 8, 5, False) for i in range(12)]
+        (o,) = offers(page_with(items))
+        self.assertEqual((o['preis_cent'], o['streichpreis_cent']), (229, 479))
+
+    def test_multibuy_hint_is_no_item(self):
+        doc = page_with([(30, 100, 'BÄCKERKRÖNUNG Karottenkrüstchen', 9, True), (30, 112, 'je 3 Stück', 8, False),
+                         (30, 124, 'Einzelpreis', 8, False), (30, 136, 'je Stück 0.49', 8, False),
+                         (30, 160, '3 KAUFEN', 12, True), (30, 172, 'ENTSPRICHT 0.33 JE STÜCK', 7, True),
+                         (170, 160, '1.00', 30, True)])
+        result = offers(doc)
+        self.assertEqual([(o['preis_cent'], o['name'].split()[0]) for o in result], [(100, 'BÄCKERKRÖNUNG')])
+
+    def test_superscript_in_unit_is_no_app_footnote(self):
+        # ALDI: "Rolle (m² = 0.28)" neben dem Preis; Fußnote "2 x sehr gut … App Bonus" ist keine App-Fußnote
+        doc = page_with([(30, 100, 'HOME CREATION', 8, False), (30, 114, 'Geschenkpapier', 12, True),
+                         (30, 126, 'Rolle (m', 8, False), (62, 123, '2', 4.7, False), (64, 126, ' = 0.28)', 8, False),
+                         (90, 150, '0.99', 30, True), (20, 790, '2 x sehr gut (937 Punkte). 3. App Bonus für Jahres-Paket', 5, False)])
+        (o,) = offers(doc)
+        self.assertEqual((o['preis_cent'], o['app_preis_cent']), (99, None))
+
+    def test_quantity_badge_is_not_the_name(self):
+        doc = page_with([(30, 90, '240 g', 19, True), (30, 104, 'CURRYSTAR', 10, False), (30, 120, 'Currywurst XXL', 15, False),
+                         (30, 132, 'Rostbratwurst; 240-g-Packung (kg = 6.21)', 8, False), (200, 140, '1.49', 30, True)])
+        (o,) = offers(doc)
+        self.assertTrue(o['name'].startswith('CURRYSTAR'), o['name'])
+        self.assertIn('rechenprobe', o['pruefungen'])
+
+    def test_lidl_plus_label_belongs_to_the_price_below(self):
+        doc = page_with([(30, 100, 'SILVERCREST', 9, True), (30, 112, 'Gusseisen-Pizzaplatte', 9, True), (30, 124, 'Je Stück', 8, False),
+                         (200, 70, '-35%', 14, True), (250, 70, '19.99', 8, False), (200, 100, '12.99', 22, True),
+                         (200, 118, 'Mit Lidl Plus', 8, True), (200, 130, '-50%', 14, True), (200, 165, '9.99', 30, True)])
+        (o,) = offers(doc)
+        self.assertEqual((o['preis_cent'], o['app_preis_cent'], o['streichpreis_cent']), (1299, 999, 1999))
+
+    def test_repeated_badge_and_headline_are_no_descriptions(self):
+        doc = page_with([(250, 60, 'Traditionelle Backkunst.', 22, True), (250, 84, 'Lecker und günstig', 18, True),
+                         (30, 200, 'Romana Salatherzen', 8, True), (30, 210, 'Kl. I, je 2-Stück-Packung', 7, False),
+                         (130, 170, '0.79', 22, True),
+                         (30, 400, 'Aus Schleswig-Holstein', 7, True), (130, 420, '0.69', 22, True),
+                         (30, 460, 'Deutscher Weißkohl', 8, True), (30, 470, 'Kl. I, je kg', 7, False),
+                         (30, 600, 'Aus Schleswig-Holstein', 7, True), (130, 620, '0.99', 22, True),
+                         (30, 660, 'Deutscher Wirsing', 8, True), (30, 670, 'Kl. I, je kg', 7, False)])
+        names = {o['preis_cent']: o['name'] for o in offers(doc)}
+        self.assertTrue(names[79].startswith('Romana'), names)
+        self.assertTrue(names[69].startswith('Deutscher Weißkohl'), names)
+        self.assertTrue(names[99].startswith('Deutscher Wirsing'), names)
+
+
+class KauflandPostleitzahl(unittest.TestCase):
+    def test_retailer_specific_postcode_is_accepted(self):
+        from beschaffung import portale
+        brochures = [{'haendler': 'Kaufland', 'plz': '21339', 'titel': 'Angebote ab 23.11.', 'url': 'u', 'gueltig_bis': '2099-01-01'}]
+        self.assertEqual(portale.select_for_retailer(brochures, ['Kaufland'], {'21354'}), [])
+        self.assertEqual(len(portale.select_for_retailer(brochures, ['Kaufland'], {'21354', '21339'})), 1)
+        import json
+        config = json.loads((ROOT / 'beschaffung/quellen.json').read_text())
+        self.assertIn('21339', config['haendler']['KAUFLAND']['plz'])

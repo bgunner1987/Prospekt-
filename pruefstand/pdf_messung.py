@@ -42,16 +42,19 @@ def evaluate(pdf_dir, reference):
     from angebote.pdfleser import read_document
     by_doc = {}
     for page in reference['seiten']:
-        by_doc.setdefault(page['haendler'], []).append(page['seite'])
+        name = page.get('datei') or reference['dateien'][page['haendler']]
+        by_doc.setdefault((page['haendler'], name), []).append(page['seite'])
     results = {}
-    for retailer, numbers in by_doc.items():
-        doc = fitz.open(Path(pdf_dir) / reference['dateien'][retailer])
-        results[retailer] = {p['seite']: p for p in read_document(doc, numbers, retailer)['seiten']}
+    for (retailer, name), numbers in by_doc.items():
+        doc = fitz.open(Path(pdf_dir) / name)
+        for p in read_document(doc, numbers, retailer)['seiten']:
+            results.setdefault(retailer, {})[(name, p['seite'])] = p
     counts = dict(richtig_bestaetigt=0, richtig_unsicher=0, feldfehler=0, fehlend=0, fehlend_grafik=0,
                   stiller_fehler=0, falsch_unsicher=0, referenz=0, ausgabe_bestaetigt=0)
     details = []
     for page in reference['seiten']:
-        out = [r for o in results[page['haendler']][page['seite']]['angebote'] for r in rows_of(o)]
+        name = page.get('datei') or reference['dateien'][page['haendler']]
+        out = [r for o in results[page['haendler']][(name, page['seite'])]['angebote'] for r in rows_of(o)]
         used = set()
         for ref in page['angebote']:
             if ref.get('sammel'):

@@ -301,7 +301,7 @@ def load_config(state, sources_path=None):
             base['start'] = list(dict.fromkeys(list(extra['start']) + base.get('start', [])))
         if extra.get('hosts'):
             base['hosts'] = list(dict.fromkeys(base.get('hosts', []) + list(extra['hosts'])))
-        for key in ('aktiv', 'erkennung', 'namen', 'ausschluss', 'min_seiten', 'max_anfragen', 'tiefe', 'max_prospekte', 'min_bildhoehe'):
+        for key in ('aktiv', 'erkennung', 'namen', 'ausschluss', 'min_seiten', 'max_anfragen', 'tiefe', 'max_prospekte', 'min_bildhoehe', 'plz'):
             if key in extra:
                 base[key] = extra[key]
     for key in ('standort', 'portale'):
@@ -349,7 +349,8 @@ def _run(state, sources_path, only, fitz, fetcher_factory, today, log):
         # Kandidat: (adresse, pdf-bytes, prospektseite, zusatz). Sonderprospekte werden verworfen.
         candidates = []
         names = source.get('namen') or [retailer]
-        hits = portale.select_for_retailer(portal_brochures, names, postcodes, None, exclude)
+        # Händler ohne Filiale am Ort: zusätzliche Postleitzahlen je Händler (z. B. Kaufland Lüneburg)
+        hits = portale.select_for_retailer(portal_brochures, names, postcodes | set(source.get('plz') or []), None, exclude)
         entry['portal'] = [{k: b.get(k) for k in ('quelle', 'titel', 'seiten', 'gueltig_von', 'gueltig_bis', 'markt', 'url')} for b in hits]
         portal_fetcher = (fetcher_factory or Fetcher)(list(dict.fromkeys(hosts + _portal_hosts(config))), max_requests=4 * len(hits) + 4)
         for b in hits:

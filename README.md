@@ -1,4 +1,4 @@
-# Angebotsfinder 0.8.0 – Angebotstabelle direkt aus den Prospekt-PDFs
+# Angebotsfinder 0.8.1 – Angebotstabelle direkt aus den Prospekt-PDFs
 
 Der Server-Pi ruft die aktuellen Prospekte selbst ab (örtliche Zeitungsbeilagen), archiviert sie und wählt je Händler
 3 Angebotsseiten aus. Die Angebote werden **direkt aus der Textebene der Original-PDFs** gelesen: Preise, Namen, Mengen
@@ -22,16 +22,17 @@ Preis, App-/Kartenpreis, Streichpreis/UVP, Rabatt, Grundpreis, Gültigkeit, Stat
 * **offen für die Bildprüfung**: Preise, die im PDF nur als Grafik gesetzt sind (z. B. große Aktionspfeile), und
   Seiten ohne Textebene.
 
-Gemessen an echten Seiten der KW48 (REWE, PENNY, EDEKA, Kaufland, Lidl; 213 Angebote, von Hand am Seitenbild geprüft):
-98,5 % gefunden, 0 stille Fehler (falsch, aber bestätigt), rund 77 % automatisch bestätigt.
+Gemessen an echten Seiten der KW48 (REWE, PENNY, EDEKA, Kaufland, Lidl, ALDI Nord; 283 Angebote, von Hand am
+Seitenbild geprüft): rund 99 % gefunden, 0 stille Fehler (falsch, aber bestätigt), rund 77 % automatisch bestätigt.
+Die erste Pi-Tabelle (0.8.0) hatte auf 10 neuen Seiten noch 4 stille Fehler; siehe CHANGELOG.
 
 Seitenauswahl: Standard 3 Angebotsseiten je Händler (über den Prospekt verteilt). Alle Seiten:
 `{"auswahl": {"modus": "alle"}}` in `~/angebotsfinder-mehrseiten-060/zustand/quellen-eigene.json`.
 
 ## Versionen
 
-Jedes ausgelieferte Paket hat eine eigene Versionsnummer: `Angebotsfinder_0.8.0.zip`, danach 0.8.1 usw.
-Startseite, Webansicht und Terminal zeigen Version und Paketkennung (z. B. „0.8.0 · Paket 1a2b3c4d“), daran ist
+Jedes ausgelieferte Paket hat eine eigene Versionsnummer: `Angebotsfinder_0.8.1.zip`, danach 0.8.2 usw.
+Startseite, Webansicht und Terminal zeigen Version und Paketkennung (z. B. „0.8.1 · Paket 1a2b3c4d“), daran ist
 erkennbar, welches Paket gerade läuft. Jedes Paket wird in einen eigenen Ordner
 `~/angebotsfinder-mehrseiten-060/<Version>-<Prüfsumme>` entpackt; `~/angebotsfinder-mehrseiten-060/aktuell` zeigt
 immer auf das zuletzt gestartete Paket.

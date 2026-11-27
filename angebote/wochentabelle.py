@@ -137,7 +137,8 @@ CHECKS = {'rechenprobe': 'Menge × Grundpreis = Preis', 'eindeutige_lage': 'eind
           'preis_im_variantentext': 'Preis im Variantentext'}
 REASONS = {'zuordnung_knapp': 'Zuordnung nicht eindeutig', 'rechenprobe_widerspricht': 'Grundpreis passt nicht',
            'rabatt_passt_nicht': 'Rabatt passt nicht', 'streichpreis_nicht_hoeher': 'Streichpreis nicht höher',
-           'keine_beschreibung': 'keine Beschreibung gefunden', 'ab_preis_passt_nicht_zu_varianten': 'ab-Preis passt nicht zu Varianten'}
+           'keine_beschreibung': 'keine Beschreibung gefunden', 'normalpreis_fehlt': 'nur App-/Kartenpreis gelesen',
+           'variante_ueber_beschriftung': 'Variante aus Bildbeschriftung', 'ab_preis_passt_nicht_zu_varianten': 'ab-Preis passt nicht zu Varianten'}
 
 
 def to_html(table, open_items, summary):

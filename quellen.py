@@ -3,6 +3,7 @@
 Existing projects are searched read-only. Accepted source copies, dependencies,
 and derived pages are written exclusively inside this run's state directory.
 """
+import datetime
 import hashlib
 import html
 from html.parser import HTMLParser
@@ -820,6 +821,11 @@ def prepare_weekly_sources(code_root, state, progress=None, fetch=None, engine_f
             _emit(progress, "Kein neuer Prospekt abrufbar · Abrufprotokoll in archiv/letzter-abruf.json",
                   weekly_fetch={r: e["status"] for r, e in report.get("haendler", {}).items()})
             return None
+        # Prospekte der laufenden Woche haben Vorrang: Hat ein Händler einen heute gültigen Prospekt, werden seine
+        # schon veröffentlichten Prospekte der Folgewoche für diese Auswahl nicht herangezogen.
+        today = (os.environ.get("AF_HEUTE") or datetime.date.today().isoformat())[:10]
+        current = {p["retailer"] for p in job["seiten"] if (p.get("valid_from") or "") <= today <= (p.get("valid_to") or "9999")}
+        job = dict(job, seiten=[p for p in job["seiten"] if p["retailer"] not in current or (p.get("valid_from") or "") <= today])
         used = {(p["pdf_sha256"], p["pdf_page_1based"]) for p in _json(state / "verwendete-seiten.json", [])}
         choice = config.get("auswahl", {})
         if engine_factory is None:

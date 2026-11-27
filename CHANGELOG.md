@@ -1,3 +1,32 @@
+# Änderungen 0.8.0 → 0.8.1
+
+Erste echte Pi-Tabelle (0.8.0, KW48) am Seitenbild geprüft: Auf den 10 Seiten, die der Pi neu ausgewählt hatte
+(ALDI, EDEKA, Lidl, PENNY), waren 54 von 70 Angeboten richtig, 4 Zeilen falsch und trotzdem bestätigt, 16 fehlten.
+Alle Ursachen sind allgemein behoben; dieselben Seiten jetzt: 70 von 70 richtig, 0 stille Fehler, 76 % bestätigt.
+
+* Kaufland fehlte: Die nächste Filiale (Lüneburg, PLZ 21339) lag außerhalb der Ort-Postleitzahl. → zusätzliche
+  Postleitzahlen je Händler (`plz` in quellen.json / quellen-eigene.json), für Kaufland eingetragen.
+* EDEKA S. 28: Bei viel Kleingedrucktem wurde der durchgestrichene Preis „4.79“ zum Hauptpreis „2.29“ gezählt;
+  7 von 8 Angeboten fehlten. → ein vollständiger Betrag wird nie mit anderen Preisstücken verbunden; ein deutlich
+  kleinerer Betrag direkt am Hauptpreis ist dessen Streich-/Vergleichspreis.
+* PENNY „3 KAUFEN – entspricht 0.33 je Stück“ und „Einzelpreis je Stück 0.49“ wurden als Artikel bestätigt.
+  → Mehrkauf- und Einzelpreis-Hinweise sind keine Artikel; Preisplaketten sind keine Beschreibung.
+* Werbeüberschriften („Traditionelle Backkunst.“) und mehrfach gesetzte Plaketten („Aus Schleswig-Holstein“,
+  „Kühlregal“) werden nicht mehr als Produktbeschreibung genommen.
+* Lidl „Mit Lidl Plus“ steht zwischen Normalpreis 12.99 und App-Preis 9.99 und wurde dem falschen Preis
+  zugeordnet (Pizzaplatte „9.99“ bestätigt). → die Plakette gehört zum Preis darunter bzw. rechts davon.
+* ALDI: Die hochgestellte 2 in „m² = 0.28“ galt als App-Fußnote (Backform „2.99, App 0.99“; das Geschenkpapier
+  fehlte). → Fußnoten nur als eigenständiges Zeichen am Preis und nur mit echtem App-Fußnotentext.
+* ALDI: Mengenplaketten „240 g“, „12 Stück“ wurden als Produktname genommen. → stehen jetzt in der Beschreibung.
+* Kacheln: auch umrandete Kästen und große Hintergrundbilder (ganze Spalten) trennen Angebote; ein Preis, der
+  am Rand seines Textkastens hängt, gehört zu diesem Kasten.
+* Varianten mit Bildbeschriftung über dem Preis und gemeinsamem Text (Lidl „Gusseisenbräter 29.99“ /
+  „Gusseisentopf, Servierpfanne 29.99“ zu „SILVERCREST Gusseisen-Kochgeschirr“).
+* Rahmen ohne fett gesetzten Namen (Bildbeschriftungen) werden nachrangig zugeordnet.
+* Seitenauswahl: Prospekte der laufenden Woche haben Vorrang vor bereits veröffentlichten Folgewochen-Prospekten.
+* Messung (`pruefstand/pdf_messung.py`): Entwicklung 135 Angebote, zurückgehalten 78, Pi-Seiten 70 – jeweils
+  0 stille Fehler; gefunden 98,5 % / 98,7 % / 100 %; automatisch bestätigt 79 % / 76 % / 76 %.
+
 # Änderungen 0.7.1 → 0.8.0
 
 Neuer Hauptweg: Die Angebote werden direkt aus der **Textebene der Prospekt-PDFs** gelesen statt per Bild-OCR.
