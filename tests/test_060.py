@@ -280,16 +280,28 @@ class WeeklyFetchTests(unittest.TestCase):
         self.run_week()
         result = quellen.prepare_weekly_sources(ROOT, self.state, None, fetch=lambda *a, **k: {'haendler': {}}, engine_factory=FakeOCR)
         self.assertEqual(result['mode'], 'weekly_download')
-        # Standard 'alle': alle Angebotsseiten (PENNY 8 - Titel - Rezeptseite = 6, LIDL 5 Bildseiten).
-        self.assertEqual(len(result['pages']), 11)
+        # Standard 'stichprobe': je Händler 3 Angebotsseiten (nie Titel- oder Rezeptseite).
+        self.assertEqual(len(result['pages']), 6)
         penny = sorted(p['page'] for p in result['pages'] if p['retailer'] == 'PENNY')
-        self.assertEqual(penny, [2, 3, 5, 6, 7, 8], 'Titel- und Rezeptseite ohne Preise dürfen nicht gewählt werden')
+        self.assertEqual(len(penny), 3)
+        self.assertFalse({1, 4} & set(penny), 'Titel- und Rezeptseite ohne Preise dürfen nicht gewählt werden')
         files = sorted(p.name for p in (self.state / 'work/inputs').glob('seite-*.jpg'))
-        self.assertEqual(len(files), 11)
+        self.assertEqual(len(files), 6)
         plan = json.loads((self.state / 'selected-sources-plan.json').read_text())
         self.assertTrue(plan['selection_frozen_before_inference'])
         again = quellen.prepare_weekly_sources(ROOT, self.state, None, fetch=lambda *a, **k: self.fail('kein erneuter Abruf'), engine_factory=FakeOCR)
         self.assertEqual([p['sha256'] for p in again['pages']], [p['sha256'] for p in result['pages']])
+
+
+    def test_weekly_sources_all_pages_via_own_config(self):
+        import quellen
+        self.run_week()
+        (self.state / 'quellen-eigene.json').write_text(json.dumps({'auswahl': {'modus': 'alle'}}))
+        result = quellen.prepare_weekly_sources(ROOT, self.state, None, fetch=lambda *a, **k: {'haendler': {}}, engine_factory=FakeOCR)
+        # 'alle': alle Angebotsseiten (PENNY 8 - Titel - Rezeptseite = 6, LIDL 5 Bildseiten).
+        self.assertEqual(len(result['pages']), 11)
+        penny = sorted(p['page'] for p in result['pages'] if p['retailer'] == 'PENNY')
+        self.assertEqual(penny, [2, 3, 5, 6, 7, 8])
 
 
 class LinkExtractionTests(unittest.TestCase):

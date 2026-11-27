@@ -312,6 +312,9 @@ def load_config(state, sources_path=None):
             config[key] = merged
     if isinstance(own.get('webangebote'), dict):
         config['webangebote'] = dict(config.get('webangebote') or {}, **own['webangebote'])
+    if isinstance(own.get('auswahl'), dict):
+        # z. B. {"auswahl": {"modus": "alle"}} für die vollständige Wochendatenbank statt der Stichprobe
+        config['auswahl'] = dict(config.get('auswahl') or {}, **own['auswahl'])
     if own.get('viewer_hosts'):
         config['viewer_hosts'] = list(dict.fromkeys(config.get('viewer_hosts', []) + list(own['viewer_hosts'])))
     return config

@@ -811,7 +811,7 @@ def prepare_weekly_sources(code_root, state, progress=None, fetch=None, engine_f
     if plan is None:
         sys.path.insert(0, str(code_root))
         from beschaffung import woche
-        config = _json(code_root / "beschaffung" / "quellen.json", {})
+        config = woche.load_config(state, code_root / "beschaffung" / "quellen.json")
         _emit(progress, "Aktuelle Prospekte der Händler selbstständig abrufen")
         report = (fetch or woche.run)(state, log=lambda text: _emit(progress, text))
         fitz_density = _fitz(code_root, state, progress)

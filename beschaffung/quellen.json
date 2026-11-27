@@ -191,11 +191,11 @@
     "zeitzone": "Europe/Berlin"
   },
   "auswahl": {
-    "modus": "alle",
+    "modus": "stichprobe",
     "seiten_je_haendler": 3,
     "nur_angebotsseiten": true,
     "mindestpreise_je_seite": 4,
-    "_modi": "alle = sämtliche neuen Seiten der normalen Wochenprospekte (Standard, für die vollständige Angebotsdatenbank); stichprobe = je Händler seiten_je_haendler Angebotsseiten (Bewertungslauf). Seiten ohne Preise werden in beiden Modi übersprungen."
+    "_modi": "stichprobe = je Händler seiten_je_haendler Angebotsseiten, über den Prospekt verteilt (Standard, solange die Erkennung eingemessen wird; ein Lauf dauert so Stunden statt Tage); alle = sämtliche neuen Seiten der normalen Wochenprospekte (vollständige Angebotsdatenbank). Umschalten ohne neues Paket: {\"auswahl\": {\"modus\": \"alle\"}} in zustand/quellen-eigene.json. Seiten ohne Preise werden in beiden Modi übersprungen."
   },
   "viewer_hosts": [
     "publitas.com",

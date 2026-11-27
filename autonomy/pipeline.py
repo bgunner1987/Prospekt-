@@ -95,6 +95,11 @@ def analyse(root, state):
         seed=read(root/'seed/ocr-merged'/('seite-'+str(i)+'.json'),{})
         if seed and seed.get('source_sha256')!=p['image']:raise ValueError('Detail-OCR passt nicht zum Original')
         extra=list(seed.get('lines',[]))
+        # Textebene des Original-PDFs (exakter Text mit Wortpositionen), sofern vorhanden. Sie zählt nicht als
+        # unabhängige OCR; ledger.inventory lässt sie erst gelten, wenn die OCR sie auf dieser Seite bestätigt.
+        native=read(root/'seed/native-text'/('seite-'+str(i)+'.json'),{})
+        if native and native.get('source_sha256')!=p['image']:raise ValueError('Textebene passt nicht zum Original')
+        extra+=list(native.get('lines',[]))
         for path in sorted((root/'recorded056/ocr-checkpoints').glob(p['id']+'-*.json'))+sorted((state/'ocr-checkpoints').glob(p['id']+'-*.json')):
             item=read(path)
             if item['job']['source_sha256']!=p['image']:raise ValueError('OCR-Speicherpunkt gehört zu einem anderen Bild')

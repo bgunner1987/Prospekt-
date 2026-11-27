@@ -702,7 +702,10 @@ def analyse_page(page, baseline, extra_lines=(), vision=()):
     from .textnorm import normalize_lines,assemble_superscripts
     lines=expand_lines(list(baseline['lines'])+assemble_superscripts(normalize_lines(list(extra_lines)),body))
     prices,ignored=inventory(lines,page.get('prices',[]),page['id'],body,page['image'])
+    from .textebene import apply_prices,apply_descriptions
+    textlayer=apply_prices(prices,lines)
     descriptions,rejected=select_descriptions(page['descriptions'],page,lines)
+    descriptions=apply_descriptions(descriptions,rejected,lines,textlayer)
     from .graph import prepare_containers,establish_roles,physical_groups,bind_slots,finish_graph
     prepare_containers(page,baseline,prices,descriptions)
     local_labels(prices,lines,page['width'],body)
@@ -763,6 +766,7 @@ def analyse_page(page, baseline, extra_lines=(), vision=()):
     anchors={a['id'] for a in page.get('prices',[]) if a.get('origin')=='large_anchor'}
     retained={x for p in prices for x in p['original_anchor_ids']}
     page['global_assignment_changes']=assignment_changes
+    page['textebene']=textlayer
     page.update(prices=prices,descriptions=descriptions,rows=rows,ignored_texts=rejected,
                 ignored_numeric_texts=ignored,obligations=obligations,vision_corrections=changes,
                 unlinked_prices=[p['id'] for p in prices if p['role'] not in ('unit_price','deposit','other') and not p.get('description_id') and not p.get('duplicate_of')],
