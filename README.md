@@ -187,6 +187,13 @@ wenige MB, zum Verschicken gedacht). Die **Vollversion** mit allen Seitenbildern
 Quell-PDFs gibt es unter derselben Adresse mit `download-voll.zip` statt `download.zip` (bei vielen Seiten über 1 GB).
 SSH-Verbindungsdaten und Passwörter gehören nicht zum Diagnoseexport.
 
+## Laufzeit bei allen Angebotsseiten
+
+Mit der Standardauswahl „alle“ verarbeitet ein Lauf sämtliche Angebotsseiten der Woche (bei REWE, EDEKA, PENNY, Lidl
+und ALDI Nord etwa 200–300 Seiten). OCR mit sieben Ansichten je Seite, lokale Nachprüfung und anschließend die zwei
+Bildmodelle auf dem Jetson brauchen dafür viele Stunden; der Fortschritt steht auf der Webseite. Der Jetson-Auftrag
+wird dateiweise übertragen und entpackt (Grenze 1,2 GB, der Jetson prüft vorher seinen freien Speicher).
+
 ## Nachtbetrieb
 
 Unverändert gegenüber 0.5.9: Das Paperless-Fenster **01:55 bis 04:15 Uhr** (Europe/Berlin), weitere bekannte

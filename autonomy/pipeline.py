@@ -60,7 +60,16 @@ def _failed_page(page, baseline, exc):
     where=f'{Path(frames[-1].filename).name}:{frames[-1].lineno}' if frames else '?'
     error={'art':type(exc).__name__,'fehler':str(exc)[:500],'ort':where,'traceback':traceback.format_exc()[-4000:]}
     empty=dict(page,descriptions=[],prices=[],objects=[],container_candidates=[])
-    n=analyse_page(empty,{'lines':[],'text_height':baseline.get('text_height',40)},[],[])
+    try:
+        n=analyse_page(empty,{'lines':[],'text_height':baseline.get('text_height',40)},[],[])
+    except Exception:
+        # Auch die leere Auswertung scheitert: feste Minimalseite mit derselben Struktur.
+        n={k:page.get(k) for k in ('id','image','width','height','retailer','printed_page','metadata') if k in page}
+        n.update(objects=[],container_candidates=[],descriptions=[],prices=[],evidence_graph={},global_assignment_changes=[],
+                 rows=[],ignored_texts=[],ignored_numeric_texts=[],obligations=[],vision_corrections=[],unlinked_prices=[],
+                 coverage={'price_occurrences':0,'sale_occurrences':0,'auto_validated':0,'pending':0,'descriptions':0,
+                           'original_anchors':0,'original_anchors_retained':0,'original_anchors_lost':[],'by_role':{},
+                           'physical_price_groups':0,'independent_ocr_families':[]})
     n['analysefehler']=error
     n.setdefault('obligations',[]).append({'id':page['id']+'-analysefehler','kind':'analysefehler',
                                            'box':[0,0,page.get('width',0),page.get('height',0)],
@@ -148,16 +157,28 @@ def analyse(root, state):
         for key in ('candidates','legacy','views','issues'):n.pop(key,None)
         report['pages'].append(n)
     from .variants import attach
-    report['pages']=[attach(p) for p in report['pages']]
+    from .assignment import contradictions,apply_contradictions
+    from .belege import attach_evidence
+    finished=[]
     for page in report['pages']:
-        for group in page['variant_groups']:
-            for variant in group['variants']:
-                if variant['status']!='auto_validated':
-                    page['obligations'].append({'id':variant['id'],'kind':'variant','box':variant['box'],'reasons':variant['checks']})
-        from .assignment import contradictions,apply_contradictions
-        apply_contradictions(page,contradictions(page))
-        from .belege import attach_evidence
-        attach_evidence(page)
+        try:
+            page=attach(page)
+            for group in page['variant_groups']:
+                for variant in group['variants']:
+                    if variant['status']!='auto_validated':
+                        page['obligations'].append({'id':variant['id'],'kind':'variant','box':variant['box'],'reasons':variant['checks']})
+            apply_contradictions(page,contradictions(page))
+            attach_evidence(page)
+        except Exception as exc:
+            # Wie oben: eine Seite mit Programmfehler bleibt offen, der Lauf geht weiter.
+            page=_failed_page(page,{'lines':[],'text_height':40},exc)
+            page.update(attach(page) if 'variant_groups' not in page else {})
+            page.setdefault('widersprueche',[])
+            try:attach_evidence(page)
+            except Exception:pass
+        finished.append(page)
+    report['pages']=finished
+    for page in report['pages']:
         page['coverage']['pending']=len(page['obligations'])
         page['coverage']['auto_validated']=sum(p['status']=='auto_validated' for p in page['prices'])
         page['coverage']['contradictions']=len(page['widersprueche'])

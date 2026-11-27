@@ -156,3 +156,32 @@ class Workflow(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+
+
+class PageFailureIsolation(unittest.TestCase):
+ """0.7.1: Ein Programmfehler auf einer Seite hält nicht den ganzen Lauf an."""
+ def setUp(self):
+  self.temp=tempfile.TemporaryDirectory();self.state=Path(self.temp.name)/'state'
+  self.root=synthetic_work(self.state);initialize(self.root,self.state)
+ def tearDown(self):self.temp.cleanup()
+ def run_with(self,module,name,target_page):
+  import importlib
+  from unittest.mock import patch
+  mod=importlib.import_module(module);original=getattr(mod,name)
+  def flaky(page,*a,**k):
+   if page.get('id')==target_page:raise ValueError("invalid literal for int() with base 10: '-'")
+   return original(page,*a,**k)
+  with patch.object(mod,name,flaky):return analyse(self.root,self.state)
+ def test_failure_in_page_analysis(self):
+  first=read(self.root/'seed/observations.json')['pages'][0]['id']
+  report=self.run_with('autonomy.pipeline','analyse_page',first)
+  self.assertEqual(len(report['pages']),9)
+  self.assertEqual([e['id'] for e in report['seiten_mit_analysefehler']],[first])
+  self.assertIn('analysefehler',[o['kind'] for o in report['pages'][0]['obligations']])
+  self.assertTrue(any(p['prices'] for p in report['pages'][1:]),'andere Seiten normal ausgewertet')
+ def test_failure_in_page_postprocessing(self):
+  first=read(self.root/'seed/observations.json')['pages'][1]['id']
+  report=self.run_with('autonomy.assignment','contradictions',first)
+  self.assertEqual(len(report['pages']),9)
+  self.assertEqual([e['id'] for e in report['seiten_mit_analysefehler']],[first])
+  self.assertGreater(report['totals']['pending'],0)
