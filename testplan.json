@@ -1,5 +1,5 @@
 {
-  "algorithm_sha256": "5c6f6c12eb784240acbffb21ad65f3c872b6b31dfd66671e5c0fc0f03898e3ca",
+  "algorithm_sha256": "267e2500981e77cc7efa199fc8498e101d8f4ab2e45d81e5ec675fb28a701956",
   "execution": {
     "overnight_authorized": true,
     "paperless_windows": [
@@ -35,7 +35,7 @@
     "beschaffung/portale.py": "b27460aaa8582ae6bda194d6ab2cf1ee37cc21bca0222dc02dc64aac25fbfde1",
     "beschaffung/woche.py": "6ead8e7f173ee2a643322414764518c01645640c394c89a7e679e18302ee922e",
     "beschaffung/zeitplan.py": "ab6c53f1f8fa25ad11acc4032096e7a6a83b067be2fd49cd5942017b6a871774",
-    "build.py": "935942fc7c7715fa94b440ee989657ccff0c73a393fa80b897978af03c935d3f",
+    "build.py": "0a67ae102eb9991712f54b8f6135fd5b1796065fa576070f0a4532c9260988b6",
     "client.py": "baca5c00fdf46c207126513a748fcd7c2c0a616646faab086fa3c10588da7278",
     "core/server.py": "3811d42ed35c8abb55b5c21d9af2b850f38ca8858296ddb5e21e655d2af0d377",
     "datenbank.py": "0871e02d1db9c98b837b2dded188d86e3c33e21bd572856c850d13d4e5d9e1a1",

@@ -125,8 +125,8 @@
       "sha256": "ab6c53f1f8fa25ad11acc4032096e7a6a83b067be2fd49cd5942017b6a871774"
     },
     "build.py": {
-      "bytes": 8413,
-      "sha256": "935942fc7c7715fa94b440ee989657ccff0c73a393fa80b897978af03c935d3f"
+      "bytes": 8476,
+      "sha256": "0a67ae102eb9991712f54b8f6135fd5b1796065fa576070f0a4532c9260988b6"
     },
     "client.py": {
       "bytes": 19496,
@@ -346,7 +346,7 @@
     },
     "testplan.json": {
       "bytes": 9672,
-      "sha256": "180ebd4d68b93630b73ffb2f53e076c512318bd42f6fd7a756a6330121f3f446"
+      "sha256": "ce79f91607b91b881453056039eb1d43db25573bd12057046c8f6193e3c5c884"
     },
     "tests/fixtures/seed/baseline.json": {
       "bytes": 1405893,
