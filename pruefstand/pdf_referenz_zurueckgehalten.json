@@ -1,0 +1,52 @@
+{
+  "beschreibung": "Zurückgehaltene Prüfseiten KW48/2026: Referenz nur aus den Seitenbildern abgelesen, bevor der Leser diese Seiten je verarbeitet hat. Nicht zum Einstellen verwenden.",
+  "satz": "zurueckgehalten",
+  "dateien": {"REWE": "REWE-34.pdf", "PENNY": "PENNY-50.pdf", "EDEKA": "EDEKA-29.pdf", "Kaufland": "Kaufland-82.pdf", "Lidl": "Lidl-43.pdf"},
+  "seiten": [
+    {"haendler": "REWE", "seite": 22, "angebote": [
+      {"preis": 79, "name": "schlagsahne"}, {"preis": 119, "name": "blätterteig"}, {"preis": 229, "name": "sauerkirschen"},
+      {"preis": 399, "name": "himbeeren"}, {"preis": 99, "name": "streudekor"}, {"preis": 129, "name": "mandeln"},
+      {"preis": 99, "name": "raspelschokolade"}, {"preis": 119, "name": "kuchenglasur"}, {"preis": 69, "name": "backaroma"},
+      {"preis": 219, "name": "vanillepaste"}, {"preis": 149, "name": "butterstollen"}, {"preis": 299, "name": "stollen konfekt"}]},
+    {"haendler": "REWE", "seite": 30, "angebote": [
+      {"preis": 3999, "name": "plüsch", "alt": 4999}, {"preis": 3499, "name": "puzzle", "alt": 8500},
+      {"preis": 2499, "name": "giant truck", "alt": 3999}, {"preis": 2499, "name": "monster truck", "alt": 4499}]},
+    {"haendler": "PENNY", "seite": 44, "angebote": [
+      {"preis": 229, "name": "marzipan", "app": 199}, {"preis": 169, "name": "schokokugeln"}, {"preis": 149, "name": "reiterbeutel"},
+      {"preis": 349, "name": "christstollen"}, {"preis": 249, "name": "nusstörtchen", "app": 199}, {"preis": 199, "name": "zimtsterne", "alt": 299}]},
+    {"haendler": "PENNY", "seite": 4, "angebote": [
+      {"preis": 129, "name": "champignons"}, {"preis": 399, "name": "clementinen", "alt": 499}, {"preis": 89, "name": "mango"},
+      {"preis": 222, "name": "äpfel"}, {"preis": 249, "name": "weihnachtsstern"}, {"preis": 249, "name": "duftalpenveilchen"},
+      {"preis": 499, "name": "weihnachtswichtel"}]},
+    {"haendler": "EDEKA", "seite": 11, "angebote": [
+      {"preis": 199, "name": "katenmettwurst", "alt": 279}, {"preis": 199, "name": "landgrafenschinken", "alt": 249},
+      {"preis": 99, "name": "brühwurst", "alt": 189}, {"preis": 99, "name": "leberwurst kalbsleber", "alt": 179},
+      {"preis": 149, "name": "bauernfrühstück", "alt": 179}, {"preis": 169, "name": "grillschinken", "alt": 199},
+      {"preis": 149, "name": "pommersche", "alt": 269}, {"preis": 399, "name": "schnitzel", "alt": 459},
+      {"preis": 229, "name": "mettenden", "alt": 269}, {"preis": 249, "name": "fleischalternativen", "alt": 329}]},
+    {"haendler": "EDEKA", "seite": 19, "angebote": [
+      {"preis": 169, "name": "meßmer", "alt": 269, "app": 149}, {"preis": 269, "name": "dallmayr", "alt": 369},
+      {"preis": 199, "name": "jacobs", "alt": 299}, {"preis": 249, "name": "bonne maman", "alt": 449},
+      {"preis": 799, "name": "tchibo", "alt": 999}, {"preis": 59, "name": "croissant", "alt": 69},
+      {"preis": 69, "name": "laugenecke", "alt": 79}, {"preis": 99, "name": "leicht", "alt": 139}]},
+    {"haendler": "Kaufland", "seite": 31, "angebote": [
+      {"preis": 199, "name": "creme-dip", "alt": 249}, {"preis": 49, "name": "rahmjoghurt", "alt": 99},
+      {"preis": 399, "name": "maxi-snack", "app": 349}, {"preis": 129, "name": "culinesse"},
+      {"preis": 169, "name": "heringsfilet", "alt": 219}, {"preis": 169, "name": "knack", "app": 149},
+      {"preis": 199, "name": "badejunge", "app": 179}, {"preis": 59, "name": "kondensmilch"},
+      {"preis": 59, "name": "kaffeemilch", "alt": 75}, {"preis": 299, "name": "magnum", "alt": 449},
+      {"preis": 199, "name": "flammkuchen", "alt": 249}, {"preis": 199, "name": "gemüse"}]},
+    {"haendler": "Kaufland", "seite": 52, "angebote": [
+      {"preis": 199, "name": "frühlings"}, {"preis": 279, "name": "actimel"}, {"preis": 699, "name": "oliven", "alt": 999},
+      {"preis": 279, "name": "duschgel"}, {"preis": 555, "name": "müsli", "alt": 797}, {"preis": 1299, "name": "martini"}]},
+    {"haendler": "Lidl", "seite": 6, "angebote": [
+      {"preis": 19900, "name": "kaffee", "alt": 53999}, {"preis": 1299, "name": "mokka", "alt": 3490},
+      {"preis": 5999, "name": "kaffeepadmaschine", "alt": 9999}, {"preis": 555, "name": "sandwichmaker", "alt": 1299},
+      {"preis": 1299, "name": "isolierbecher", "alt": 3399}, {"preis": 44900, "name": "wischroboter", "alt": 69900}]},
+    {"haendler": "Lidl", "seite": 17, "angebote": [
+      {"preis": 2499, "name": "powerbank", "alt": 3499}, {"preis": 3999, "name": "in-ear", "alt": 7999},
+      {"preis": 3999, "name": "over-ear", "alt": 7999}, {"preis": 3999, "name": "all-in-one", "alt": 7999},
+      {"preis": 4499, "name": "fitness-tracker", "alt": 7490}, {"preis": 10900, "name": "eco tank", "alt": 21999},
+      {"preis": 6999, "name": "lautsprecher", "alt": 8999}]}
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "beschreibung": "Referenz echter Prospektseiten KW48/2026 (Bleckede), von Hand am Seitenbild geprüft. Je Angebot: Preis in Cent, Schlüsselwörter des Namens (alle müssen im erkannten Namen/Text vorkommen), optional Streichpreis/UVP und App-/Kartenpreis. 'grafik': Preis steht nur als Grafik im PDF (nicht in der Textebene). 'sammel': Sammelangebot 'ab ...', dessen Einzelartikel separat aufgeführt sind (wird nicht gewertet).",
+  "satz": "entwicklung",
+  "dateien": {"REWE": "REWE-34.pdf", "PENNY": "PENNY-50.pdf", "EDEKA": "EDEKA-29.pdf", "Kaufland": "Kaufland-82.pdf", "Lidl": "Lidl-43.pdf"},
+  "seiten": [
+    {"haendler": "Kaufland", "seite": 21, "angebote": [
+      {"preis": 99, "name": "zitronen", "alt": 179}, {"preis": 99, "name": "spitzkohl", "alt": 179},
+      {"preis": 179, "name": "champignons", "alt": 229}, {"preis": 199, "name": "cocktailrispentomaten", "alt": 299},
+      {"preis": 129, "name": "zwiebeln", "alt": 149}, {"preis": 199, "name": "spitzpaprika", "alt": 299},
+      {"preis": 59, "name": "kohlrabi", "alt": 79}, {"preis": 279, "name": "speisekartoffeln", "alt": 379},
+      {"preis": 199, "name": "grünkohl", "alt": 299}, {"preis": 99, "name": "rucola", "alt": 129}]},
+    {"haendler": "Kaufland", "seite": 11, "angebote": [
+      {"preis": 149, "name": "spekulatius", "alt": 169}, {"preis": 444, "name": "schnittgrün 1 kg"},
+      {"preis": 799, "name": "schnittgrün 2,5 kg"}, {"preis": 169, "name": "waffelnüsse", "alt": 229},
+      {"preis": 1999, "name": "nordmanntanne holzkreuz"}, {"preis": 2399, "name": "nordmanntanne größe m"},
+      {"preis": 3499, "name": "nordmanntanne größe l"}, {"preis": 4299, "name": "nordmanntanne größe xl"},
+      {"preis": 4799, "name": "nordmanntanne premium"}, {"preis": 299, "name": "lebkuchen", "alt": 459},
+      {"preis": 222, "name": "ferrero stern", "alt": 299, "app": 199}]},
+    {"haendler": "Kaufland", "seite": 42, "angebote": [
+      {"preis": 1999, "name": "kinder-kostüm"}, {"preis": 1499, "name": "perücke"}, {"preis": 799, "name": "sweatpullover"},
+      {"preis": 499, "name": "unterwäsche"}, {"preis": 799, "name": "pyjama"}, {"preis": 299, "name": "socken"},
+      {"preis": 1799, "name": "bettwäsche"}, {"preis": 299, "name": "einkaufstasche"}, {"preis": 799, "name": "schultertasche"},
+      {"preis": 999, "name": "becher"}, {"preis": 499, "name": "gymbag"}, {"preis": 1999, "name": "rucksack"},
+      {"preis": 299, "name": "taschen", "sammel": true}]},
+    {"haendler": "EDEKA", "seite": 15, "angebote": [
+      {"preis": 149, "name": "kerrygold", "alt": 329}, {"preis": 139, "name": "arla", "alt": 269, "app": 99},
+      {"preis": 169, "name": "alpro", "alt": 219}, {"preis": 39, "name": "zott", "alt": 99}, {"preis": 44, "name": "froop", "alt": 79},
+      {"preis": 149, "name": "caffè latte", "alt": 249}, {"preis": 188, "name": "actimel", "alt": 399}]},
+    {"haendler": "EDEKA", "seite": 22, "angebote": [
+      {"preis": 179, "name": "lebkuchen herzen", "alt": 219}, {"preis": 299, "name": "stollenkonfekt", "alt": 349},
+      {"preis": 299, "name": "gelee bananen"}]},
+    {"haendler": "EDEKA", "seite": 4, "angebote": [
+      {"preis": 111, "name": "skyr", "alt": 129}, {"preis": 99, "name": "margarine", "alt": 159}, {"preis": 88, "name": "quark", "alt": 119},
+      {"preis": 449, "name": "lachsfilet", "alt": 599}, {"preis": 99, "name": "toast", "alt": 119}, {"preis": 111, "name": "thunfisch", "alt": 129},
+      {"preis": 59, "name": "pasta", "alt": 69}, {"preis": 199, "name": "walnuss", "alt": 249}]},
+    {"haendler": "REWE", "seite": 18, "angebote": [
+      {"preis": 79, "name": "müllermilch"}, {"preis": 59, "name": "buttermilch"}, {"preis": 199, "name": "mandeldrink"},
+      {"preis": 149, "name": "haferdrink"}, {"preis": 44, "name": "almighurt"}, {"preis": 49, "name": "rahmjoghurt"},
+      {"preis": 149, "name": "skyr"}, {"preis": 139, "name": "caffè latte"}, {"preis": 159, "name": "kerrygold"},
+      {"preis": 149, "name": "monte"}, {"preis": 149, "name": "culinesse"}, {"preis": 129, "name": "rama zum streichen"},
+      {"preis": 249, "name": "mühlenfrikadellen"}, {"preis": 249, "name": "fleischwurst"}, {"preis": 249, "name": "cevapcici"},
+      {"preis": 249, "name": "crispy sticks"}, {"preis": 149, "name": "pingui", "alt": 199, "grafik": true}]},
+    {"haendler": "REWE", "seite": 9, "angebote": [
+      {"preis": 2799, "name": "hochrippensteak"}, {"preis": 649, "name": "ochsen-bäckchen"}, {"preis": 699, "name": "lammhaxe"},
+      {"preis": 1290, "name": "hähnchen-schenkel"}, {"preis": 799, "name": "puten-hackfleisch"}, {"preis": 599, "name": "putenbrust"},
+      {"preis": 649, "name": "cordon bleu"}, {"preis": 499, "name": "hähnchen bucket"}, {"preis": 1499, "name": "rinder-braten"},
+      {"preis": 1199, "name": "spanferkel"}, {"preis": 899, "name": "schweinefilet"}, {"preis": 849, "name": "kasseler"},
+      {"preis": 799, "name": "maishähnchen", "grafik": true}]},
+    {"haendler": "REWE", "seite": 5, "angebote": [
+      {"preis": 199, "name": "koro"}, {"preis": 179, "name": "milka"}, {"preis": 149, "name": "weihnachtsmann"}, {"preis": 99, "name": "lach gummi"},
+      {"preis": 299, "name": "holy"}, {"preis": 129, "name": "lipton"}, {"preis": 399, "name": "gallo"}, {"preis": 949, "name": "aperol"},
+      {"preis": 1399, "name": "mönchshof"}]},
+    {"haendler": "PENNY", "seite": 13, "angebote": [
+      {"preis": 75, "name": "dessert-ei", "alt": 89}, {"preis": 99, "name": "pudding"}, {"preis": 99, "name": "milchreis", "app": 39},
+      {"preis": 59, "name": "buttermilch", "alt": 99}, {"preis": 149, "name": "alpro", "alt": 249}, {"preis": 149, "name": "starbucks", "alt": 249},
+      {"preis": 288, "name": "cookie"}, {"preis": 199, "name": "cremissimo", "alt": 399}, {"preis": 379, "name": "cookie dough", "alt": 499}]},
+    {"haendler": "PENNY", "seite": 38, "angebote": [
+      {"preis": 12900, "name": "wischroboter", "alt": 19900}, {"preis": 499, "name": "abziehlippen", "alt": 1199},
+      {"preis": 3999, "name": "fenstersauger", "alt": 5999}, {"preis": 1199, "name": "spraymopp", "alt": 3995},
+      {"preis": 899, "name": "bodenwischer", "alt": 2995}, {"preis": 399, "name": "kehr-set", "alt": 1995},
+      {"preis": 399, "name": "schwämme", "alt": 1995}, {"preis": 299, "name": "reinigungstücher", "alt": 1295},
+      {"preis": 1499, "name": "78 x l 180"}, {"preis": 899, "name": "78 x l 118"}, {"preis": 499, "name": "58 x l 78"},
+      {"preis": 299, "name": "39 x l 58"}, {"preis": 7999, "name": "teppich-reiniger", "alt": 19999, "app": 6999}]},
+    {"haendler": "PENNY", "seite": 19, "angebote": [
+      {"preis": 179, "name": "barista-dessert"}, {"preis": 69, "name": "dessertcreme"}, {"preis": 149, "name": "pistazien"},
+      {"preis": 199, "name": "crème brûlée"}, {"preis": 129, "name": "chips"}, {"preis": 149, "name": "scrocchi"},
+      {"preis": 199, "name": "gewürz"}, {"preis": 579, "name": "espresso martini"}, {"preis": 259, "name": "punsch"},
+      {"preis": 249, "name": "glühwein"}]},
+    {"haendler": "Lidl", "seite": 22, "angebote": [
+      {"preis": 5999, "name": "gartenwagen", "alt": 15900}, {"preis": 5999, "name": "rasenmäher", "alt": 9999},
+      {"preis": 17900, "name": "gartengerätehaus", "alt": 22900}]},
+    {"haendler": "Lidl", "seite": 11, "angebote": [
+      {"preis": 3499, "name": "schallzahnbürste", "alt": 4999}, {"preis": 1999, "name": "haartrockner", "alt": 4999},
+      {"preis": 2499, "name": "elektrische zahnbürste", "alt": 3799}, {"preis": 1999, "name": "glätteisen", "alt": 4999},
+      {"preis": 2499, "name": "akku-trimmer", "alt": 3999}, {"preis": 1999, "name": "warmluftlockenbürste", "alt": 4999}]},
+    {"haendler": "Lidl", "seite": 33, "angebote": [
+      {"preis": 999, "name": "baraguá", "alt": 1499}, {"preis": 1079, "name": "rumbero", "alt": 1199},
+      {"preis": 2399, "name": "millonario", "alt": 2999}, {"preis": 7999, "name": "old st. croix", "alt": 11999}]}
+  ]
+}
