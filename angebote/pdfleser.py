@@ -26,7 +26,7 @@ VERSION = 'pdfleser-1'
 # ----------------------------------------------------------------------------- Grundbausteine
 
 PRICE_FRAGMENT = re.compile(r'^[\d.,\s\-–—*¹²³⁴⁵]+$')
-MONEY = re.compile(r'(?<![\d.,])(\d{1,4}|[-–])\s?[.,]\s?(\d{2}|[-–]{1,2})(?![\d])')
+MONEY = re.compile(r'(?<![\d,])(?<!\d\.)(\d{1,4}|[-–])\s?[.,]\s?(\d{2}|[-–]{1,2})(?![\d])')  # auch "Pckg.7.99"
 PERCENT = re.compile(r'^\s*[-–]?\s*\d{1,2}\s*%\s*$')
 QTY = re.compile(r'(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?\s*[- ]?\s*(kg|g|mg|l|ml|cl|L|Liter|Gramm)\b', re.I)
 MULTI = re.compile(r'(\d+)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*[- ]?\s*(kg|g|l|ml|cl|L)\b', re.I)
@@ -429,7 +429,7 @@ def build_blocks(lines, body, page_h, page_w=None):
                 continue
             a = union(l['box'] for l in blocks[i])
             overlap = min(a[3], b[3]) - max(a[1], b[1])
-            if 0 <= b[0] - a[2] <= body * 2 and overlap >= (b[3] - b[1]) * .5 and any(l['bold'] for l in blocks[i]):
+            if 0 <= b[0] - a[2] <= body * 3.5 and overlap >= (b[3] - b[1]) * .5 and any(l['bold'] for l in blocks[i]):
                 blocks[i] = blocks[i] + bj
                 del blocks[j]
                 break
@@ -467,8 +467,8 @@ def quantities(text):
         f = Decimal('.001') if u in ('g', 'ml', 'gramm') else Decimal('.01') if u == 'cl' else Decimal('.000001') if u == 'mg' else Decimal(1)
         lo = _dec(m.group(1)) * f
         hi = _dec(m.group(2)) * f if m.group(2) else lo
-        if re.search(r'=\s*$', text[max(0, m.start() - 3):m.start()]) or re.match(r'\s*=', text[m.end():]):
-            continue  # "1 kg =" ist die Bezugsgröße, keine Menge
+        if re.match(r'\s*=', text[m.end():]):
+            continue  # "1 kg =" ist die Bezugsgröße, keine Menge ("Abtropfgewicht = 150 g" ist dagegen eine Menge)
         out.append((lo, hi))
     return out
 
@@ -1005,6 +1005,7 @@ def offers_from(page, prior):
     groups, blocks, pairs, raw = assign(page, prior)
     chains = {gi: [blocks[bi]] for gi, bi in pairs.items()}
     chains = absorb(page, chains)
+    chained_lines = {id(l) for chain in chains.values() for b in chain for l in b['lines']}
     labelled = captions(page)
     parent_of = {}
     for gi, g in enumerate(groups):
@@ -1115,6 +1116,14 @@ def offers_from(page, prior):
                 offer['pruefungen'].append('ab_preis_gleich_guenstigster_variante')
             elif p['cents'] not in [v['cents'] for v in variants]:
                 offer['gruende'].append('ab_preis_passt_nicht_zu_varianten')
+        if not app_price and chain:
+            # Sicherung: Ein "ohne … App"-Preis direkt beim Hauptpreis, der nicht in der Beschreibung gelandet ist,
+            # bedeutet, dass der große Preis vermutlich der App-Preis ist (PENNY Gourmetschinken 1.49 / ohne App 1.89).
+            h = p['box'][3] - p['box'][1]
+            stray = [a for a in page['amounts'] if a['role'] == 'preis_ohne_app' and id(a['line']) not in chained_lines
+                     and gap(a['line']['box'], p['box']) <= h * 4]
+            if stray:
+                offer['gruende'].append('app_hinweis_nicht_zugeordnet')
         if price is None:
             offer['gruende'].append('normalpreis_fehlt')  # nur App-/Kartenpreis lesbar ("Mit Lidl Plus 4 für 2.-")
         offer['status'] = freigabe(offer['pruefungen'], offer['gruende'])

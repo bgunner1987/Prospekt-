@@ -262,3 +262,34 @@ class FundeAusDerZweitenPiTabelle(unittest.TestCase):
         self.assertEqual(L.freigabe(['rechenprobe', 'eindeutige_lage'], []), 'bestaetigt')
         self.assertEqual(L.freigabe(['eindeutige_lage', 'rabatt_passt'], []), 'wahrscheinlich')
         self.assertEqual(L.freigabe(['rechenprobe'], ['zuordnung_knapp']), 'unsicher')
+
+
+@unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+class FundeAusDerDrittenPiTabelle(unittest.TestCase):
+    """Fehlerbilder aus der Pi-Tabelle 0.8.2 (KW48, 14 neue Seiten)."""
+
+    def test_app_price_with_side_column_further_away(self):
+        # PENNY Gourmetschinken: "ohne PENNY / App 1.89" steht 20 pt rechts neben der Beschreibung
+        doc = page_with([(17, 370, 'MÜHLENHOF', 7.5, True), (17, 379, 'Gourmetschinken', 7.5, True), (17, 388, 'Hinterschinken, geräuchert,', 7.5, False),
+                         (17, 397, 'je 150 g', 7.5, False), (17, 406, '(1 kg = 9.93)', 7.5, False),
+                         (128, 390, 'ohne PENNY', 7.5, False), (128, 399, 'App 1.89', 7.5, False), (128, 408, '(1 kg = 12.60)', 7.5, False),
+                         (200, 398, '1.49', 22, True)])
+        (o,) = offers(doc)
+        self.assertEqual((o['preis_cent'], o['app_preis_cent']), (189, 149))
+
+    def test_guard_when_app_hint_cannot_be_attached(self):
+        # Hinweis "ohne PENNY App 1.89" nahe am Preis, aber nicht in der Beschreibung: nie "bestätigt"
+        doc = page_with([(17, 370, 'MÜHLENHOF Gourmetschinken', 7.5, True), (17, 380, 'je 150 g (1 kg = 9.93)', 7.5, False),
+                         (240, 360, 'ohne PENNY App 1.89', 7.5, False), (175, 398, '1.49', 22, True)])
+        result = offers(doc)
+        o = next(o for o in result if o['preis_cent'] in (149, 189))
+        if o['app_preis_cent'] is None:
+            self.assertNotEqual(o['status'], 'bestaetigt', o)
+
+    def test_quantity_after_equals_sign_counts(self):
+        self.assertTrue(L.arithmetic(188, 'je 6 St. = 117 - 129-g-Packg. (1 kg = 14.58 - 16.07)'))
+        self.assertTrue(L.arithmetic(149, 'je 380 g, Abtropfgewicht = 150 g (1 kg = 9.93)'))
+
+    def test_amount_directly_after_abbreviation(self):
+        self.assertEqual([c for c, _, _ in L.money_values('je Pckg.7.99')], [799])
+        self.assertEqual(L.money_values('1.999,00'), [])

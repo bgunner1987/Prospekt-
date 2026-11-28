@@ -1,9 +1,9 @@
 {
   "software": "Angebotsfinder",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "date": "2026-11-26",
   "validation": "automated_checks_required_before_delivery",
-  "test_count": 237,
+  "test_count": 241,
   "tests_command": "python3 -W ignore::DeprecationWarning -B -m unittest discover -s tests -q",
   "previous_version_tests_passing": true,
   "recorded_real_pages_anchor_oracle": "35/35 (sechs echte Altseiten PENNY/REWE/EDEKA)",
@@ -27,7 +27,8 @@
     "0.7.1: Erster echter Pi-Lauf von 0.7.0 brach nach Abruf/Auswahl mit \"invalid literal for int() with base 10: '-'\" ab (Grundpreise wie \"(1 kg = -.89)\"). Behoben und mit dem Original-Fehlerbild getestet; Seitenfehler halten den Lauf nicht mehr an; Kurzdiagnose statt 1,1-GB-Export; Jetson-Auftrag gestreamt (bis 1,2 GB); abgebrochene Läufe geben ihre Seiten wieder frei.",
     "0.8.0: Hauptweg ist die PDF-Textebene; Messung an echten Seiten KW48 siehe pdf_textebene_messung. Bildmodelle (Jetson) prüfen die unsicheren Zeilen noch nicht nach.",
     "0.8.1: Fehler der ersten Pi-Tabelle allgemein behoben; ALDI Nord und Kaufland (Lüneburg) einbezogen.",
-    "0.8.2: bestätigt nur noch mit Rechenprobe; Lage allein ergibt \"wahrscheinlich\"."
+    "0.8.2: bestätigt nur noch mit Rechenprobe; Lage allein ergibt \"wahrscheinlich\".",
+    "0.8.3: App-Hinweis-Sicherung; Messung auf unbekannten Seiten: 1,7 % falsch bestätigt (0.8.2)."
   ],
   "datenstand": "0.6.0",
   "pdf_textebene_messung": {
@@ -54,7 +55,8 @@
       "pruefstand/pdf_referenz.json",
       "pruefstand/pdf_referenz_zurueckgehalten.json",
       "pruefstand/pdf_referenz_pi_kw48.json",
-      "pruefstand/pdf_referenz_pi_kw48_2.json"
+      "pruefstand/pdf_referenz_pi_kw48_2.json",
+      "pruefstand/pdf_referenz_pi_kw48_3.json"
     ],
     "pi_kw48_erste_tabelle_080": {
       "angebote": 70,
@@ -97,6 +99,31 @@
       "wahrscheinlich": 95,
       "unsicher": 80,
       "falsch_bestaetigt": 0
-    }
+    },
+    "pi_kw48_3_erste_tabelle_082": {
+      "angebote": 98,
+      "richtig": 94,
+      "bestaetigt_gesamt": 59,
+      "stille_fehler": 1,
+      "fehlend": 2,
+      "fehlend_grafik": 2
+    },
+    "verlauf_unbekannte_seiten": [
+      {
+        "paket": "0.8.0",
+        "richtig": "54/70",
+        "bestaetigt_falsch": "4/48"
+      },
+      {
+        "paket": "0.8.1",
+        "richtig": "112/128",
+        "bestaetigt_falsch": "5/96"
+      },
+      {
+        "paket": "0.8.2",
+        "richtig": "94/98",
+        "bestaetigt_falsch": "1/59"
+      }
+    ]
   }
 }

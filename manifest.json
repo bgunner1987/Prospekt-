@@ -5,32 +5,32 @@
       "sha256": "210eccb0b0807a8aeeedb2d7657d3daa64980a240b1d92badd27a73fcc167ee5"
     },
     "CHANGELOG.md": {
-      "bytes": 20974,
-      "sha256": "f673e3a98301d9c526be609d4d1d781b921a3452bf6b94ba751130b3053fa87c"
+      "bytes": 22429,
+      "sha256": "159b1db3dfe5489095a38dc5cc210c7066184e3b32f7d401d85e66b4296227cb"
     },
     "README.md": {
       "bytes": 18460,
-      "sha256": "73fa072f610208e549265b2de3a2ebfd5b0f9c26857ba5862ec268c2a99f3d8f"
+      "sha256": "2a64d3d926cbbe29b148c94c6566f772f2b8ca2830216feda40ec67d9df309df"
     },
     "REVIEW.md": {
       "bytes": 7374,
       "sha256": "7be4fd8a2cf2700e86a23272a7483311400c1ed459614e93e43048aeca83183b"
     },
     "VALIDIERUNG.json": {
-      "bytes": 5504,
-      "sha256": "fca5068741aed08d4afab923ee00decd8abf5a51b7f28c27bc2ad542394d1ec9"
+      "bytes": 6208,
+      "sha256": "28ce80d628c307429adfa8833a31fa29da5092b567724e3ffbaa2abea68200d6"
     },
     "angebote/__init__.py": {
       "bytes": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "angebote/pdfleser.py": {
-      "bytes": 58387,
-      "sha256": "dc1d8bc4bf040740e93011978916e9af47fa804092988df7ce1f95919dd8b38f"
+      "bytes": 59095,
+      "sha256": "ddcad7645273c5fbb465125d5a798f590ae24fef6fbd2b2c9f62f3240b332dca"
     },
     "angebote/wochentabelle.py": {
-      "bytes": 12024,
-      "sha256": "027cda040bb31c83d36c4ef88fc6c3ec4264686e97adcf17eb0f1538e4e29f8d"
+      "bytes": 12094,
+      "sha256": "b3c307f3cd0e4e485dbc97a9634eea9275052dc5c5ae317994092158d7a71d32"
     },
     "autonomy/__init__.py": {
       "bytes": 0,
@@ -317,8 +317,8 @@
       "sha256": "47f36ea3a00371785b6aef30c0ed8c890707c378675d9a1b1407e8765a953973"
     },
     "pruefstand/pdf_messung.py": {
-      "bytes": 7180,
-      "sha256": "305ec1b141813fd3b0f28b3e27da5d680b6885967d42974021307b66517f8db0"
+      "bytes": 7620,
+      "sha256": "65f73aa77cc538ed19c284024ab2cd8fe8e4878946965fc5ef3157790b168e43"
     },
     "pruefstand/pdf_referenz.json": {
       "bytes": 7934,
@@ -331,6 +331,10 @@
     "pruefstand/pdf_referenz_pi_kw48_2.json": {
       "bytes": 6791,
       "sha256": "1da54bdc6aa0d4638f8625c4d5b3c610410315faef4ad3c0dfe01373913f4d48"
+    },
+    "pruefstand/pdf_referenz_pi_kw48_3.json": {
+      "bytes": 5767,
+      "sha256": "ba5b18afa41b0d2cf69f181ebdfe23699df6501b19d5e52ce93d5d2b86c30995"
     },
     "pruefstand/pdf_referenz_zurueckgehalten.json": {
       "bytes": 4778,
@@ -354,7 +358,7 @@
     },
     "testplan.json": {
       "bytes": 9672,
-      "sha256": "ac963315c203245ce23297bb1cedae2b3b77b2c4e94ed8aa71034e95d5cb88e9"
+      "sha256": "55fd940b8ecffea0bfc704211ab005a77d721e03f9c4d0012fc9b5028453bd5f"
     },
     "tests/fixtures/seed/baseline.json": {
       "bytes": 1405893,
@@ -433,8 +437,8 @@
       "sha256": "7c3f12138c4d096782c846019590b606cfb7dbcc183b26f54b9414f4a93bf722"
     },
     "tests/test_pdfleser.py": {
-      "bytes": 15874,
-      "sha256": "a422905c6f2ae88a90338c61d64277afc0b65881cead41a9a47b13c4620ff997"
+      "bytes": 17804,
+      "sha256": "eefc97a7c56399c36c8b43ce90eb57a9b8525abfd3468b34309533d956c75386"
     },
     "tests/test_quellen.py": {
       "bytes": 17429,
@@ -450,8 +454,8 @@
     },
     "util.py": {
       "bytes": 5394,
-      "sha256": "055328038c0c8261449e1914f4fe7e9c5c0255dee26d9dc1f15abd95ed43a445"
+      "sha256": "96490c76c89d1a57800be2ed28dc1d31b421b6f5e125418c35e8c6b16cd585c7"
     }
   },
-  "version": "0.8.2"
+  "version": "0.8.3"
 }

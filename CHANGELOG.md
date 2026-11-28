@@ -1,3 +1,26 @@
+# Änderungen 0.8.2 → 0.8.3
+
+Dritte echte Pi-Tabelle (0.8.2, KW48) am Seitenbild geprüft: 14 neue Seiten, 98 Angebote. 94 richtig (95,9 %),
+2 fehlend (Grafikpreise in REWE-Pfeilen), 2 fehlend sonst; von 59 bestätigten Zeilen 1 falsch (1,7 %).
+
+Verlauf auf jeweils unbekannten Seiten (Pi-Tabellen):
+
+| Paket | richtig gefunden | bestätigt, aber falsch |
+|---|---|---|
+| 0.8.0 | 54/70 (77 %) | 4/48 (8,3 %) |
+| 0.8.1 | 112/128 (87,5 %) | 5/96 (5,2 %) |
+| 0.8.2 | 94/98 (95,9 %) | 1/59 (1,7 %) |
+
+* PENNY Gourmetschinken: „ohne PENNY / App 1.89“ steht als eigene Spalte 20 pt neben der Beschreibung und wurde nicht
+  angefügt; der App-Preis 1.49 stand als Normalpreis in der Tabelle (die Rechenprobe passt zum App-Preis).
+  → Seitenspalten bis 3,5 Grundschriftbreiten werden angefügt, und zusätzlich: steht ein „ohne … App“-Preis beim
+  Hauptpreis, der keinem Angebot zugeordnet ist, wird die Zeile nie „bestätigt“.
+* Mengen nach einem Gleichheitszeichen zählen in der Rechenprobe („je 6 St. = 117 - 129-g-Packg.“ Kinder Bueno,
+  „Abtropfgewicht = 150 g“ Böklunder).
+* Beträge direkt hinter einer Abkürzung werden gelesen („je Pckg.7.99“, REWE Staubfilterbeutel fehlte).
+* Messwerkzeug: Namen werden zuerst am Wortanfang gesucht („gesalzen“ trifft nicht „ungesalzen“), dann in Komposita.
+* Stand auf allen fünf Referenzsätzen (509 Angebote): 0 falsch bestätigt; fehlend nur 3 sonstige und 6 Grafikpreise.
+
 # Änderungen 0.8.1 → 0.8.2
 
 Zweite echte Pi-Tabelle (0.8.1, KW48) am Seitenbild geprüft: 13 neue Seiten, 128 Angebote. 112 richtig (87,5 %),

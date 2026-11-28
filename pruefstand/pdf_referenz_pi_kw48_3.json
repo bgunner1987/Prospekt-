@@ -1,0 +1,58 @@
+{
+  "beschreibung": "Dritte Pi-Auswahl (0.8.2, KW48): 14 zuvor nie gesehene Seiten, am Seitenbild geprüft. Erste Messung = Pi-Tabelle 0.8.2.",
+  "satz": "pi_kw48_3",
+  "dateien": {"EDEKA": "EDEKA-29.pdf", "PENNY": "PENNY-50.pdf", "REWE": "REWE-34.pdf", "KAUFLAND": "Kaufland-82.pdf"},
+  "seiten": [
+    {"haendler": "ALDI_NORD", "datei": "ALDI-48.pdf", "seite": 7, "angebote": [
+      {"preis": 99, "name": "markenbutter", "alt": 115}, {"preis": 99, "name": "streichfein gesalzen", "alt": 115},
+      {"preis": 99, "name": "streichfein ungesalzen", "alt": 115}]},
+    {"haendler": "ALDI_NORD", "datei": "ALDI-48.pdf", "seite": 14, "angebote": [
+      {"preis": 599, "name": "finest selection", "alt": 849}, {"preis": 299, "name": "merci weihnachts"},
+      {"preis": 229, "name": "kugeln", "alt": 299}, {"preis": 349, "name": "geschenk", "alt": 499},
+      {"preis": 69, "name": "wintertraum weihnachts-mann"}, {"preis": 999, "name": "maxi mix"}, {"preis": 129, "name": "täfelchen"},
+      {"preis": 149, "name": "parade"}, {"preis": 229, "name": "creme-kugeln"}, {"preis": 279, "name": "baumkuchen"}]},
+    {"haendler": "ALDI_NORD", "datei": "ALDI-48.pdf", "seite": 30, "angebote": [
+      {"preis": 999, "name": "hoodie"}, {"preis": 299, "name": "strumpfhose"}, {"preis": 299, "name": "socken"},
+      {"preis": 699, "name": "pyjama"}, {"preis": 299, "name": "sticker"}, {"preis": 1700, "name": "flix", "alt": 2000},
+      {"preis": 2125, "name": "rtl+", "alt": 2500}]},
+    {"haendler": "EDEKA", "seite": 20, "angebote": [
+      {"preis": 199, "name": "erdnüsse 400 g", "alt": 279}, {"preis": 299, "name": "haselnüsse", "alt": 399},
+      {"preis": 249, "name": "walnüsse", "alt": 299}, {"preis": 199, "name": "erdnüsse 250 g", "alt": 249},
+      {"preis": 149, "name": "datteln"}, {"preis": 199, "name": "trockenobst", "alt": 249}]},
+    {"haendler": "EDEKA", "seite": 23, "angebote": [{"preis": 449, "name": "snack deal"}]},
+    {"haendler": "KAUFLAND", "seite": 20, "angebote": [
+      {"preis": 249, "name": "tafeläpfel 2-kg", "alt": 379}, {"preis": 199, "name": "tafelbirnen", "alt": 299},
+      {"preis": 249, "name": "pink lady", "alt": 329}, {"preis": 79, "name": "grapefruit", "alt": 99}, {"preis": 249, "name": "kaki", "alt": 299},
+      {"preis": 199, "name": "avocados", "alt": 249}, {"preis": 79, "name": "kiwi", "alt": 99}, {"preis": 179, "name": "bananen", "alt": 199},
+      {"preis": 299, "name": "clementinen", "alt": 399}]},
+    {"haendler": "KAUFLAND", "seite": 41, "angebote": [
+      {"preis": 159, "name": "fruchtchips", "alt": 195}, {"preis": 149, "name": "hundesnack"}, {"preis": 222, "name": "taschentücher"},
+      {"preis": 699, "name": "toilettenpapier"}, {"preis": 444, "name": "weichspüler", "alt": 529}, {"preis": 555, "name": "wäscheparfüm"}]},
+    {"haendler": "KAUFLAND", "seite": 63, "angebote": [
+      {"preis": 188, "name": "bueno", "alt": 329}, {"preis": 899, "name": "absolut", "alt": 1499}, {"preis": 69, "name": "gerolsteiner", "alt": 109}]},
+    {"haendler": "LIDL", "datei": "Lidl-43.pdf", "seite": 5, "angebote": [
+      {"preis": 499, "name": "ölflasche", "alt": 999}, {"preis": 799, "name": "messer-set", "alt": 1499}, {"preis": 3999, "name": "besteck-set", "alt": 9299},
+      {"preis": 799, "name": "zerkleinerer", "alt": 2799}, {"preis": 1999, "name": "handmixer", "alt": 4499}, {"preis": 3999, "name": "stabmixer", "alt": 8499},
+      {"preis": 22900, "name": "pizzaofen", "alt": 45999}]},
+    {"haendler": "LIDL", "datei": "Lidl-36.pdf", "seite": 23, "angebote": [
+      {"preis": 399, "name": "flammlachs"}, {"preis": 799, "name": "blätterteig"}, {"preis": 849, "name": "octopus"},
+      {"preis": 799, "name": "wildlachsfilet"}, {"preis": 799, "name": "räucherlachs"}, {"preis": 899, "name": "msc garnelen"},
+      {"preis": 499, "name": "garnelenring"}, {"preis": 2299, "name": "rotgarnelen"}]},
+    {"haendler": "PENNY", "seite": 11, "angebote": [
+      {"preis": 111, "name": "aufschnitt"}, {"preis": 299, "name": "frankfurter"}, {"preis": 189, "name": "gourmetschinken", "app": 149},
+      {"preis": 199, "name": "ferdi fuchs"}, {"preis": 333, "name": "schinkenwurst"}, {"preis": 179, "name": "bifi", "alt": 299},
+      {"preis": 349, "name": "dreistern"}, {"preis": 149, "name": "kleine wiener"}]},
+    {"haendler": "REWE", "seite": 11, "angebote": [
+      {"preis": 149, "name": "gutsleberwurst", "grafik": true}, {"preis": 169, "name": "putenbrust"}, {"preis": 349, "name": "parmaschinken"},
+      {"preis": 189, "name": "schinkenkohlwurst"}, {"preis": 269, "name": "mexicana"}, {"preis": 169, "name": "käse-chips"}, {"preis": 139, "name": "marienburger"}]},
+    {"haendler": "REWE", "seite": 20, "angebote": [
+      {"preis": 69, "name": "0,33-l-dose", "alt": 89, "grafik": true}, {"preis": 119, "name": "volvic"}, {"preis": 199, "name": "happy day"},
+      {"preis": 111, "name": "silberquelle"}, {"preis": 69, "name": "pepsi 1,25"}, {"preis": 99, "name": "monster"}, {"preis": 449, "name": "bismarck"},
+      {"preis": 1099, "name": "paulaner spezi"}, {"preis": 799, "name": "gerolsteiner"}, {"preis": 79, "name": "veltins pilsener"},
+      {"preis": 399, "name": "jever pilsener sixpack"}, {"preis": 999, "name": "astra"}, {"preis": 1399, "name": "pülleken"},
+      {"preis": 1099, "name": "jever kasten"}, {"preis": 399, "name": "warsteiner"}, {"preis": 1399, "name": "weißbier"}, {"preis": 699, "name": "oettinger"}]},
+    {"haendler": "REWE", "seite": 28, "angebote": [
+      {"preis": 3999, "name": "mikrowelle"}, {"preis": 1499, "name": "earbuds", "alt": 2499}, {"preis": 1499, "name": "speaker", "alt": 2499},
+      {"preis": 6999, "name": "bodenstaubsauger", "alt": 17999}, {"preis": 1499, "name": "on-ear", "alt": 2499}, {"preis": 799, "name": "staubfilterbeutel"}]}
+  ]
+}

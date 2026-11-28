@@ -66,13 +66,19 @@ def evaluate(pdf_dir, reference):
             counts['referenz'] += 1
             words = norm(ref['name']).split()
             best = None
-            for i, o in enumerate(out):
-                if i in used:
-                    continue
-                text = norm(o['name'] + ' ' + o['beschreibung'])
-                tokens = set(re.findall(r'[\wäöüß.,-]+', text))
-                if all((w in tokens) if len(w) <= 2 else (w in text) for w in words) and ref['preis'] in (o['preis_cent'], o.get('app_preis_cent')):
-                    best = i
+            # Erst Treffer am Wortanfang ("gesalzen" -> "Gesalzen", nicht "Ungesalzen"), dann auch in Komposita
+            # ("margarine" in "Pflanzenmargarine").
+            for strict in (True, False):
+                for i, o in enumerate(out):
+                    if i in used:
+                        continue
+                    text = norm(o['name'] + ' ' + o['beschreibung'])
+                    tokens = set(re.findall(r'[\wäöüß.,-]+', text))
+                    found = (lambda w: re.search(r'(?<![a-zäöüß])' + re.escape(w), text) is not None) if strict else (lambda w: w in text)
+                    if all((w in tokens) if len(w) <= 2 else found(w) for w in words) and ref['preis'] in (o['preis_cent'], o.get('app_preis_cent')):
+                        best = i
+                        break
+                if best is not None:
                     break
             if best is None:
                 key = 'fehlend_grafik' if ref.get('grafik') else 'fehlend'
