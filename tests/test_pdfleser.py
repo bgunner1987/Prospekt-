@@ -293,3 +293,37 @@ class FundeAusDerDrittenPiTabelle(unittest.TestCase):
     def test_amount_directly_after_abbreviation(self):
         self.assertEqual([c for c, _, _ in L.money_values('je Pckg.7.99')], [799])
         self.assertEqual(L.money_values('1.999,00'), [])
+
+
+@unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+class FundeAusDerViertenPiTabelle(unittest.TestCase):
+    """Fehlerbilder aus der Pi-Tabelle 0.8.3 (KW48, 18 neue Seiten)."""
+
+    def test_xtra_unit_line_is_no_app_label(self):
+        # Kaufland: "XTRA: (1 kg = 7.11)" gehört zum Nachbarartikel; das Olivenöl hat keinen Kartenpreis
+        doc = page_with([(30, 100, 'K-CLASSIC', 8, True), (30, 110, 'Natives Olivenöl extra', 8, True),
+                         (30, 120, 'je 750-ml-Fl. (1 l = 5.92)', 6, False), (150, 150, '5.99', 9, False), (100, 180, '4.44', 34, True),
+                         (230, 175, 'XTRA: (1 kg = 7.11)', 6, False)])
+        o = next(o for o in offers(doc) if 'Olivenöl' in o['name'])
+        self.assertEqual((o['preis_cent'], o['app_preis_cent']), (444, None))
+
+    def test_app_price_split_over_three_lines(self):
+        # PENNY Pandoro: "ohne" / "PENNY" / "App 6.49" links neben dem App-Preis 5.99
+        doc = page_with([(30, 100, 'DOUCEUR', 8, True), (30, 110, 'Pandoro', 8, True), (30, 120, 'Classico', 8, True), (30, 130, 'je 1 kg', 7, False),
+                         (95, 112, 'ohne', 7, False), (95, 121, 'PENNY', 7, False), (95, 130, 'App 6.49', 7, False), (150, 130, '5.99', 26, True)])
+        (o,) = offers(doc)
+        self.assertEqual((o['preis_cent'], o['app_preis_cent']), (649, 599))
+
+    def test_price_after_je_quantity_is_item_price(self):
+        line = {'text': 'je 230 g 5.49, UVP 6.99', 'box': [0, 0, 100, 10], 'prev_text': 'Bunter Teller*'}
+        roles = {a['cents']: a['role'] for a in L.amount_roles(line, [])}
+        self.assertEqual(roles, {549: 'artikelpreis', 699: 'streichpreis'})
+        line = {'text': 'je 24 x 0,33/20 x 0,5-l-Fl.-Kasten', 'box': [0, 0, 100, 10]}
+        self.assertNotIn('artikelpreis', [a['role'] for a in L.amount_roles(line, [])])
+
+    def test_uppercase_slogan_is_no_description(self):
+        doc = page_with([(330, 700, 'COMET', 7, True), (330, 708, 'Mega-Bengalmix', 7, True), (330, 716, 'je Packg.', 6, False),
+                         (430, 715, '2.99', 22, True), (69, 740, '45 MILLIONEN 6.400 PRODUKT-', 9, True), (69, 750, 'KATEGORIEN PRODUKTE', 9, True)],
+                        height=780)
+        (o,) = offers(doc)
+        self.assertTrue(o['name'].startswith('COMET'), o['name'])

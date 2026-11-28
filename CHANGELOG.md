@@ -1,3 +1,30 @@
+# Änderungen 0.8.3 → 0.8.4
+
+Vierte echte Pi-Tabelle (0.8.3, KW48) am Seitenbild geprüft: 18 neue Seiten, 149 Angebote. 142 richtig (95,3 %),
+davon 91 bestätigt, 20 wahrscheinlich, 31 unsicher. **Keine einzige bestätigte oder wahrscheinliche Zeile falsch**
+(0 von 111). Die 6 falschen Zeilen standen alle unter „unsicher“; 1 Preis nur als Grafik (REWE-Pfeil).
+
+Verlauf auf jeweils unbekannten Seiten (Pi-Tabellen):
+
+| Paket | richtig gefunden | bestätigt, aber falsch |
+|---|---|---|
+| 0.8.0 | 54/70 (77 %) | 4/48 (8,3 %) |
+| 0.8.1 | 112/128 (87,5 %) | 5/96 (5,2 %) |
+| 0.8.2 | 94/98 (95,9 %) | 1/59 (1,7 %) |
+| 0.8.3 | 142/149 (95,3 %) | 0/91 (0 %) |
+
+Korrekturen (die unsicheren Fehlzeilen der vierten Tabelle):
+* Zeilen mit Betrag sind keine App-Plaketten: „App 6.49“ ist der Preis ohne App (PENNY Pandoro), „XTRA: (1 kg = 7.11)“
+  ein Grundpreis des Nachbarartikels (Kaufland-Olivenöl stand ohne Normalpreis da).
+* „ohne“ / „PENNY“ / „App 6.49“ über drei Zeilen und links neben dem Preis wird erkannt.
+* Kachelgrenzen entscheiden nur noch, wenn der Preis eindeutig darin oder davor liegt (ALDI: Preisschild ragt halb in
+  den Nachbarkasten; Adventsteelichthalter/Räuchermann waren vertauscht).
+* Werbezeilen nur in Großbuchstaben („45 MILLIONEN 6.400 PRODUKT-KATEGORIEN“) sind keine Beschreibung.
+* „je 230 g 5.49, UVP 6.99“ ist ein Artikelpreis (PENNY Ritter Sport Bunter Teller / Tanne).
+* Ein ab-Preis, der dem günstigsten Einzelpreis eines Textes entspricht, darf auch über ein Produktbild hinweg
+  zugeordnet werden.
+* Stand auf allen sechs Referenzsätzen (660 Angebote): 0 falsch bestätigt, 0 falsch wahrscheinlich.
+
 # Änderungen 0.8.2 → 0.8.3
 
 Dritte echte Pi-Tabelle (0.8.2, KW48) am Seitenbild geprüft: 14 neue Seiten, 98 Angebote. 94 richtig (95,9 %),

@@ -295,8 +295,9 @@ def lines_of(spans, used):
         by_block.setdefault(line['block'], []).append(line)
     for ls in by_block.values():
         ls.sort(key=lambda l: (l['box'][1], l['box'][0]))
-        for prev, line in zip(ls, ls[1:]):
-            line['prev_text'] = prev['text']
+        for i, line in enumerate(ls[1:], 1):
+            line['prev_text'] = ls[i - 1]['text']
+            line['prev2_text'] = ' '.join(l['text'] for l in ls[max(0, i - 2):i])  # "ohne" / "PENNY" / "App 6.49"
     return out
 
 
@@ -335,11 +336,12 @@ def amount_roles(line, segs):
         elif re.search(r'normalpreis\s*:?\s*$', before, re.I) or (not before.strip() and re.search(r'normalpreis\s*:?\s*$', prev, re.I)):
             role = 'preis_ohne_app'  # Lidl Plus: "Normalpreis: 2.65"
         elif re.search(r'\bohne\b[^\d]{0,25}\bapp\b', before, re.I) or \
-                (re.search(r'\bohne\b[^\d]{0,25}$', prev, re.I) and re.match(r'\s*\S*\s*app\b', before, re.I)):
+                (re.search(r'\bohne\b[^\d]{0,25}$', line.get('prev2_text', prev), re.I) and re.match(r'\s*\S*\s*app\b', before, re.I)):
             role = 'preis_ohne_app'
         elif re.search(r'\bapp\b', before, re.I):
             role = 'app_preis'
-        elif re.search(r'[A-Za-zÄÖÜäöüß]{3,}', before) or re.search(r'\bje\s*(stück|set|paar|packung)?\s*$', before, re.I):
+        elif re.search(r'[A-Za-zÄÖÜäöüß]{3,}', before) or re.search(r'\bje\s*(stück|set|paar|packung)?\s*$', before, re.I) or \
+                re.search(r'\bje\s+\d+(?:[.,]\d+)?\s*(g|kg|ml|l|cl)\s*,?\s*$', before, re.I):  # "je 230 g 5.49"
             role = 'artikelpreis'  # z. B. "• Pfanne, Ø ca. 24 cm, je Stück 12.99"
         else:
             role = 'betrag'  # alleinstehend: meist Streichpreis neben dem Hauptpreis
@@ -548,7 +550,7 @@ def price_groups(prices, amounts, lines, body):
         groups.append(g)
     # App-Kennzeichen ("APP-PREIS", "mit PENNY App", "XTRA") gehört zum nächstgelegenen Hauptpreis
     for l in lines:
-        if len(l['text']) > 40 or not APP_LABEL.search(l['text']) or re.search(r'\bohne\b', l['text'], re.I):
+        if len(l['text']) > 40 or not APP_LABEL.search(l['text']) or re.search(r'\bohne\b', l['text'], re.I) or money_values(l['text']):
             continue
         near = [(gap(l['box'], g['price']['box']) / max(1, g['price']['box'][3] - g['price']['box'][1]), i) for i, g in enumerate(groups)]
         near = [x for x in near if x[0] <= .6]
@@ -744,12 +746,23 @@ def pair_cost(group, block, tiles_on_page, prior):
     p = group['price']
     h = p['box'][3] - p['box'][1]
     d = gap(group['box'], block['box']) / max(h, 1)
-    if d > 9:
+    items = block.get('item_prices') or []
+    cheapest = len(items) >= 2 and p['cents'] == min(items)
+    if d > (20 if cheapest else 9):
         return None
-    cost = d
+    cost = d - (3 if cheapest else 0)
     for t in tiles_on_page:
-        # Preis gehört zur Kachel, wenn er darin liegt oder an ihrem Rand hängt (Lidl: Preis unter dem roten Textkasten)
-        if (gap(p['box'], t) <= h * .1) != within(block['box'], t):
+        # Preis eindeutig in der Kachel (überwiegend darin oder bündig am Rand angehängt) oder eindeutig draußen;
+        # liegt er halb darüber (ALDI: Preisschild ragt in den Nachbarkasten), entscheidet die Kachel nicht.
+        frac = max(0.0, min(p['box'][2], t[2]) - max(p['box'][0], t[0])) * max(0.0, min(p['box'][3], t[3]) - max(p['box'][1], t[1])) / max(1.0, area(p['box']))
+        g_t = gap(p['box'], t)
+        if frac >= .6 or (frac <= .05 and g_t <= h * .1):
+            in_tile = True
+        elif g_t > h * .25:
+            in_tile = False
+        else:
+            continue
+        if in_tile != within(block['box'], t):
             cost += 2.5
             break
     if not block.get('named', True):
@@ -875,6 +888,10 @@ def read_page(page, retailer='', page_no=None, notes=None):
     for b in blocks:
         # Nur sinnvoll, wenn die Seite überhaupt fett gesetzte Namen hat
         b['named'] = has_name([b], text_body) or named < 3
+    for b in blocks:
+        if not re.search(r'[a-zäöüß]', b['text']) and len(b['text'].split()) >= 3 and not re.search(r'\bJE\b|=', b['text']) \
+                and not QTY.search(b['text']):
+            b['headline'] = True
     seen = Counter(re.sub(r'\W+', ' ', b['text'].casefold()).strip() for b in blocks)
     for b in blocks:
         if len(b['lines']) <= 3 and seen[re.sub(r'\W+', ' ', b['text'].casefold()).strip()] >= 2:
@@ -1042,7 +1059,10 @@ def offers_from(page, prior):
             if other.get('app_of') is g:
                 app_price = other['price']['cents']
         if chain and not g['app']:
-            without = [a['cents'] for a in page['amounts'] if a['role'] == 'preis_ohne_app' and any(a['line'] is l for l in lines)]
+            h_p = p['box'][3] - p['box'][1]
+            nearest = lambda a: min(page['groups'], key=lambda q: gap(a['line']['box'], q['price']['box'])) is g
+            without = [a['cents'] for a in page['amounts'] if a['role'] == 'preis_ohne_app' and
+                       (any(a['line'] is l for l in lines) or (gap(a['line']['box'], p['box']) <= h_p * 1.5 and nearest(a)))]
             if without and without[0] > p['cents']:
                 app_price, price = p['cents'], without[0]
             elif re.search(r'\bxtra\b|\bapp\b|kartenpreis', text, re.I) and g.get('old') and g.get('old_basis') == 'neben_preis':

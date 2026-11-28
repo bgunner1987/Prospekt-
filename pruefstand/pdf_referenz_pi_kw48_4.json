@@ -1,0 +1,811 @@
+{
+ "beschreibung": "Vierte Pi-Auswahl (0.8.3, KW48): 18 zuvor nie gesehene Seiten, am Seitenbild geprüft. Erste Messung = Pi-Tabelle 0.8.3. 'variante': Preis gilt für mehrere Sorten/Größen eines Angebots ('ab', 'bis zu').",
+ "satz": "pi_kw48_4",
+ "dateien": {
+  "EDEKA": "EDEKA-29.pdf",
+  "PENNY": "PENNY-50.pdf",
+  "REWE": "REWE-34.pdf",
+  "KAUFLAND": "Kaufland-82.pdf"
+ },
+ "seiten": [
+  {
+   "haendler": "ALDI_NORD",
+   "datei": "ALDI-48.pdf",
+   "seite": 16,
+   "angebote": [
+    {
+     "preis": 89,
+     "name": "dessert",
+     "alt": 119
+    },
+    {
+     "preis": 159,
+     "name": "kochschinken",
+     "alt": 199
+    },
+    {
+     "preis": 129,
+     "name": "christmas pasta"
+    },
+    {
+     "preis": 1399,
+     "name": "katzenfutter",
+     "alt": 2299
+    },
+    {
+     "preis": 899,
+     "name": "waschmittel"
+    },
+    {
+     "preis": 129,
+     "name": "weichspüler"
+    },
+    {
+     "preis": 399,
+     "name": "spülmaschinen-zusatz"
+    },
+    {
+     "preis": 599,
+     "name": "selbst-aktiv",
+     "alt": 749
+    },
+    {
+     "preis": 479,
+     "name": "kraft-aktiv",
+     "alt": 689
+    }
+   ]
+  },
+  {
+   "haendler": "ALDI_NORD",
+   "datei": "ALDI-48.pdf",
+   "seite": 22,
+   "angebote": [
+    {
+     "preis": 149,
+     "name": "waffeln",
+     "alt": 159
+    },
+    {
+     "preis": 45,
+     "name": "backpulver",
+     "alt": 55
+    },
+    {
+     "preis": 49,
+     "name": "hefe",
+     "alt": 69
+    },
+    {
+     "preis": 99,
+     "name": "schokolade",
+     "alt": 159
+    },
+    {
+     "preis": 139,
+     "name": "hörnchen",
+     "alt": 149
+    },
+    {
+     "preis": 169,
+     "name": "milch",
+     "alt": 185
+    },
+    {
+     "preis": 179,
+     "name": "schoko",
+     "alt": 199
+    },
+    {
+     "preis": 129,
+     "name": "rohrzucker",
+     "alt": 149
+    },
+    {
+     "preis": 59,
+     "name": "aufback",
+     "alt": 69
+    },
+    {
+     "preis": 79,
+     "name": "laugenecke",
+     "alt": 85
+    }
+   ]
+  },
+  {
+   "haendler": "ALDI_NORD",
+   "datei": "ALDI-48.pdf",
+   "seite": 31,
+   "angebote": [
+    {
+     "preis": 1799,
+     "name": "weihnachtsfigur"
+    },
+    {
+     "preis": 2499,
+     "name": "teelichthalter"
+    },
+    {
+     "preis": 1999,
+     "name": "räuchermann"
+    },
+    {
+     "preis": 299,
+     "name": "nussknacker"
+    },
+    {
+     "preis": 399,
+     "name": "feuerzeug",
+     "alt": 499
+    },
+    {
+     "preis": 699,
+     "name": "türmatte"
+    },
+    {
+     "preis": 599,
+     "name": "tassen"
+    }
+   ]
+  },
+  {
+   "haendler": "EDEKA",
+   "seite": 5,
+   "angebote": [
+    {
+     "preis": 169,
+     "name": "maultaschen",
+     "app": 139
+    },
+    {
+     "preis": 369,
+     "name": "steinofenpizza",
+     "app": 333
+    },
+    {
+     "preis": 1199,
+     "name": "melitta",
+     "app": 1099
+    },
+    {
+     "preis": 179,
+     "name": "heinz",
+     "app": 149
+    },
+    {
+     "preis": 499,
+     "name": "eiscreme",
+     "app": 449
+    },
+    {
+     "preis": 699,
+     "name": "finish",
+     "app": 649
+    },
+    {
+     "preis": 999,
+     "name": "vodka",
+     "app": 949
+    },
+    {
+     "preis": 99,
+     "name": "monster",
+     "app": 79
+    }
+   ]
+  },
+  {
+   "haendler": "EDEKA",
+   "seite": 17,
+   "angebote": [
+    {
+     "preis": 111,
+     "name": "rotkohl",
+     "alt": 209
+    },
+    {
+     "preis": 222,
+     "name": "fond",
+     "alt": 299
+    },
+    {
+     "preis": 111,
+     "name": "nudeln",
+     "alt": 189
+    },
+    {
+     "preis": 199,
+     "name": "sauerkraut",
+     "alt": 249
+    },
+    {
+     "preis": 89,
+     "name": "soßen",
+     "alt": 159
+    },
+    {
+     "preis": 149,
+     "name": "barilla",
+     "alt": 259
+    },
+    {
+     "preis": 179,
+     "name": "gurken",
+     "alt": 279
+    },
+    {
+     "preis": 1999,
+     "name": "schüssel",
+     "alt": 4250
+    },
+    {
+     "preis": 299,
+     "name": "mazola",
+     "alt": 449
+    },
+    {
+     "preis": 299,
+     "name": "meica",
+     "alt": 449
+    }
+   ]
+  },
+  {
+   "haendler": "EDEKA",
+   "seite": 24,
+   "angebote": [
+    {
+     "preis": 69,
+     "name": "paulaner",
+     "alt": 95
+    },
+    {
+     "preis": 499,
+     "name": "tauschzylinder",
+     "alt": 555
+    },
+    {
+     "preis": 79,
+     "name": "pepsi",
+     "alt": 169
+    },
+    {
+     "preis": 79,
+     "name": "gerolsteiner",
+     "alt": 109
+    },
+    {
+     "preis": 499,
+     "name": "viva con aqua",
+     "alt": 749
+    },
+    {
+     "preis": 111,
+     "name": "albi",
+     "alt": 259,
+     "app": 99
+    },
+    {
+     "preis": 499,
+     "name": "novantaceppi",
+     "alt": 649
+    },
+    {
+     "preis": 299,
+     "name": "gioiosa",
+     "alt": 479
+    },
+    {
+     "preis": 249,
+     "name": "hauswein",
+     "alt": 349
+    }
+   ]
+  },
+  {
+   "haendler": "KAUFLAND",
+   "seite": 22,
+   "angebote": [
+    {
+     "preis": 111,
+     "name": "möhren",
+     "alt": 199
+    },
+    {
+     "preis": 149,
+     "name": "porree",
+     "alt": 279
+    },
+    {
+     "preis": 149,
+     "name": "süßkartoffeln",
+     "alt": 229
+    },
+    {
+     "preis": 149,
+     "name": "basilikum",
+     "alt": 199
+    },
+    {
+     "preis": 179,
+     "name": "kürbis",
+     "alt": 249
+    },
+    {
+     "preis": 99,
+     "name": "wirsing",
+     "alt": 179
+    },
+    {
+     "preis": 699,
+     "name": "adventsgestecke"
+    }
+   ]
+  },
+  {
+   "haendler": "KAUFLAND",
+   "seite": 43,
+   "angebote": [
+    {
+     "preis": 2799,
+     "name": "puppe",
+     "alt": 3999
+    },
+    {
+     "preis": 499,
+     "name": "mini-figur",
+     "alt": 799
+    },
+    {
+     "preis": 1499,
+     "name": "stifte-set",
+     "alt": 2499
+    },
+    {
+     "preis": 1299,
+     "name": "jasmin",
+     "alt": 1499
+    },
+    {
+     "preis": 299,
+     "name": "knallerbsen"
+    },
+    {
+     "preis": 222,
+     "name": "diabolo"
+    },
+    {
+     "preis": 399,
+     "name": "wizzlers"
+    },
+    {
+     "preis": 299,
+     "name": "bengalmix"
+    }
+   ]
+  },
+  {
+   "haendler": "KAUFLAND",
+   "seite": 64,
+   "angebote": [
+    {
+     "preis": 59,
+     "name": "gurke",
+     "alt": 79
+    },
+    {
+     "preis": 99,
+     "name": "frischkäse",
+     "alt": 189
+    },
+    {
+     "preis": 149,
+     "name": "paprika",
+     "alt": 229
+    },
+    {
+     "preis": 88,
+     "name": "lachgummi",
+     "alt": 129
+    },
+    {
+     "preis": 1049,
+     "name": "somat",
+     "alt": 1349
+    },
+    {
+     "preis": 444,
+     "name": "olivenöl",
+     "alt": 599
+    },
+    {
+     "preis": 239,
+     "name": "milch-schnitte",
+     "alt": 329,
+     "app": 199
+    },
+    {
+     "preis": 111,
+     "name": "bistro",
+     "alt": 229
+    }
+   ]
+  },
+  {
+   "haendler": "LIDL",
+   "datei": "Lidl-43.pdf",
+   "seite": 7,
+   "angebote": [
+    {
+     "preis": 1499,
+     "name": "kalk",
+     "alt": 3499
+    },
+    {
+     "preis": 1199,
+     "name": "kartuschen",
+     "alt": 2699
+    },
+    {
+     "preis": 1499,
+     "name": "kanne",
+     "alt": 2869
+    },
+    {
+     "preis": 1499,
+     "name": "dampfbügeleisen",
+     "alt": 3999
+    },
+    {
+     "preis": 17900,
+     "name": "wischroboter",
+     "alt": 29900
+    },
+    {
+     "preis": 5799,
+     "name": "dampfmopp",
+     "alt": 14499
+    },
+    {
+     "preis": 49900,
+     "name": "laurastar",
+     "alt": 89900
+    }
+   ]
+  },
+  {
+   "haendler": "LIDL",
+   "datei": "Lidl-36.pdf",
+   "seite": 12,
+   "angebote": [
+    {
+     "preis": 89,
+     "name": "haribo",
+     "alt": 119
+    },
+    {
+     "preis": 169,
+     "name": "m&m",
+     "alt": 299
+    },
+    {
+     "preis": 199,
+     "name": "milka",
+     "alt": 329
+    },
+    {
+     "preis": 329,
+     "name": "duplo"
+    },
+    {
+     "preis": 359,
+     "name": "rocher weihnachts"
+    },
+    {
+     "preis": 699,
+     "name": "tanne"
+    },
+    {
+     "preis": 329,
+     "name": "kinder weihnachts"
+    },
+    {
+     "preis": 749,
+     "name": "kinder mix"
+    },
+    {
+     "preis": 379,
+     "name": "hohlfiguren"
+    },
+    {
+     "preis": 329,
+     "name": "yogurette"
+    },
+    {
+     "preis": 249,
+     "name": "carstens"
+    },
+    {
+     "preis": 279,
+     "name": "back",
+     "alt": 449
+    }
+   ]
+  },
+  {
+   "haendler": "LIDL",
+   "datei": "Lidl-36.pdf",
+   "seite": 24,
+   "angebote": [
+    {
+     "preis": 1280,
+     "name": "wildschwein"
+    },
+    {
+     "preis": 399,
+     "name": "spargel"
+    },
+    {
+     "preis": 799,
+     "name": "gänse"
+    },
+    {
+     "preis": 599,
+     "name": "knusperente"
+    },
+    {
+     "preis": 479,
+     "name": "barbarie"
+    },
+    {
+     "preis": 1399,
+     "name": "hirschbraten"
+    },
+    {
+     "preis": 975,
+     "name": "lammlachse"
+    },
+    {
+     "preis": 679,
+     "name": "kalbs"
+    }
+   ]
+  },
+  {
+   "haendler": "PENNY",
+   "seite": 14,
+   "angebote": [
+    {
+     "preis": 299,
+     "name": "wildlachs"
+    },
+    {
+     "preis": 199,
+     "name": "spargel"
+    },
+    {
+     "preis": 599,
+     "name": "entenbrust"
+    },
+    {
+     "preis": 449,
+     "name": "hähnchen"
+    }
+   ]
+  },
+  {
+   "haendler": "PENNY",
+   "seite": 21,
+   "angebote": [
+    {
+     "preis": 299,
+     "name": "knusperlen"
+    },
+    {
+     "preis": 199,
+     "name": "kugeln",
+     "alt": 299
+    },
+    {
+     "preis": 199,
+     "name": "schokolöffel"
+    },
+    {
+     "preis": 599,
+     "name": "mozart",
+     "alt": 930
+    },
+    {
+     "preis": 111,
+     "name": "weihnachtsgrüße",
+     "alt": 139
+    },
+    {
+     "preis": 999,
+     "name": "stollen"
+    },
+    {
+     "preis": 549,
+     "name": "bunter teller",
+     "alt": 699
+    },
+    {
+     "preis": 399,
+     "name": "tanne",
+     "alt": 549
+    }
+   ]
+  },
+  {
+   "haendler": "PENNY",
+   "seite": 45,
+   "angebote": [
+    {
+     "preis": 119,
+     "name": "schokololli"
+    },
+    {
+     "preis": 99,
+     "name": "best moments weihnachts",
+     "app": 79
+    },
+    {
+     "preis": 199,
+     "name": "dominosteine",
+     "alt": 299
+    },
+    {
+     "preis": 649,
+     "name": "pandoro",
+     "app": 599
+    },
+    {
+     "preis": 199,
+     "name": "confiserie"
+    },
+    {
+     "preis": 129,
+     "name": "panettone"
+    },
+    {
+     "preis": 299,
+     "name": "lebkuchenherzen",
+     "app": 239
+    },
+    {
+     "preis": 299,
+     "name": "mini lebkuchen",
+     "app": 229
+    }
+   ]
+  },
+  {
+   "haendler": "REWE",
+   "seite": 4,
+   "angebote": [
+    {
+     "preis": 199,
+     "name": "erasco"
+    },
+    {
+     "preis": 49,
+     "name": "milchreis"
+    },
+    {
+     "preis": 329,
+     "name": "lachs"
+    },
+    {
+     "preis": 99,
+     "name": "3 glocken"
+    },
+    {
+     "preis": 169,
+     "name": "ültje"
+    },
+    {
+     "preis": 99,
+     "name": "grießbrei"
+    },
+    {
+     "preis": 199,
+     "name": "ahead"
+    },
+    {
+     "preis": 429,
+     "name": "jacobs"
+    },
+    {
+     "preis": 799,
+     "name": "stollen"
+    }
+   ]
+  },
+  {
+   "haendler": "REWE",
+   "seite": 8,
+   "angebote": [
+    {
+     "preis": 549,
+     "name": "rinder-filet",
+     "grafik": true
+    },
+    {
+     "preis": 199,
+     "name": "rouladen"
+    },
+    {
+     "preis": 139,
+     "name": "hackfleisch"
+    },
+    {
+     "preis": 199,
+     "name": "gulasch"
+    },
+    {
+     "preis": 399,
+     "name": "kalbs-steaks"
+    },
+    {
+     "preis": 199,
+     "name": "kalbs-leber"
+    },
+    {
+     "preis": 69,
+     "name": "lachsbraten"
+    },
+    {
+     "preis": 69,
+     "name": "schweine-bauch"
+    },
+    {
+     "preis": 69,
+     "name": "mett"
+    },
+    {
+     "preis": 129,
+     "name": "oberkeule"
+    },
+    {
+     "preis": 79,
+     "name": "unterschenkel"
+    }
+   ]
+  },
+  {
+   "haendler": "REWE",
+   "seite": 17,
+   "angebote": [
+    {
+     "preis": 169,
+     "name": "ritter sport"
+    },
+    {
+     "preis": 199,
+     "name": "jacobs"
+    },
+    {
+     "preis": 199,
+     "name": "ravioli"
+    },
+    {
+     "preis": 119,
+     "name": "lekka"
+    },
+    {
+     "preis": 129,
+     "name": "fuze"
+    },
+    {
+     "preis": 329,
+     "name": "hidrofugal"
+    },
+    {
+     "preis": 499,
+     "name": "persil"
+    }
+   ]
+  }
+ ]
+}
