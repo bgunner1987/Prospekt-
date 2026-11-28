@@ -189,6 +189,9 @@ def publish(state,results,plan):
 
 
 def run():
+    if (read(APP/'vision-plan.json',{}) or {}).get('art')=='zuordnung':
+        import zuordnung
+        return zuordnung.run()  # 0.9.0: Bildprüfung der Zuordnungen (Auswahlfragen) statt freier Bildlesung
     state=read(h.STATE,{})
     if state.get('status')=='done':return
     guard,control,schedule=h.modules();h.CAN_CONTINUE=lambda:schedule.voice_allowed()

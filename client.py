@@ -84,6 +84,77 @@ def collected(raw,jobid):
     return status
 
 
+def start_jetson(module,admin,path,sha):
+    """Auftrag übertragen und mit sudo installieren (einmal im Terminal), dann die Abholung im Hintergrund starten."""
+    prepare='from pathlib import Path;p=Path('+repr(REMOTE)+');assert not p.is_symlink();p.mkdir(mode=0o700,exist_ok=True)'
+    admin.ssh('python3 -I -B -c '+shlex.quote(prepare))
+    module.call(['scp',*admin.options,str(path),HOST+':'+REMOTE+'/auftrag.zip'],tty=True)
+    code='from pathlib import Path;import hashlib,zipfile;p=Path('+repr(REMOTE)+');z=zipfile.ZipFile(p/"auftrag.zip");b=z.read("install.py");assert hashlib.sha256(b).hexdigest()=='+repr(digest((ROOT/'jetson/install.py').read_bytes()))+';(p/"install.py").write_bytes(b)'
+    admin.ssh('python3 -I -B -c '+shlex.quote(code))
+    print('Jetzt gegebenenfalls das Jetson-sudo-Passwort eingeben.',flush=True)
+    admin.ssh('sudo /usr/bin/python3 -I -B -u '+shlex.quote(REMOTE+'/install.py')+' '+shlex.quote(REMOTE+'/auftrag.zip')+' '+sha)
+    atomic(STATE/'ssh.json',{'options':list(admin.options),'updated':time.time()});os.chmod(STATE/'ssh.json',0o600)
+    launch('collect')
+
+
+def package_image_check(job,files):
+    """Jetson-Auftrag der Bildprüfung: Programm, Modellfestlegung, Fragen und fertige Ausschnitte (kein ganzes Seitenbild)."""
+    data={p.name:p.read_bytes() for p in (ROOT/'jetson').iterdir() if p.is_file() and p.suffix in ('.py','.ttf','.txt')}
+    data['testplan.json']=(ROOT/'testplan.json').read_bytes()
+    data['vision-plan.json']=json.dumps(job,ensure_ascii=False,sort_keys=True).encode()
+    data.update(files)
+    if sum(map(len,data.values()))>JOB_LIMIT:raise ValueError('Bildprüfauftrag zu groß')
+    hashes={n:digest(b) for n,b in data.items()}
+    jobid=digest(json.dumps(hashes,sort_keys=True).encode())
+    path=STATE/'auftrag.zip';temp=path.with_name('auftrag.zip.part');fixed=(2026,1,1,0,0,0)
+    with zipfile.ZipFile(temp,'w') as z:
+        for n,b in [*data.items(),('manifest.json',json.dumps(hashes,sort_keys=True).encode())]:
+            info=zipfile.ZipInfo(n,date_time=fixed);info.compress_type=zipfile.ZIP_STORED if n.endswith('.jpg') else zipfile.ZIP_DEFLATED
+            z.writestr(info,b)
+    temp.replace(path);atomic(STATE/'auftrag-id.json',{'id':jobid,'art':'zuordnung'})
+    return path,_file_digest(path)
+
+
+def image_check():
+    """0.9.0: Zeilen der fertigen Angebotstabelle auf dem Jetson von Qwen und Gemma nachprüfen lassen.
+    True, wenn der Jetson-Auftrag läuft. Die Tabelle bleibt in jedem Fall gültig."""
+    if os.environ.get('AF_OHNE_JETSON')=='1':
+        print('Bildprüfung übersprungen (AF_OHNE_JETSON=1).',flush=True);return False
+    if not (Path.home()/'jetson-whisper/deploy.py').is_file():
+        print('Bildprüfung übersprungen: keine Jetson-Verbindung eingerichtet (~/jetson-whisper/deploy.py fehlt).',flush=True);return False
+    try:
+        from quellen import _fitz
+        from angebote import bildpruefung
+        job,files=bildpruefung.plan(STATE,_fitz(ROOT,STATE,progress))
+        if not job:return False
+        print(f"BILDPRÜFUNG: {len(job['tasks'])} Zeilen werden auf dem Jetson von Qwen und Gemma nachgeprüft (lokal, ohne Internet). "
+              'Gegebenenfalls SSH-/sudo-Passwort eingeben.',flush=True)
+        progress('Bildprüfung auf dem Jetson wird gestartet; dafür einmal im Terminal SSH-/sudo-Passwort eingeben.',state='waiting_for_terminal')
+        module,admin=transport();admin.ssh('true')
+        path,sha=package_image_check(job,files)
+        start_jetson(module,admin,path,sha)
+    except Exception as exc:
+        atomic(STATE/'bildpruefung-fehler.json',{'fehler':str(exc)[:1500],'zeit':time.time()})
+        print('Bildprüfung nicht gestartet: '+str(exc)[:300]+'. Die Angebotstabelle bleibt gültig.',flush=True)
+        return False
+    progress('Bildprüfung läuft auf dem Jetson · Ergebnis erscheint automatisch in der Angebotstabelle',stage='vision')
+    return True
+
+
+def finish_image_check(jobid):
+    from angebote import bildpruefung
+    report=read(STATE/'vision-evidence/bericht.json',{})
+    if report.get('id')!=jobid or report.get('art')!='zuordnung':raise ValueError('Bildprüfbericht gehört zu einem anderen Auftrag')
+    summary=bildpruefung.apply(STATE,report)
+    b=summary['bildpruefung']
+    text=(f"Angebotstabelle mit Bildprüfung: {summary['artikel']} Artikel, {summary['bestaetigt']} bestätigt "
+          f"(davon {b['hochgestuft']} durch die Bildprüfung), {summary['wahrscheinlich']} wahrscheinlich, {summary['unsicher']} unsicher.")
+    done=read(STATE/'complete.json',{}) or {'version':VERSION,'outcome':'complete','modus':'pdf_textebene'}
+    done.update(tabelle=summary,bildpruefung=b,zeit=time.time())
+    atomic(STATE/'complete.json',done)
+    progress(text,state='complete')
+
+
 def launch(kind):
     file=ROOT/'client.py' if kind=='collect' else ROOT/'autonomy/controller.py'
     with (STATE/(kind+'.log')).open('ab',buffering=0) as log:
@@ -120,12 +191,17 @@ def collect():
                     if p.returncode:raise ConnectionError('Abholung wird automatisch wiederholt')
                     snap=collected(local.read_bytes(),jobid);local.unlink(missing_ok=True)
                     last_export=time.monotonic();last_terminal=signature
+                    if snap.get('status')=='done' and not snap.get('restoration',{}).get('needed') and read(STATE/'auftrag-id.json',{}).get('art')=='zuordnung':
+                        atomic(STATE/'jetson-status.json',snap)
+                        finish_image_check(jobid);return
                     if snap.get('status')=='done' and not snap.get('restoration',{}).get('needed'):
                         atomic(STATE/'jetson-status.json',snap)
                         progress('Bildmodelle fertig · Widersprüche abgleichen und abschließend nachlesen')
                         subprocess.run([sys.executable,'-I','-B','-u',str(ROOT/'autonomy/controller.py'),'finish'],check=True)
                         return
                 if status['status']=='error' and not status.get('restoration',{}).get('needed'):
+                    if read(STATE/'auftrag-id.json',{}).get('art')=='zuordnung':
+                        progress('Bildprüfung angehalten: '+str(status.get('error'))[:300]+'. Die Angebotstabelle ohne Bildprüfung bleibt gültig.',state='complete');return
                     progress('Bildnachprüfung angehalten: '+str(status.get('error')),state='error');bundle(STATE,WORK,code_root=ROOT);return
             except (ConnectionError,subprocess.TimeoutExpired,OSError) as exc:
                 atomic(STATE/'connection-status.json',{'connected':False,'message':str(exc),'checked':time.time()})
@@ -156,6 +232,9 @@ def week_table(url):
           'Link „Angebotstabelle der Woche“ öffnen.')
     progress(text,state='complete')
     atomic(STATE/'complete.json',{'version':VERSION,'outcome':'complete','modus':'pdf_textebene','tabelle':summary,'zeit':time.time()})
+    if image_check():
+        print('BILDPRÜFUNG LÄUFT: Qwen und Gemma prüfen die Zuordnungen auf dem Jetson; das Ergebnis erscheint automatisch in der '
+              'Angebotstabelle (Spalte Bildprüfung). Nachtjobs und Whisper behalten Vorrang.',flush=True)
     print('FERTIG: '+text,flush=True)
     return True
 
@@ -195,6 +274,8 @@ def main():
     except Exception as exc:
         print('Zeitplan für den Prospektabruf nicht eingerichtet: '+str(exc)[:200],flush=True)
     if read(STATE/'complete.json',{}).get('version')==VERSION:
+        if read(STATE/'auftrag-id.json',{}).get('art')=='zuordnung' and not read(STATE/'complete.json',{}).get('bildpruefung') and (STATE/'ssh.json').is_file():
+            launch('collect');print('BILDPRÜFUNG LÄUFT: Abholung der Jetson-Ergebnisse wird fortgesetzt.',flush=True)
         print('ERKENNUNG BEENDET: Der gespeicherte Bericht zeigt verbleibende Befunde oder bestandene Belegprüfungen.',flush=True);return
     from quellen import prepare_sources,prepare_weekly_sources,SourceUnavailable
     from fresh import prepare_observations
@@ -249,15 +330,7 @@ def main():
     progress('Lokale Nachprüfung beendet. Der einmalige Jetson-Start läuft im Terminal; dieses bis zur Startbestätigung offen lassen.',state='waiting_for_terminal')
     print('JETSON-START: Gegebenenfalls SSH-/sudo-Passwort eingeben. Das Terminal bis zur Startbestätigung offen lassen.',flush=True)
     module,admin=transport();admin.ssh('true');path,sha=package()
-    prepare='from pathlib import Path;p=Path('+repr(REMOTE)+');assert not p.is_symlink();p.mkdir(mode=0o700,exist_ok=True)'
-    admin.ssh('python3 -I -B -c '+shlex.quote(prepare))
-    module.call(['scp',*admin.options,str(path),HOST+':'+REMOTE+'/auftrag.zip'],tty=True)
-    code='from pathlib import Path;import hashlib,zipfile;p=Path('+repr(REMOTE)+');z=zipfile.ZipFile(p/"auftrag.zip");b=z.read("install.py");assert hashlib.sha256(b).hexdigest()=='+repr(digest((ROOT/'jetson/install.py').read_bytes()))+';(p/"install.py").write_bytes(b)'
-    admin.ssh('python3 -I -B -c '+shlex.quote(code))
-    print('Jetzt gegebenenfalls das Jetson-sudo-Passwort eingeben.',flush=True)
-    admin.ssh('sudo /usr/bin/python3 -I -B -u '+shlex.quote(REMOTE+'/install.py')+' '+shlex.quote(REMOTE+'/auftrag.zip')+' '+sha)
-    atomic(STATE/'ssh.json',{'options':list(admin.options),'updated':time.time()});os.chmod(STATE/'ssh.json',0o600)
-    launch('collect')
+    start_jetson(module,admin,path,sha)
     progress('Jetson gestartet · Fortschritt wird automatisch abgeholt',stage='vision')
     print('ERKENNUNG LÄUFT: Selbstprüfung und Abholung laufen nun unabhängig vom Terminal weiter.',flush=True)
     print('Offene Zuordnungen werden automatisch untersucht. Nachtjobs behalten Vorrang; Whisper wird danach wiederhergestellt.',flush=True)

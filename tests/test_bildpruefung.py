@@ -1,0 +1,225 @@
+"""Bildprüfung der Zuordnungen: Prüfplan auf dem Pi, Fragen auf dem Jetson (simuliertes Modell), Auswertung."""
+import csv
+import io
+import json
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / 'jetson'))
+
+try:
+    import fitz  # PyMuPDF
+except ImportError:  # pragma: no cover
+    fitz = None
+
+from angebote import bildpruefung as B
+
+
+def flyer(path):
+    """Drei Artikel: Butter (Rechenprobe), Pfanne und Topf (ohne Grundpreis, dicht nebeneinander)."""
+    doc = fitz.open()
+    page = doc.new_page(width=600, height=800)
+    for x, y, text, size, bold in [
+            (30, 100, 'Markenbutter', 10, True), (30, 112, 'mild gesäuert', 8, False), (30, 124, '250 g', 8, False),
+            (30, 136, '1 kg = 7,96', 8, False), (110, 175, '1.99', 30, True),
+            (30, 300, 'Bratpfanne', 10, True), (30, 312, 'Aluguss, Ø ca. 28 cm', 8, False), (30, 324, 'Je Stück', 8, False),
+            (200, 300, 'Kochtopf', 10, True), (200, 312, 'Edelstahl, Ø ca. 20 cm', 8, False), (200, 324, 'Je Stück', 8, False),
+            (120, 380, '19.99', 30, True), (290, 380, '24.99', 30, True)]:
+        page.insert_text((x, y), text, fontsize=size, fontname='hebo' if bold else 'helv')
+    doc.save(path)
+
+
+@unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+class PruefplanUndAuswertung(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.state = Path(self.tmp.name)
+        pdf = self.state / 'test.pdf'
+        flyer(pdf)
+        (self.state / 'selected-sources-plan.json').write_text(json.dumps({'plan_id': 't', 'pages': [
+            {'retailer': 'TEST', 'pdf_path': str(pdf), 'pdf_page_1based': 1, 'valid_from': '2026-11-30', 'valid_to': '2026-12-05'}]}))
+        from angebote.wochentabelle import build
+        build(self.state, fitz)
+        self.table = json.loads((self.state / 'angebotstabelle.json').read_text())
+        self.job, self.files = B.plan(self.state, fitz)
+        self.saved = json.loads((self.state / 'bildpruefung-plan.json').read_text())
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def row_of(self, cents):
+        return next(r for r in self.table['angebote'] if r['preis_cent'] == cents)
+
+    def task_of(self, cents):
+        return next(t for t in self.job['tasks'] if self.saved['index'][t['id']]['preis_cent'] == cents)
+
+    def answers(self, task, pick):
+        """pick(question) -> Antwort; je zwei Modelle."""
+        return [{'aufgabe': task['id'], 'frage': q['id'], 'modell': m, 'antwort': pick(q), 'status': 'observed'}
+                for m in ('gemma4:e2b-it-qat', 'qwen3.5:4b-q4_K_M') for q in task['fragen']]
+
+    def test_plan_has_marked_crops_and_three_questions(self):
+        self.assertEqual(self.row_of(199)['status'], 'bestaetigt')
+        task = self.task_of(1999)
+        self.assertEqual([(q['id'], q['runde']) for q in task['fragen']], [('p1', 0), ('p2', 1), ('n1', 1)])
+        p1, p2 = task['fragen'][0], task['fragen'][1]
+        own = lambda q: next(o['text'] for o in q['optionen'] if o['key'] == q['erwartet'])
+        self.assertIn('Bratpfanne', own(p1))
+        self.assertEqual(own(p1), own(p2))
+        self.assertNotEqual(p1['erwartet'], p2['erwartet'])  # verschobene Reihenfolge
+        self.assertGreaterEqual(len(p1['optionen']), 2)      # echte Alternative statt Ja-Frage
+        pix = fitz.Pixmap(self.files[p1['bild']])
+        samples = pix.samples
+        magenta = sum(1 for i in range(0, len(samples), 3) if samples[i] > 230 and samples[i + 1] < 40 and samples[i + 2] > 230)
+        self.assertGreater(magenta, 100)
+        self.assertEqual(self.task_of(199)['weiter'], 'uneinig')
+
+    def test_unanimous_answers_promote_layout_only_rows(self):
+        task = self.task_of(1999)
+        report = {'antworten': self.answers(task, lambda q: q['erwartet'])}
+        before = self.row_of(1999)['status']
+        self.assertNotEqual(before, 'bestaetigt')
+        summary = B.apply(self.state, report)
+        table = json.loads((self.state / 'angebotstabelle.json').read_text())
+        row = next(r for r in table['angebote'] if r['preis_cent'] == 1999)
+        self.assertEqual(row['status'], 'bestaetigt')
+        self.assertIn('bildpruefung', row['pruefungen'])
+        self.assertEqual(summary['bildpruefung']['hochgestuft'], 1)
+        text = (self.state / 'angebotstabelle.csv').read_text(encoding='utf-8-sig')
+        header, *lines = list(csv.reader(io.StringIO(text), delimiter=';'))
+        self.assertEqual(header[-1], 'Bildprüfung')
+        self.assertTrue(any('6 von 6 Antworten bestätigen' in l[-1] for l in lines))
+
+    def test_position_bias_does_not_promote(self):
+        task = self.task_of(1999)
+        B.apply(self.state, {'antworten': self.answers(task, lambda q: 'A')})  # Modell wählt immer die erste Antwort
+        table = json.loads((self.state / 'angebotstabelle.json').read_text())
+        row = next(r for r in table['angebote'] if r['preis_cent'] == 1999)
+        self.assertNotEqual(row['status'], 'bestaetigt')
+
+    def test_one_missing_model_does_not_promote(self):
+        task = self.task_of(1999)
+        answers = [a for a in self.answers(task, lambda q: q['erwartet']) if a['modell'].startswith('qwen')]
+        B.apply(self.state, {'antworten': answers})
+        table = json.loads((self.state / 'angebotstabelle.json').read_text())
+        self.assertNotEqual(next(r for r in table['angebote'] if r['preis_cent'] == 1999)['status'], 'bestaetigt')
+
+    def test_confirmed_row_is_demoted_only_if_both_models_disagree_in_both_orders(self):
+        task = self.task_of(199)
+        other = lambda q: next(o['key'] for o in q['optionen'] if o['key'] != q['erwartet']) if len(q['optionen']) > 1 else 'X'
+        mixed = self.answers(task, lambda q: q['erwartet'] if q['id'] == 'p2' else other(q))
+        B.apply(self.state, {'antworten': mixed})
+        table = json.loads((self.state / 'angebotstabelle.json').read_text())
+        self.assertEqual(next(r for r in table['angebote'] if r['preis_cent'] == 199)['status'], 'bestaetigt')
+        self.tearDown()
+        self.setUp()
+        task = self.task_of(199)
+        B.apply(self.state, {'antworten': self.answers(task, other)})
+        table = json.loads((self.state / 'angebotstabelle.json').read_text())
+        row = next(r for r in table['angebote'] if r['preis_cent'] == 199)
+        self.assertEqual(row['status'], 'unsicher')
+        self.assertIn('bildpruefung_widerspricht', row['gruende'])
+
+    def test_changed_table_is_rejected(self):
+        (self.state / 'angebotstabelle.json').write_text(json.dumps(self.table) + ' ')
+        with self.assertRaises(ValueError):
+            B.apply(self.state, {'antworten': []})
+
+
+class JetsonFragen(unittest.TestCase):
+    """Fragelogik des Jetson-Teils mit simuliertem Modell (wie tests/test_jetson.py)."""
+
+    def setUp(self):
+        import zuordnung as z
+        from common import atomic, digest
+        self.z = z
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.app, self.var = root / 'app', root / 'var'
+        self.app.mkdir()
+        self.var.mkdir()
+        expected = json.loads((ROOT / 'testplan.json').read_text())['models']
+        self.models = [{'name': n, 'digest': d} for n, d in expected.items()]
+        atomic(self.app / 'testplan.json', {'models': expected})
+        img = b'\xff\xd8synthetic'
+        (self.app / 'z0000-p.jpg').write_bytes(img)
+        (self.app / 'z0000-n.jpg').write_bytes(img + b'n')
+        def q(qid, rnd, art, bild, want):
+            names = ['Kochtopf', 'Bratpfanne'] if qid == 'p2' else ['Bratpfanne', 'Kochtopf']  # p2: verschobene Reihenfolge
+            return {'id': qid, 'art': art, 'bild': bild, 'sha256': digest((self.app / bild).read_bytes()), 'runde': rnd,
+                    'optionen': [{'key': k, 'text': t} for k, t in zip('AB', names)], 'erwartet': want}
+        tasks = [{'id': 'z0000', 'weiter': 'einig', 'fragen': [q('p1', 0, 'preis', 'z0000-p.jpg', 'A'), q('p2', 1, 'preis', 'z0000-p.jpg', 'B'),
+                                                               q('n1', 1, 'name', 'z0000-n.jpg', 'A')]},
+                 {'id': 'z0001', 'weiter': 'uneinig', 'fragen': [q('p1', 0, 'preis', 'z0000-p.jpg', 'B'), q('p2', 1, 'preis', 'z0000-p.jpg', 'A'),
+                                                                 q('n1', 1, 'name', 'z0000-n.jpg', 'B')]}]
+        atomic(self.app / 'vision-plan.json', {'art': 'zuordnung', 'tasks': tasks})
+        self.statefile = self.var / 'report.json'
+        atomic(self.statefile, {'id': 'job-1', 'restoration': {'needed': False}, 'status': 'queued'})
+        self.calls = []
+        out = self.var / 'results'
+
+        def request(state, guard, key, phase, path, payload, seconds):
+            self.calls.append(payload)
+            if payload['messages'][0]['content'] == z.lifecycle.CONTROL:
+                return {'message': {'content': json.dumps({'digits': json.loads((out / 'control.json').read_text())['expected']})}, 'done_reason': 'stop'}, 6000, {}
+            text = payload['messages'][1]['content']
+            # Simuliertes Modell: wählt immer "Bratpfanne", egal an welcher Stelle sie steht
+            key_ = next(line.split(':')[0] for line in text.splitlines() if line.endswith('Bratpfanne'))
+            return {'message': {'content': json.dumps({'answer': key_})}, 'done_reason': 'stop'}, 6000, {}
+
+        def restore(state, *a):
+            state['restoration'].update(needed=False)
+            return True
+        schedule = types.SimpleNamespace(voice_allowed=lambda: True)
+        control = types.SimpleNamespace(settings=lambda: {'enabled': True})
+        self.patches = [patch.object(z, 'APP', self.app), patch.object(z, 'OUT', out), patch.object(z, 'CACHE', self.var / 'cz'),
+                        patch.object(z.h, 'VAR', self.var), patch.object(z.h, 'STATE', self.statefile),
+                        patch.object(z.h, 'modules', return_value=(object(), control, schedule)),
+                        patch.object(z.h, 'voice_precondition'), patch.object(z.base, 'prepare_models', side_effect=lambda st, *a: self.models),
+                        patch.object(z.h, 'acquire_gpu'), patch.object(z.h, 'enable_vision_override'), patch.object(z.base, 'unload_between'),
+                        patch.object(z.h, 'restore', side_effect=restore), patch.object(z.h, 'monitored_request', side_effect=request),
+                        patch.object(z.base, 'OUT', out), patch.object(z.base, 'APP', ROOT / 'jetson')]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in reversed(self.patches):
+            p.stop()
+        self.tmp.cleanup()
+
+    def test_second_round_only_where_it_can_change_the_result(self):
+        self.z.run()
+        report = json.loads((self.var / 'results' / 'bericht.json').read_text())
+        self.assertEqual(report['status'], 'done')
+        asked = sorted((a['aufgabe'], a['frage'], a['modell'][:4]) for a in report['antworten'])
+        # z0000 ('einig'): Runde 0 passt -> p2 und n1 folgen. z0001 ('uneinig'): Runde 0 widerspricht -> p2, n1 folgen auch.
+        self.assertEqual(len(asked), 12)
+        by = {(a['aufgabe'], a['frage'], a['modell'][:4]): a['antwort'] for a in report['antworten']}
+        self.assertEqual(by[('z0000', 'p2', 'qwen')], 'B')  # dieselbe Pfanne an anderer Stelle
+        prompts = [c['messages'][1]['content'] for c in self.calls if c['messages'][0]['content'] != self.z.lifecycle.CONTROL]
+        self.assertTrue(all('X: none of these' in p for p in prompts))
+        self.assertTrue(all(c.get('format', {}).get('properties', {}).get('answer', {}).get('enum') == ['A', 'B', 'X']
+                            for c in self.calls if c['messages'][0]['content'] != self.z.lifecycle.CONTROL))
+
+    def test_resume_uses_checkpoints_without_new_requests(self):
+        self.z.run()
+        n = len(self.calls)
+        state = json.loads(self.statefile.read_text())
+        state['status'] = 'interrupted'
+        self.statefile.write_text(json.dumps(state))
+        self.z.run()
+        self.assertEqual(len(self.calls), n)
+
+    def test_invalid_reply_is_recorded_not_guessed(self):
+        self.assertRaises(ValueError, self.z.parse, '{"answer": "D"}', {'optionen': [{'key': 'A'}, {'key': 'B'}]})
+        self.assertEqual(self.z.parse('{"answer": "X"}', {'optionen': [{'key': 'A'}]}), 'X')
+
+
+if __name__ == '__main__':
+    unittest.main()

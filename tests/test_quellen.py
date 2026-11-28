@@ -344,3 +344,18 @@ class UploadedSourceSelection(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Wochenwahl(unittest.TestCase):
+    def test_prefer_week(self):
+        from quellen import prefer_week
+        pages = [{'retailer': 'A', 'valid_from': '2026-11-23', 'valid_to': '2026-11-28', 'n': 1},
+                 {'retailer': 'A', 'valid_from': '2026-11-30', 'valid_to': '2026-12-05', 'n': 2},
+                 {'retailer': 'B', 'valid_from': '2026-11-23', 'valid_to': '2026-11-29', 'n': 3},
+                 {'retailer': 'B', 'valid_from': '2026-11-30', 'valid_to': '2026-12-05', 'n': 4},
+                 {'retailer': 'C', 'valid_from': '2026-11-16', 'valid_to': '2026-11-21', 'n': 5},
+                 {'retailer': 'C', 'valid_from': '2026-11-23', 'valid_to': '2026-11-28', 'n': 6}]
+        pick = lambda today: sorted(p['n'] for p in prefer_week(pages, today))
+        self.assertEqual(pick('2026-11-25'), [1, 3, 6])      # mitten in der Woche: laufende Prospekte
+        self.assertEqual(pick('2026-11-28'), [2, 3, 6])      # Samstag: A endet heute -> Folgewoche; C hat keine Folgewoche
+        self.assertEqual(pick('2026-11-29'), [2, 4, 6])      # Sonntag: B endet heute -> Folgewoche; C nur der jüngste abgelaufene

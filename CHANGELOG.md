@@ -1,3 +1,46 @@
+# Änderungen 0.8.5 → 0.9.0
+
+**Neu: Bildprüfung auf dem Jetson.** Nach der Angebotstabelle prüfen Qwen (qwen3.5:4b) und Gemma (gemma4:e2b) lokal auf
+dem Jetson jede Zuordnung Preis ↔ Artikel nach – mit Auswahlfragen statt freiem Lesen, denn Preise und Texte kommen
+exakt aus der Textebene; offen ist nur, was zusammengehört:
+* Frage „Preis“: Ausschnitt mit magenta umrahmtem Preis – zu welcher Beschreibung gehört er? Antworten: die eigene, die
+  nächstbesten anderen Beschreibungen der Seite und „keine“. Dieselbe Frage noch einmal mit verschobener Reihenfolge
+  (deckt Positionsvorlieben der Modelle auf).
+* Gegenfrage „Artikel“: Beschreibung umrahmt – welcher der nahen Preise gehört dazu?
+* Beide Modelle beantworten alle Fragen. Hochgestuft auf „bestätigt“ wird eine Zeile nur, wenn alle sechs Antworten
+  mit der Textebene übereinstimmen und sie nur wegen der Lage offen war. Eine schon bestätigte Zeile wird nur
+  herabgestuft, wenn beide Modelle in beiden Reihenfolgen widersprechen.
+* Neue Spalte „Bildprüfung“ in CSV und Webtabelle. Die Tabelle steht sofort; die Bildprüfung läuft danach im
+  Hintergrund (Whisper und Nachtjobs behalten Vorrang, Speicherpunkte überstehen Unterbrechungen).
+* Messwerkzeuge: `pruefstand/csv_messung.py` (Pi-CSV gegen Referenz, inkl. Hoch-/Herabstufungen der Bildprüfung),
+  `pruefstand/bild_messung.py` (dieselben Fragen an ein erreichbares Ollama, Messung an einer Referenz).
+* Wichtig: Die Trefferquote der Bildmodelle ist noch nicht gemessen. Erst die nächste Pi-Tabelle zeigt, wie viele
+  Hochstufungen richtig sind; die Regel ist deshalb streng (Einstimmigkeit beider Modelle in allen Fragen).
+
+Sechste echte Pi-Tabelle (0.8.5, KW48) am Seitenbild geprüft: 17 Seiten, 151 Angebote. 143 richtig gefunden
+(94,7 %), **0 von 94 bestätigten Zeilen falsch**, 1 falsch „wahrscheinlich“ (EDEKA-Fußnote „… 3,0 - 5,4 kg: 31.23 €“).
+
+| Paket | richtig gefunden | bestätigt, aber falsch | automatisch bestätigt |
+|---|---|---|---|
+| 0.8.0 | 54/70 (77 %) | 4/48 (8,3 %) | |
+| 0.8.1 | 112/128 (87,5 %) | 5/96 (5,2 %) | |
+| 0.8.2 | 94/98 (95,9 %) | 1/59 (1,7 %) | |
+| 0.8.3 | 142/149 (95,3 %) | 0/91 (0 %) | |
+| 0.8.4 | 119/131 (90,8 %) | 2/93 (2,2 %) | |
+| 0.8.5 | 143/151 (94,7 %) | 0/94 (0 %) | 62,3 % |
+
+Korrekturen aus der sechsten Tabelle (danach auf diesen Seiten 149/151 gefunden, 99 bestätigt, 0 falsch):
+* Tausenderpunkt in Mengen: „2.000-g-Packung“, „je 1.240 g“ (ALDI Junge Ente, PENNY Saftige Happen waren deshalb unsicher).
+* Weiches Trennzeichen am Zeilenende: „Weih-/nachtsglas“ → „Weihnachtsglas“ (vorher „Weih nachtsglas“).
+* Fußnoten mit Vergleichspreisen der letzten 30 Tage sind keine Angebote.
+* Kaufland: „-50% UVP 19.99“ / „je 9.99*“ als eigener Mini-Rahmen unter der Beschreibung gehört zu ihr (Fensterwischer,
+  Staubwedel fehlten), UVP aus der Zeile darüber.
+* Kaufland: „AKTION 129.00“ über „[XTRA-Logo als Grafik] NUR 99.99“ → Normalpreis 129.00, Kartenpreis 99.99.
+* Kurze Hinweisschilder im Bild („Geschnitten ideal als Schnitzel“) verlieren gegen echte Beschreibungen (PENNY
+  Chicken-Wings/Hackfleisch waren vertauscht, beide unsicher).
+* Wochenwahl: Endet der laufende Prospekt heute (Samstag) und ist der Prospekt ab Montag schon da, wird dieser genommen.
+* Stand auf allen acht Referenzsätzen (942 Angebote): 0 falsch bestätigt, 0 falsch wahrscheinlich.
+
 # Änderungen 0.8.4 → 0.8.5
 
 Fünfte echte Pi-Tabelle (0.8.4, KW48) am Seitenbild geprüft: 16 neue Seiten plus Seite 2 des kleinen EDEKA-Prospekts,

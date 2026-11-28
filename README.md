@@ -1,10 +1,12 @@
-# Angebotsfinder 0.8.5 – Angebotstabelle direkt aus den Prospekt-PDFs
+# Angebotsfinder 0.9.0 – Angebotstabelle aus den Prospekt-PDFs, Bildprüfung auf dem Jetson
 
 Der Server-Pi ruft die aktuellen Prospekte selbst ab (örtliche Zeitungsbeilagen), archiviert sie und wählt je Händler
 3 Angebotsseiten aus. Die Angebote werden **direkt aus der Textebene der Original-PDFs** gelesen: Preise, Namen, Mengen
 und Grundpreise stehen dort exakt. Nach wenigen Sekunden steht die **Angebotstabelle der Woche** auf der Webseite
 (mit Suche, als CSV und in der Angebotsdatenbank). Jede Zeile ist „bestätigt“ (unabhängig geprüft, z. B. Menge ×
-Grundpreis = Preis) oder „unsicher“ (mit Grund). Reine Bildprospekte laufen wie bisher über OCR und Jetson.
+Grundpreis = Preis), „wahrscheinlich“ oder „unsicher“ (mit Grund). Danach prüfen **Qwen und Gemma auf dem Jetson**
+(lokal, ohne Internetdienste) jede Zuordnung Preis ↔ Artikel an Bildausschnitten nach; einstimmig bestätigte Zeilen
+werden hochgestuft. Reine Bildprospekte laufen wie bisher über OCR und Jetson.
 
 Was sich geändert hat und warum: `CHANGELOG.md`. Gemessene Qualität an echten Seiten: `VALIDIERUNG.json`
 (`pdf_textebene_messung`), Messwerkzeug `pruefstand/pdf_messung.py`.
@@ -18,13 +20,34 @@ Preis, App-/Kartenpreis, Streichpreis/UVP, Rabatt, Grundpreis, Gültigkeit, Stat
 * **bestätigt**: Der Preis stammt aus der Textebene und die Rechenprobe Menge × Grundpreis = Preis verbindet ihn
   unabhängig mit dem Artikeltext. Auf neuen Seiten der ersten Pi-Läufe: 76 von 76 richtig.
 * **wahrscheinlich**: Preis exakt, Zuordnung nur über die eindeutige Lage (meist Non-Food ohne Grundpreis); auf neuen
-  Seiten rund 9 von 10 richtig. Diese Zeilen soll künftig die Bildprüfung auf dem Jetson nachprüfen.
+  Seiten rund 9 von 10 richtig. Diese Zeilen prüft die Bildprüfung auf dem Jetson nach.
 * **unsicher**: Zuordnung knapp oder Prüfung widersprüchlich.
 * **offen für die Bildprüfung**: Preise, die im PDF nur als Grafik gesetzt sind (z. B. große Aktionspfeile), und
   Seiten ohne Textebene.
 
 Gemessen an echten Seiten der KW48 (REWE, PENNY, EDEKA, Kaufland, Lidl, ALDI Nord; 791 Angebote, von Hand am
 Seitenbild geprüft) und zwei echten Pi-Tabellen; Zahlen in CHANGELOG und VALIDIERUNG.json.
+
+## Bildprüfung auf dem Jetson (ab 0.9.0)
+
+Preise und Texte stammen exakt aus der Textebene; offen ist nur, was zusammengehört. Deshalb lesen die Bildmodelle
+nicht frei, sondern beantworten Auswahlfragen zu Ausschnitten, die der Pi aus der PDF-Seite schneidet:
+
+* **Preisfrage**: Der Preis ist magenta umrahmt. Zu welcher Beschreibung gehört er? Antworten: die eigene, die
+  nächstbesten anderen Beschreibungen der Seite (aus der Textebene) und „keine“. Dieselbe Frage wird ein zweites Mal
+  mit verschobener Reihenfolge gestellt (ein Modell, das immer „A“ sagt, fällt so auf).
+* **Gegenfrage**: Die Beschreibung ist umrahmt. Welcher der nahen Preise gehört dazu?
+* **Zwei Modelle**: qwen3.5:4b und gemma4:e2b beantworten alle Fragen unabhängig.
+
+Hochgestuft auf „bestätigt“ (Beleg „Bildprüfung: Qwen und Gemma einig“) wird eine Zeile nur, wenn alle sechs
+Antworten mit der Textebene übereinstimmen und sie nur wegen der Lage offen war (nicht z. B. wegen eines
+widersprüchlichen Grundpreises). Bereits bestätigte Zeilen werden mit einer Frage gegengeprüft und nur dann
+herabgestuft, wenn beide Modelle in beiden Reihenfolgen widersprechen. Die Antworten stehen in der Spalte
+„Bildprüfung“. Die Tabelle steht sofort; die Bildprüfung läuft danach im Hintergrund, Whisper und Nachtjobs
+behalten Vorrang, Speicherpunkte überstehen Unterbrechungen. Ohne Jetson: `AF_OHNE_JETSON=1`.
+
+Messen: `python3 pruefstand/csv_messung.py angebotstabelle.csv pruefstand/pdf_referenz_….json --fehler` zählt eine
+Pi-Tabelle gegen eine von Hand geprüfte Referenz, einschließlich richtiger und falscher Hochstufungen.
 
 Seitenauswahl: Standard 3 Angebotsseiten je Händler (über den Prospekt verteilt). Alle Seiten:
 `{"auswahl": {"modus": "alle"}}` in `~/angebotsfinder-mehrseiten-060/zustand/quellen-eigene.json`.
@@ -55,8 +78,9 @@ setzt dagegen den eigenen Lauf fort. (Bis 0.6.0 zeigte ein neues Paket ohne Neua
    kein sudo nötig) und ruft sofort die aktuellen Prospekte ab.
 5. Die Seitenauswahl wird **vor** der Erkennung eingefroren (Standard: alle Angebotsseiten der Wochenprospekte,
    siehe `beschaffung/quellen.json` → `auswahl`). Danach laufen Rendern, OCR und lokale Nachprüfung.
-6. Für den Jetson-Start gegebenenfalls das SSH-/sudo-Passwort im Terminal eingeben. Ab **ERKENNUNG LÄUFT**
-   darf das Terminal geschlossen werden. Den Startblock erneut ausführen setzt gespeicherte Arbeit fort.
+6. Nach der Angebotstabelle startet die Bildprüfung: gegebenenfalls das SSH-/sudo-Passwort des Jetson im Terminal
+   eingeben. Ab **FERTIG** (oder ERKENNUNG LÄUFT) darf das Terminal geschlossen werden. Den Startblock erneut
+   ausführen setzt gespeicherte Arbeit fort.
 
 Abruf ohne Erkennungslauf (z. B. zum Prüfen der Quellen):
 

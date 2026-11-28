@@ -1,0 +1,824 @@
+{
+ "beschreibung": "Sechste Pi-Auswahl (0.8.5, KW48): 17 Seiten (REWE 30 auch im zurückgehaltenen Satz), am Seitenbild geprüft. Erste Messung = Pi-Tabelle 0.8.5.",
+ "satz": "pi_kw48_6",
+ "dateien": {},
+ "seiten": [
+  {
+   "haendler": "ALDI_NORD",
+   "datei": "ALDI-48.pdf",
+   "seite": 13,
+   "angebote": [
+    {
+     "name": "nussbeißer",
+     "preis": 222
+    },
+    {
+     "name": "fertiggericht",
+     "preis": 269,
+     "alt": 479
+    },
+    {
+     "name": "lust auf kuchen",
+     "preis": 329,
+     "alt": 499
+    },
+    {
+     "name": "junge ente",
+     "preis": 999
+    },
+    {
+     "name": "köttbullar",
+     "preis": 399
+    },
+    {
+     "name": "patisserie dessert",
+     "preis": 399
+    },
+    {
+     "name": "eisbecher",
+     "preis": 399
+    },
+    {
+     "name": "knoppers",
+     "preis": 169,
+     "alt": 249
+    },
+    {
+     "name": "pringles",
+     "preis": 169,
+     "alt": 279
+    },
+    {
+     "name": "paranuss",
+     "preis": 299
+    }
+   ]
+  },
+  {
+   "haendler": "ALDI_NORD",
+   "datei": "ALDI-48.pdf",
+   "seite": 23,
+   "angebote": [
+    {
+     "name": "heißluftfritteuse",
+     "preis": 5999
+    },
+    {
+     "name": "frischhaltedosen",
+     "preis": 199
+    },
+    {
+     "name": "teppichläufer",
+     "preis": 999
+    }
+   ]
+  },
+  {
+   "haendler": "ALDI_NORD",
+   "datei": "ALDI-48.pdf",
+   "seite": 38,
+   "angebote": [
+    {
+     "name": "chicken-nuggets",
+     "preis": 499
+    },
+    {
+     "name": "rinderbraten",
+     "preis": 799
+    },
+    {
+     "name": "schnitzel paniert",
+     "preis": 599
+    },
+    {
+     "name": "nacken",
+     "preis": 349,
+     "alt": 449
+    },
+    {
+     "name": "cordon",
+     "preis": 549
+    },
+    {
+     "name": "lamm",
+     "preis": 1099
+    },
+    {
+     "name": "pekannuss",
+     "preis": 79
+    },
+    {
+     "name": "laugen-croguette",
+     "preis": 89
+    }
+   ]
+  },
+  {
+   "haendler": "EDEKA",
+   "datei": "EDEKA-29.pdf",
+   "seite": 3,
+   "angebote": [
+    {
+     "name": "johnnie walker",
+     "preis": 1999,
+     "app": 1799,
+     "alt": 2599
+    },
+    {
+     "name": "baileys",
+     "preis": 999,
+     "alt": 1299
+    },
+    {
+     "name": "glenmorangie",
+     "preis": 2999,
+     "app": 2799,
+     "alt": 3599
+    },
+    {
+     "name": "spekulatius",
+     "preis": 169,
+     "alt": 249
+    },
+    {
+     "name": "kinder schokolade",
+     "preis": 129,
+     "alt": 169
+    },
+    {
+     "name": "duplo",
+     "preis": 444,
+     "alt": 539
+    },
+    {
+     "name": "caotina",
+     "preis": 599,
+     "alt": 749
+    },
+    {
+     "name": "pokemon",
+     "preis": 399
+    }
+   ]
+  },
+  {
+   "haendler": "EDEKA",
+   "datei": "EDEKA-29.pdf",
+   "seite": 13,
+   "angebote": [
+    {
+     "name": "milkana",
+     "preis": 199,
+     "alt": 269
+    },
+    {
+     "name": "milram dt. schnittkäse",
+     "preis": 99,
+     "alt": 199
+    },
+    {
+     "name": "loose",
+     "preis": 249,
+     "alt": 329
+    },
+    {
+     "name": "st. mang",
+     "preis": 199,
+     "alt": 299
+    },
+    {
+     "name": "landana",
+     "preis": 149,
+     "alt": 209
+    },
+    {
+     "name": "milram schnittkäse 150 g",
+     "preis": 259
+    },
+    {
+     "name": "le rustique",
+     "preis": 399,
+     "alt": 599
+    },
+    {
+     "name": "géramont",
+     "preis": 179,
+     "alt": 406
+    },
+    {
+     "name": "alta badia",
+     "preis": 199,
+     "alt": 269
+    },
+    {
+     "name": "brunch",
+     "preis": 129,
+     "alt": 189
+    },
+    {
+     "name": "youcook",
+     "preis": 379,
+     "app": 359,
+     "alt": 499
+    }
+   ]
+  },
+  {
+   "haendler": "EDEKA",
+   "datei": "EDEKA-29.pdf",
+   "seite": 16,
+   "angebote": [
+    {
+     "name": "fischstäbchen",
+     "preis": 279,
+     "app": 249,
+     "alt": 579
+    },
+    {
+     "name": "goldstücke",
+     "preis": 159,
+     "alt": 229
+    },
+    {
+     "name": "frites",
+     "preis": 179,
+     "alt": 229
+    },
+    {
+     "name": "meistertorten",
+     "preis": 649,
+     "alt": 899
+    },
+    {
+     "name": "garnelen",
+     "preis": 599
+    },
+    {
+     "name": "stieleis",
+     "preis": 329,
+     "alt": 389
+    },
+    {
+     "name": "frühlingsrollen",
+     "preis": 222,
+     "alt": 259
+    },
+    {
+     "name": "pfannengemüse",
+     "preis": 199,
+     "alt": 249
+    }
+   ]
+  },
+  {
+   "haendler": "KAUFLAND",
+   "datei": "Kaufland-82.pdf",
+   "seite": 9,
+   "angebote": [
+    {
+     "name": "weihnachts-mischung",
+     "preis": 299,
+     "alt": 449
+    },
+    {
+     "name": "snowballs",
+     "preis": 279
+    },
+    {
+     "name": "clementinen",
+     "preis": 199,
+     "alt": 349
+    },
+    {
+     "name": "haribo",
+     "preis": 189,
+     "alt": 249
+    },
+    {
+     "name": "feine kugeln",
+     "preis": 179,
+     "alt": 229
+    },
+    {
+     "name": "mischnüsse",
+     "preis": 249,
+     "alt": 299
+    },
+    {
+     "name": "sockenstiefel",
+     "preis": 349,
+     "alt": 499
+    },
+    {
+     "name": "smarties",
+     "preis": 199,
+     "alt": 329
+    },
+    {
+     "name": "baumkuchen",
+     "preis": 399
+    },
+    {
+     "name": "burggraf",
+     "preis": 299,
+     "alt": 399
+    },
+    {
+     "name": "weiche lebkuchen",
+     "preis": 299,
+     "app": 269
+    }
+   ]
+  },
+  {
+   "haendler": "KAUFLAND",
+   "datei": "Kaufland-82.pdf",
+   "seite": 18,
+   "angebote": [
+    {
+     "name": "prosciutto",
+     "preis": 229,
+     "alt": 279
+    },
+    {
+     "name": "tiroler speck",
+     "preis": 159,
+     "alt": 199
+    },
+    {
+     "name": "heringsfilets",
+     "preis": 89,
+     "alt": 109
+    },
+    {
+     "name": "burrata",
+     "preis": 149,
+     "alt": 189
+    },
+    {
+     "name": "krakauer",
+     "preis": 99
+    },
+    {
+     "name": "roasted beef",
+     "preis": 333,
+     "alt": 399
+    },
+    {
+     "name": "lasagne",
+     "preis": 199,
+     "alt": 269
+    }
+   ]
+  },
+  {
+   "haendler": "KAUFLAND",
+   "datei": "Kaufland-82.pdf",
+   "seite": 44,
+   "angebote": [
+    {
+     "name": "glas-reiniger",
+     "preis": 399,
+     "alt": 749
+    },
+    {
+     "name": "fenster-sauger",
+     "preis": 3499,
+     "alt": 6499
+    },
+    {
+     "name": "wäscheständer",
+     "preis": 1499
+    },
+    {
+     "name": "handkehrset",
+     "preis": 399,
+     "alt": 599
+    },
+    {
+     "name": "fensterwischer",
+     "preis": 999,
+     "alt": 1999
+    },
+    {
+     "name": "superduster",
+     "preis": 599,
+     "alt": 1299
+    },
+    {
+     "name": "window slider",
+     "preis": 599,
+     "alt": 1099
+    },
+    {
+     "name": "stoffschrank",
+     "preis": 1499
+    },
+    {
+     "name": "flexipad",
+     "preis": 599,
+     "alt": 1199
+    },
+    {
+     "name": "teleskopstiel",
+     "preis": 599,
+     "alt": 1099
+    },
+    {
+     "name": "reinigungs-system",
+     "preis": 599
+    },
+    {
+     "name": "saugroboter",
+     "preis": 12900,
+     "app": 9999
+    },
+    {
+     "name": "schuhregal",
+     "preis": 1499
+    }
+   ]
+  },
+  {
+   "haendler": "LIDL",
+   "datei": "Lidl-43.pdf",
+   "seite": 10,
+   "angebote": [
+    {
+     "name": "akku-staubsauger",
+     "preis": 9999,
+     "alt": 13499
+    },
+    {
+     "name": "nass-und trockenreiniger",
+     "preis": 14900,
+     "alt": 34999
+    },
+    {
+     "name": "staubsauger, beutellos",
+     "preis": 6999,
+     "alt": 13999
+    },
+    {
+     "name": "teppich-und polsterreiniger",
+     "preis": 9999,
+     "alt": 22999
+    },
+    {
+     "name": "nähmaschine",
+     "preis": 19900,
+     "alt": 39900
+    }
+   ]
+  },
+  {
+   "haendler": "LIDL",
+   "datei": "Lidl-43.pdf",
+   "seite": 27,
+   "angebote": [
+    {
+     "name": "mandarin-orangen",
+     "preis": 89
+    },
+    {
+     "name": "bandnudeln",
+     "preis": 119
+    },
+    {
+     "name": "pesto",
+     "preis": 99
+    },
+    {
+     "name": "brühe im glas",
+     "preis": 99
+    },
+    {
+     "name": "riesenbohnen",
+     "preis": 99
+    },
+    {
+     "name": "champignons",
+     "preis": 65
+    },
+    {
+     "name": "kartoffel",
+     "preis": 119
+    },
+    {
+     "name": "jodsalz",
+     "preis": 29
+    },
+    {
+     "name": "blütenhonig",
+     "preis": 329
+    }
+   ]
+  },
+  {
+   "haendler": "LIDL",
+   "datei": "Lidl-36.pdf",
+   "seite": 27,
+   "angebote": [
+    {
+     "name": "christrose",
+     "preis": 349
+    },
+    {
+     "name": "amaryllis in keramik",
+     "preis": 499
+    },
+    {
+     "name": "weihnachtsglas",
+     "preis": 1299
+    },
+    {
+     "name": "trockenblumen",
+     "preis": 999
+    },
+    {
+     "name": "gemischter blumenstrauß",
+     "preis": 699
+    },
+    {
+     "name": "konifere",
+     "preis": 399
+    }
+   ]
+  },
+  {
+   "haendler": "PENNY",
+   "datei": "PENNY-50.pdf",
+   "seite": 3,
+   "angebote": [
+    {
+     "name": "pastete 300 g",
+     "preis": 55,
+     "alt": 60
+    },
+    {
+     "name": "pastete 400 g",
+     "preis": 79,
+     "alt": 89
+    },
+    {
+     "name": "knabbersticks rind",
+     "preis": 169,
+     "alt": 179
+    },
+    {
+     "name": "knusperkissen huhn",
+     "preis": 85,
+     "alt": 95
+    },
+    {
+     "name": "knabbersticks wild",
+     "preis": 169,
+     "alt": 179
+    },
+    {
+     "name": "knusperkissen lachs",
+     "preis": 85,
+     "alt": 95
+    },
+    {
+     "name": "saftige happen schwein",
+     "preis": 139,
+     "alt": 149
+    },
+    {
+     "name": "saftige happen geflügel",
+     "preis": 139,
+     "alt": 149
+    },
+    {
+     "name": "saftige happen mit wild",
+     "preis": 139,
+     "alt": 149
+    }
+   ]
+  },
+  {
+   "haendler": "PENNY",
+   "datei": "PENNY-50.pdf",
+   "seite": 10,
+   "angebote": [
+    {
+     "name": "unterschenkel",
+     "preis": 444,
+     "app": 399,
+     "alt": 559
+    },
+    {
+     "name": "hackfleisch",
+     "preis": 699,
+     "app": 599
+    },
+    {
+     "name": "chicken-wings",
+     "preis": 399
+    },
+    {
+     "name": "gyros",
+     "preis": 399,
+     "app": 299
+    },
+    {
+     "name": "puten-schnitzel",
+     "preis": 479
+    },
+    {
+     "name": "schinkenbraten",
+     "preis": 599
+    },
+    {
+     "name": "burger patties",
+     "preis": 349,
+     "app": 299
+    },
+    {
+     "name": "cordons-bleus",
+     "preis": 299
+    },
+    {
+     "name": "pizzabratwurst",
+     "preis": 279
+    }
+   ]
+  },
+  {
+   "haendler": "PENNY",
+   "datei": "PENNY-50.pdf",
+   "seite": 20,
+   "angebote": [
+    {
+     "name": "weihnachts-kugel",
+     "preis": 149
+    },
+    {
+     "name": "nestlé",
+     "preis": 199,
+     "alt": 349
+    },
+    {
+     "name": "moritz",
+     "preis": 99
+    },
+    {
+     "name": "plüschfigur",
+     "preis": 899,
+     "alt": 1199
+    },
+    {
+     "name": "nikolaus",
+     "preis": 299,
+     "alt": 399
+    },
+    {
+     "name": "engel",
+     "preis": 349,
+     "alt": 529
+    },
+    {
+     "name": "napolitains",
+     "preis": 139
+    }
+   ]
+  },
+  {
+   "haendler": "REWE",
+   "datei": "REWE-34.pdf",
+   "seite": 7,
+   "angebote": [
+    {
+     "name": "romatomaten",
+     "preis": 129
+    },
+    {
+     "name": "fenchel",
+     "preis": 222
+    },
+    {
+     "name": "suppengrün",
+     "preis": 149
+    },
+    {
+     "name": "paprika mix",
+     "preis": 222
+    },
+    {
+     "name": "feldsalat",
+     "preis": 119,
+     "grafik": true
+    },
+    {
+     "name": "süßkartoffeln",
+     "preis": 399
+    },
+    {
+     "name": "staudensellerie",
+     "preis": 99
+    }
+   ]
+  },
+  {
+   "haendler": "REWE",
+   "datei": "REWE-34.pdf",
+   "seite": 21,
+   "angebote": [
+    {
+     "name": "jim beam",
+     "preis": 199
+    },
+    {
+     "name": "effect",
+     "preis": 179
+    },
+    {
+     "name": "ramazzotti",
+     "preis": 999
+    },
+    {
+     "name": "glenmorangie",
+     "preis": 2999
+    },
+    {
+     "name": "absolut",
+     "preis": 999,
+     "alt": 1499,
+     "grafik": true
+    },
+    {
+     "name": "moskovskaya",
+     "preis": 699
+    },
+    {
+     "name": "cellini",
+     "preis": 899
+    },
+    {
+     "name": "eierlikör",
+     "preis": 699
+    },
+    {
+     "name": "nederburg",
+     "preis": 399
+    },
+    {
+     "name": "gioiosa",
+     "preis": 599
+    },
+    {
+     "name": "metternich",
+     "preis": 599
+    },
+    {
+     "name": "rotkäppchen",
+     "preis": 299
+    },
+    {
+     "name": "folonari",
+     "preis": 299
+    },
+    {
+     "name": "cavit",
+     "preis": 499
+    },
+    {
+     "name": "novantaceppi",
+     "preis": 499
+    },
+    {
+     "name": "corsaire",
+     "preis": 449
+    }
+   ]
+  },
+  {
+   "haendler": "REWE",
+   "datei": "REWE-34.pdf",
+   "seite": 30,
+   "angebote": [
+    {
+     "name": "pokémon",
+     "preis": 3999,
+     "alt": 4999
+    },
+    {
+     "name": "trefl",
+     "preis": 3499,
+     "alt": 8500
+    },
+    {
+     "name": "giant truck",
+     "preis": 2499,
+     "alt": 3999
+    },
+    {
+     "name": "monster truck",
+     "preis": 2499,
+     "alt": 4499
+    }
+   ]
+  }
+ ]
+}

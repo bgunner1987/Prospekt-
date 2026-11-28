@@ -40,7 +40,8 @@ def euro(cents):
 def rows(offer, page):
     """Eine Tabellenzeile je Artikel; ein Sammelangebot 'ab …' mit Einzelpreisen wird in seine Artikel aufgelöst."""
     base = {'haendler': page['retailer'], 'seite': page['pdf_page_1based'], 'gueltig_von': page.get('valid_from'),
-            'gueltig_bis': page.get('valid_to'), 'prospekt_pdf': page.get('pdf_sha256'), 'quelle_url': page.get('source_url')}
+            'gueltig_bis': page.get('valid_to'), 'prospekt_pdf': page.get('pdf_sha256'), 'quelle_url': page.get('source_url'),
+            'pdf_path': page.get('pdf_path')}
     variants = offer.get('varianten') or []
     if variants and (len(variants) >= 2 or offer['preis_art'] == 'ab'):
         status = offer['status'] if 'ab_preis_passt_nicht_zu_varianten' not in offer['gruende'] else 'unsicher'
@@ -55,7 +56,7 @@ def rows(offer, page):
                  rabatt_prozent=offer.get('rabatt_prozent'), grundpreis=offer['grundpreis'],
                  grundpreis_einheit=offer.get('grundpreis_einheit'), status=offer['status'],
                  pruefungen=offer['pruefungen'], gruende=offer['gruende'], preis_box=offer['preis_box'], text_box=offer['text_box'],
-                 preis_art=offer['preis_art'])]
+                 preis_art=offer['preis_art'], kandidaten=offer.get('kandidaten') or [], preis_kandidaten=offer.get('preis_kandidaten') or [])]
 
 
 def build(state, fitz, progress=None):
@@ -102,16 +103,23 @@ def build(state, fitz, progress=None):
                'wahrscheinlich': sum(r['status'] == 'wahrscheinlich' for r in table),
                'unsicher': sum(r['status'] == 'unsicher' for r in table), 'offen_fuer_bildpruefung': len(open_items),
                'seiten': page_info}
-    _atomic(state / 'angebotstabelle.json', json.dumps({'zusammenfassung': summary, 'angebote': table,
-                                                        'offen_fuer_bildpruefung': open_items}, ensure_ascii=False, indent=1))
-    _atomic(state / 'angebotstabelle.csv', to_csv(table))
-    _atomic(state / 'angebotstabelle.html', to_html(table, open_items, summary))
+    write_outputs(state, {'zusammenfassung': summary, 'angebote': table, 'offen_fuer_bildpruefung': open_items})
+    return summary
+
+
+def write_outputs(state, data):
+    """Schreibt JSON, CSV, HTML und überträgt in die Datenbank (auch nach der Bildprüfung)."""
+    state = Path(state)
+    summary, table, open_items = data['zusammenfassung'], data['angebote'], data.get('offen_fuer_bildpruefung', [])
     try:
         import datenbank
-        datenbank.import_pdf_offers(state, table, lauf=plan.get('plan_id'))
+        datenbank.import_pdf_offers(state, table, lauf=summary.get('plan_id'))
+        summary.pop('datenbank_fehler', None)
     except Exception as exc:  # Datenbank ist Zusatznutzen; die Tabelle steht trotzdem
         summary['datenbank_fehler'] = str(exc)[:200]
-    return summary
+    _atomic(state / 'angebotstabelle.json', json.dumps(data, ensure_ascii=False, indent=1))
+    _atomic(state / 'angebotstabelle.csv', to_csv(table))
+    _atomic(state / 'angebotstabelle.html', to_html(table, open_items, summary))
 
 
 def grundpreis_text(r):
@@ -126,21 +134,23 @@ def to_csv(table):
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=';')
     w.writerow(['Händler', 'Seite', 'Artikel', 'Variante', 'Beschreibung', 'Preis €', 'App-/Kartenpreis €', 'Streichpreis/UVP €',
-                'Rabatt %', 'Grundpreis', 'gültig von', 'gültig bis', 'Status', 'Prüfungen', 'Gründe für unsicher'])
+                'Rabatt %', 'Grundpreis', 'gültig von', 'gültig bis', 'Status', 'Prüfungen', 'Gründe für unsicher', 'Bildprüfung'])
     for r in table:
         w.writerow([r['haendler'], r['seite'], r['artikel'], r['variante'] or '', r['beschreibung'], euro(r['preis_cent']),
                     euro(r['app_preis_cent']), euro(r['streichpreis_cent']), r['rabatt_prozent'] or '', grundpreis_text(r),
-                    r['gueltig_von'] or '', r['gueltig_bis'] or '', r['status'], ', '.join(r['pruefungen']), ', '.join(r['gruende'])])
+                    r['gueltig_von'] or '', r['gueltig_bis'] or '', r['status'], ', '.join(r['pruefungen']), ', '.join(r['gruende']),
+                    r.get('bildpruefung') or ''])
     return '﻿' + buf.getvalue()
 
 
 CHECKS = {'rechenprobe': 'Menge × Grundpreis = Preis', 'eindeutige_lage': 'eindeutige Lage', 'rabatt_passt': 'Rabatt passt',
           'preis_und_name_in_einer_zeile': 'Preis und Name in einer Zeile', 'ab_preis_gleich_guenstigster_variante': 'ab-Preis = günstigste Variante',
-          'preis_im_variantentext': 'Preis im Variantentext'}
+          'preis_im_variantentext': 'Preis im Variantentext', 'bildpruefung': 'Bildprüfung: Qwen und Gemma einig'}
 REASONS = {'zuordnung_knapp': 'Zuordnung nicht eindeutig', 'rechenprobe_widerspricht': 'Grundpreis passt nicht',
            'rabatt_passt_nicht': 'Rabatt passt nicht', 'streichpreis_nicht_hoeher': 'Streichpreis nicht höher',
            'keine_beschreibung': 'keine Beschreibung gefunden', 'normalpreis_fehlt': 'nur App-/Kartenpreis gelesen',
-           'variante_ueber_beschriftung': 'Variante aus Bildbeschriftung', 'app_hinweis_nicht_zugeordnet': 'App-Preis-Hinweis nicht zugeordnet', 'ab_preis_passt_nicht_zu_varianten': 'ab-Preis passt nicht zu Varianten'}
+           'variante_ueber_beschriftung': 'Variante aus Bildbeschriftung', 'app_hinweis_nicht_zugeordnet': 'App-Preis-Hinweis nicht zugeordnet', 'ab_preis_passt_nicht_zu_varianten': 'ab-Preis passt nicht zu Varianten',
+           'bildpruefung_widerspricht': 'Bildprüfung widerspricht'}
 
 
 def to_html(table, open_items, summary):
@@ -150,6 +160,8 @@ def to_html(table, open_items, summary):
         name = e(r['artikel']) + (f"<br><small>{e(r['variante'])}</small>" if r['variante'] else '')
         info = ', '.join(CHECKS.get(c, c) for c in r['pruefungen']) if r['status'] != 'unsicher' else \
             ', '.join(REASONS.get(c, c) for c in r['gruende'])
+        if r.get('bildpruefung'):
+            info += ' · Bild: ' + r['bildpruefung']
         return (f"<tr class='{e(r['status'])}'><td>{e(r['haendler'])}</td><td>{r['seite']}</td><td>{name}"
                 f"<br><small>{e(r['beschreibung'][:140])}</small></td><td class=n>{euro(r['preis_cent'])}</td>"
                 f"<td class=n>{euro(r['app_preis_cent'])}</td><td class=n>{euro(r['streichpreis_cent'])}</td>"
@@ -159,6 +171,9 @@ def to_html(table, open_items, summary):
     unsure = [r for r in table if r['status'] == 'unsicher']
     head = ("<tr><th>Händler</th><th>Seite</th><th>Artikel</th><th>Preis €</th><th>App/Karte €</th><th>statt €</th>"
             "<th>Grundpreis</th><th>Beleg</th></tr>")
+    b = summary.get('bildpruefung')
+    bild = (f"<p>Bildprüfung auf dem Jetson ({e(', '.join(b.get('modelle', [])))}): {b['geprueft']} Zeilen geprüft, {b['hochgestuft']} dadurch bestätigt, "
+            f"{b['bestaetigt_durch_bild']} bestätigte Zeilen zusätzlich vom Bild bestätigt, {b['herabgestuft']} wegen Widerspruch herabgestuft.</p>") if b else ''
     opened = ''.join(f"<li>{e(o['haendler'])} S. {o['seite']}: {e(o['grund'])}{(' – ' + e(o['beschreibung'][:90])) if o.get('beschreibung') else ''}</li>"
                      for o in open_items)
     return f"""<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -167,10 +182,11 @@ th,td{{border-bottom:1px solid #ddd;padding:5px 6px;text-align:left;vertical-ali
 td.n{{text-align:right;white-space:nowrap}}tr.unsicher{{background:#fff7e0}}tr.wahrscheinlich{{background:#f4f8ff}}small{{color:#555}}input{{font:inherit;padding:6px;width:100%;max-width:420px}}</style>
 <h1>Angebote der Woche {e(str(summary.get('woche') or ''))}</h1>
 <p>{summary['artikel']} Artikel aus der Textebene der Prospekte: <b>{summary['bestaetigt']} bestätigt</b> (Menge × Grundpreis
-ergibt den Preis), {summary['wahrscheinlich']} wahrscheinlich (eindeutige Lage, noch ohne zweite Prüfung), {summary['unsicher']} unsicher,
+ergibt den Preis oder beide Bildmodelle bestätigen die Zuordnung), {summary['wahrscheinlich']} wahrscheinlich (eindeutige Lage, noch ohne zweite Prüfung), {summary['unsicher']} unsicher,
 {summary['offen_fuer_bildpruefung']} Stellen ohne Text (Grafikpreise). <a href="angebotstabelle.csv" download>Als CSV herunterladen</a></p>
 <p><input id=q placeholder="Suchen, z. B. Butter, Kaffee, REWE" oninput="for(const t of document.querySelectorAll('tbody tr'))t.hidden=!t.textContent.toLowerCase().includes(this.value.toLowerCase())"></p>
-<h2>Bestätigt ({len(sure)})</h2><p><small>Preis und Artikel sind über die Rechenprobe Menge × Grundpreis = Preis unabhängig verbunden.</small></p>
+{bild}<h2>Bestätigt ({len(sure)})</h2><p><small>Preis und Artikel sind unabhängig verbunden: über die Rechenprobe Menge × Grundpreis = Preis
+oder über die Bildprüfung (Qwen und Gemma wählen auf dem Jetson bei allen Fragen dieselbe Zuordnung wie die Textebene).</small></p>
 <table><thead>{head}</thead><tbody>{''.join(row(r) for r in sure)}</tbody></table>
 <h2>Wahrscheinlich ({len(likely)})</h2><p><small>Preis exakt aus dem PDF, Zuordnung über die Lage eindeutig, aber ohne zweite unabhängige Prüfung
 (meist Non-Food ohne Grundpreis). Auf bisher geprüften neuen Seiten waren rund 9 von 10 richtig; die Bildprüfung prüft sie nach.</small></p>

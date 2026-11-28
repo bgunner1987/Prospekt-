@@ -799,6 +799,23 @@ def _week_pages(state, fitz=None):
     return {"id": week + "-" + _sha(json.dumps(sorted(seen)).encode())[:10], "woche": week, "seiten": pages}
 
 
+def prefer_week(pages, today):
+    """Je Händler nur die Prospekte der passendsten Woche: laufend (heute gültig) vor der Folgewoche vor einem Prospekt,
+    der heute endet (Samstagabend: die Angebote ab Montag sind nützlicher), vor abgelaufenen. Seiten ohne Datum gelten
+    als laufend."""
+    def rank(p):
+        start, end = p.get("valid_from") or "", p.get("valid_to") or "9999"
+        if start <= today <= end:
+            return 2 if end == today else 0
+        return 1 if start > today else 3
+    best, latest = {}, {}
+    for p in pages:
+        best[p["retailer"]] = min(best.get(p["retailer"], 9), rank(p))
+        if rank(p) == 3:
+            latest[p["retailer"]] = max(latest.get(p["retailer"], ""), p.get("valid_to") or "")
+    return [p for p in pages if rank(p) == best[p["retailer"]] and (rank(p) != 3 or (p.get("valid_to") or "") == latest[p["retailer"]])]
+
+
 def prepare_weekly_sources(code_root, state, progress=None, fetch=None, engine_factory=None):
     """Ruft aktuelle Prospekte selbst ab, wählt Seiten aus und friert die Auswahl ein.
 
@@ -821,11 +838,8 @@ def prepare_weekly_sources(code_root, state, progress=None, fetch=None, engine_f
             _emit(progress, "Kein neuer Prospekt abrufbar · Abrufprotokoll in archiv/letzter-abruf.json",
                   weekly_fetch={r: e["status"] for r, e in report.get("haendler", {}).items()})
             return None
-        # Prospekte der laufenden Woche haben Vorrang: Hat ein Händler einen heute gültigen Prospekt, werden seine
-        # schon veröffentlichten Prospekte der Folgewoche für diese Auswahl nicht herangezogen.
         today = (os.environ.get("AF_HEUTE") or datetime.date.today().isoformat())[:10]
-        current = {p["retailer"] for p in job["seiten"] if (p.get("valid_from") or "") <= today <= (p.get("valid_to") or "9999")}
-        job = dict(job, seiten=[p for p in job["seiten"] if p["retailer"] not in current or (p.get("valid_from") or "") <= today])
+        job = dict(job, seiten=prefer_week(job["seiten"], today))
         used = {(p["pdf_sha256"], p["pdf_page_1based"]) for p in _json(state / "verwendete-seiten.json", [])}
         choice = config.get("auswahl", {})
         if engine_factory is None:

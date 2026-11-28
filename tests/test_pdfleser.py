@@ -369,3 +369,45 @@ class FundeAusDerFuenftenPiTabelle(unittest.TestCase):
 
     def test_date_with_unicode_minus(self):
         self.assertEqual(L.amount_roles({'text': 'Aktionszeitraum vom 9.11.−14.11.2026', 'box': [0, 0, 1, 1]}, []), [])
+
+
+@unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+class FundeAusDerSechstenPiTabelle(unittest.TestCase):
+    """Fehlerbilder aus der Pi-Tabelle 0.8.5 (KW48, 17 neue Seiten)."""
+
+    def test_thousands_separator_in_gram_quantities(self):
+        # ALDI "2.000-g-Packung (kg = 5.00)" zu 9.99; PENNY "je 1.240 g (1 kg = 1.12)" zu 1.39
+        self.assertTrue(L.arithmetic(999, 'grillfertig; 2.000-g-Packung (kg = 5.00)'))
+        self.assertTrue(L.arithmetic(139, 'Mit Wild, je 1.240 g (1 kg = 1.12)'))
+        self.assertTrue(L.arithmetic(229, 'je 1.5 kg (1 kg = 1.53)'))  # Dezimalpunkt bei kg bleibt
+
+    def test_soft_hyphen_joins_without_space(self):
+        lines = [{'text': 'Amaryllis', 'size': 10, 'bold': True, 'box': [30, 90, 80, 100]},
+                 {'text': 'im Weih', 'size': 10, 'bold': True, 'box': [30, 102, 70, 112], 'soft': True},
+                 {'text': 'nachtsglas', 'size': 10, 'bold': True, 'box': [30, 114, 80, 124]},
+                 {'text': 'Je Stück', 'size': 8, 'bold': False, 'box': [30, 126, 70, 134]}]
+        self.assertEqual(L.split_name(lines), ('Amaryllis im Weihnachtsglas', 'Je Stück'))
+
+    def test_lowest_price_footnote_is_no_offer(self):
+        lines = L.lines_of(L.read_spans(page_with([(10, 700, '*Gleichzeitig niedrigster Gesamtpreis der letzten 30 Tage: Junge Pute HKL A,', 5, False)])[0]), set())
+        line = {'text': 'tiefgefroren, mit Innereien, 3,0 - 5,4 kg: 31.23 €', 'box': [10, 705, 120, 710], 'prev_text': lines[0]['text']}
+        self.assertEqual([a['role'] for a in L.amount_roles(line, [])], ['hinweis'])
+
+    def test_item_price_in_own_frame_below_description(self):
+        # Kaufland: "-50% UVP 19.99" / "je 9.99*" als eigener Mini-Rahmen unter der Beschreibung
+        doc = fitz.open()
+        page = doc.new_page(width=480, height=800)
+        for x, y, t, size in [(30, 100, 'LEIFHEIT', 7), (30, 108, 'Fensterwischer', 7), (30, 116, 'Bezug aus Mikrofaser,', 6), (30, 124, 'Breite ca. 32 cm', 6)]:
+            page.insert_text((x, y), t, fontsize=size, fontname='hebo' if size == 7 else 'helv')
+        page.insert_text((32, 140), '-50% UVP 19.99', fontsize=6)
+        page.insert_text((30, 150), 'je9.99*', fontsize=6)
+        (o,) = offers(doc)
+        self.assertEqual((o['preis_cent'], o['streichpreis_cent']), (999, 1999))
+        self.assertIn('Fensterwischer', o['name'])
+
+    def test_short_picture_label_loses_against_description(self):
+        doc = page_with([(30, 100, 'MÜHLENHOF', 8, True), (30, 110, 'Frische Chicken-Wings', 8, True), (30, 120, 'Gewürzt, Paprika,', 7, False),
+                         (30, 130, 'je 1.000-g-Packung', 7, False), (150, 160, 'Geschnitten', 8, True), (150, 170, 'ideal als Schnitzel', 8, True),
+                         (200, 135, '3.99', 30, True)])
+        (o,) = offers(doc)
+        self.assertIn('Chicken-Wings', o['name'])

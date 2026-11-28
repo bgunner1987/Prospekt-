@@ -1,161 +1,204 @@
 {
-  "software": "Angebotsfinder",
-  "version": "0.8.5",
-  "date": "2026-11-26",
-  "validation": "automated_checks_required_before_delivery",
-  "test_count": 249,
-  "tests_command": "python3 -W ignore::DeprecationWarning -B -m unittest discover -s tests -q",
-  "previous_version_tests_passing": true,
-  "recorded_real_pages_anchor_oracle": "35/35 (sechs echte Altseiten PENNY/REWE/EDEKA)",
-  "synthetic_benchmark": "pruefstand/ERGEBNIS.md (Entwicklungssatz und zurückgehaltener Satz, echte OCR-Kette)",
-  "weekly_fetch_tested_against": "lokaler Händler-Testserver (PDF-Link, eingebettetes PDF, JSON-Seitenbildliste)",
-  "weekly_fetch_live_retailer_sites_tested": "teilweise: weekli- und kaufDA-Ortsseite Bleckede live; Seitenbild- und iPaper-CDN in der Entwicklungsumgebung gesperrt",
-  "actual_user_pi_jetson_run_tested": false,
-  "vision_models_run_in_development": false,
-  "new_original_pages_accuracy_percentage": null,
-  "completeness_certified": false,
-  "manual_item_approval_required": false,
-  "notes": [
-    "Die Händler-Startadressen konnten in der Entwicklungsumgebung nicht abgerufen werden (Netzwerkrichtlinie).",
-    "Prüfstandswerte messen OCR, Layout und Zuordnung auf synthetischen Seiten; sie sind kein Nachweis der Quote auf echten Prospekten.",
-    "Die ZIP muss ihre eigene CRC, das vollständige SHA-Manifest und die vollständige Testsuite im entpackten Zustand bestehen.",
-    "Erster echter Abruf (26.11.2026, Pi): LIDL geliefert; ALDI Nord Link-Sammler-Fehler und PENNY-404 behoben; REWE und EDEKA antworten mit 403 (Zugriffssperre, wird nicht umgangen).",
-    "Zweiter echter Abruf (26.11.2026): ALDI-Nord-Wochenprospekt auf magazine.aldi-nord.de gefunden, PDF-Host an-pcm.com ergänzt; Lidl-Sonderprospekte und Vorschaubilder ausgeschlossen; PENNY-Teaserlinks erkannt. Live-Bestätigung steht aus.",
-    "Prospektart-Erkennung, Angebotsdatenbank und Webseiten-Angebotslisten gegen Testfälle geprüft; Live-Abruf der Händlerseiten aus der Entwicklungsumgebung weiterhin nicht möglich (Netzfreigabe vom Dienst abgelehnt).",
-    "Dritter Stand (26.11.2026): weekli-Ortsseite Bleckede live ausgewertet: REWE 34 S., EDEKA 29+7 S., PENNY 50 S., Lidl 43+36+78 S. (Markt 21354), Seitenzahlen deckungsgleich mit kaufDA. Erste PDF-Abrufe waren serverseitig abgeschnitten (kein %%EOF; REWE ohne Bilder ab S. 20, EDEKA ab S. 8); ein späterer Probeabruf (--nur REWE,PENNY) archivierte beide vollständig (50 bzw. 34 Seiten, alle mit Bildern, REWE mit sauberer Textebene), Soll-Abgleich ohne Lücke. Seitenbild-Rückfall (cdn.static-weekli.net) und ALDI-iPaper-PDF (cdn.ipaper.io) konnten hier nicht live geladen werden; geprüft mit nachgebildeten Seiten.",
-    "0.7.0: Paketversion getrennt vom Datenstand; neues Paket archiviert den Lauf eines anderen Pakets automatisch (Fehler: neues 0.6.0-Paket zeigte den alten Lauf mit 3 Lidl-Seiten). Webansicht startet bei jedem Paketwechsel neu.",
-    "0.7.1: Erster echter Pi-Lauf von 0.7.0 brach nach Abruf/Auswahl mit \"invalid literal for int() with base 10: '-'\" ab (Grundpreise wie \"(1 kg = -.89)\"). Behoben und mit dem Original-Fehlerbild getestet; Seitenfehler halten den Lauf nicht mehr an; Kurzdiagnose statt 1,1-GB-Export; Jetson-Auftrag gestreamt (bis 1,2 GB); abgebrochene Läufe geben ihre Seiten wieder frei.",
-    "0.8.0: Hauptweg ist die PDF-Textebene; Messung an echten Seiten KW48 siehe pdf_textebene_messung. Bildmodelle (Jetson) prüfen die unsicheren Zeilen noch nicht nach.",
-    "0.8.1: Fehler der ersten Pi-Tabelle allgemein behoben; ALDI Nord und Kaufland (Lüneburg) einbezogen.",
-    "0.8.2: bestätigt nur noch mit Rechenprobe; Lage allein ergibt \"wahrscheinlich\".",
-    "0.8.3: App-Hinweis-Sicherung; Messung auf unbekannten Seiten: 1,7 % falsch bestätigt (0.8.2).",
-    "0.8.4: vierte Pi-Tabelle 0/91 falsch bestätigt; Korrekturen der unsicheren Fehlzeilen.",
-    "0.8.5: Spaltentrennung, Datumsformen, App-Rabatt-Normalpreis; 7 Referenzsätze ohne falsch bestätigte Zeile."
+ "software": "Angebotsfinder",
+ "version": "0.9.0",
+ "date": "2026-11-28",
+ "validation": "automated_checks_required_before_delivery",
+ "test_count": 264,
+ "tests_command": "python3 -W ignore::DeprecationWarning -B -m unittest discover -s tests -q",
+ "previous_version_tests_passing": true,
+ "recorded_real_pages_anchor_oracle": "35/35 (sechs echte Altseiten PENNY/REWE/EDEKA)",
+ "synthetic_benchmark": "pruefstand/ERGEBNIS.md (Entwicklungssatz und zurückgehaltener Satz, echte OCR-Kette)",
+ "weekly_fetch_tested_against": "lokaler Händler-Testserver (PDF-Link, eingebettetes PDF, JSON-Seitenbildliste)",
+ "weekly_fetch_live_retailer_sites_tested": "teilweise: weekli- und kaufDA-Ortsseite Bleckede live; Seitenbild- und iPaper-CDN in der Entwicklungsumgebung gesperrt",
+ "actual_user_pi_jetson_run_tested": false,
+ "vision_models_run_in_development": false,
+ "new_original_pages_accuracy_percentage": null,
+ "completeness_certified": false,
+ "manual_item_approval_required": false,
+ "notes": [
+  "Die Händler-Startadressen konnten in der Entwicklungsumgebung nicht abgerufen werden (Netzwerkrichtlinie).",
+  "Prüfstandswerte messen OCR, Layout und Zuordnung auf synthetischen Seiten; sie sind kein Nachweis der Quote auf echten Prospekten.",
+  "Die ZIP muss ihre eigene CRC, das vollständige SHA-Manifest und die vollständige Testsuite im entpackten Zustand bestehen.",
+  "Erster echter Abruf (26.11.2026, Pi): LIDL geliefert; ALDI Nord Link-Sammler-Fehler und PENNY-404 behoben; REWE und EDEKA antworten mit 403 (Zugriffssperre, wird nicht umgangen).",
+  "Zweiter echter Abruf (26.11.2026): ALDI-Nord-Wochenprospekt auf magazine.aldi-nord.de gefunden, PDF-Host an-pcm.com ergänzt; Lidl-Sonderprospekte und Vorschaubilder ausgeschlossen; PENNY-Teaserlinks erkannt. Live-Bestätigung steht aus.",
+  "Prospektart-Erkennung, Angebotsdatenbank und Webseiten-Angebotslisten gegen Testfälle geprüft; Live-Abruf der Händlerseiten aus der Entwicklungsumgebung weiterhin nicht möglich (Netzfreigabe vom Dienst abgelehnt).",
+  "Dritter Stand (26.11.2026): weekli-Ortsseite Bleckede live ausgewertet: REWE 34 S., EDEKA 29+7 S., PENNY 50 S., Lidl 43+36+78 S. (Markt 21354), Seitenzahlen deckungsgleich mit kaufDA. Erste PDF-Abrufe waren serverseitig abgeschnitten (kein %%EOF; REWE ohne Bilder ab S. 20, EDEKA ab S. 8); ein späterer Probeabruf (--nur REWE,PENNY) archivierte beide vollständig (50 bzw. 34 Seiten, alle mit Bildern, REWE mit sauberer Textebene), Soll-Abgleich ohne Lücke. Seitenbild-Rückfall (cdn.static-weekli.net) und ALDI-iPaper-PDF (cdn.ipaper.io) konnten hier nicht live geladen werden; geprüft mit nachgebildeten Seiten.",
+  "0.7.0: Paketversion getrennt vom Datenstand; neues Paket archiviert den Lauf eines anderen Pakets automatisch (Fehler: neues 0.6.0-Paket zeigte den alten Lauf mit 3 Lidl-Seiten). Webansicht startet bei jedem Paketwechsel neu.",
+  "0.7.1: Erster echter Pi-Lauf von 0.7.0 brach nach Abruf/Auswahl mit \"invalid literal for int() with base 10: '-'\" ab (Grundpreise wie \"(1 kg = -.89)\"). Behoben und mit dem Original-Fehlerbild getestet; Seitenfehler halten den Lauf nicht mehr an; Kurzdiagnose statt 1,1-GB-Export; Jetson-Auftrag gestreamt (bis 1,2 GB); abgebrochene Läufe geben ihre Seiten wieder frei.",
+  "0.8.0: Hauptweg ist die PDF-Textebene; Messung an echten Seiten KW48 siehe pdf_textebene_messung. Bildmodelle (Jetson) prüfen die unsicheren Zeilen noch nicht nach.",
+  "0.8.1: Fehler der ersten Pi-Tabelle allgemein behoben; ALDI Nord und Kaufland (Lüneburg) einbezogen.",
+  "0.8.2: bestätigt nur noch mit Rechenprobe; Lage allein ergibt \"wahrscheinlich\".",
+  "0.8.3: App-Hinweis-Sicherung; Messung auf unbekannten Seiten: 1,7 % falsch bestätigt (0.8.2).",
+  "0.8.4: vierte Pi-Tabelle 0/91 falsch bestätigt; Korrekturen der unsicheren Fehlzeilen.",
+  "0.8.5: Spaltentrennung, Datumsformen, App-Rabatt-Normalpreis; 7 Referenzsätze ohne falsch bestätigte Zeile."
+ ],
+ "datenstand": "0.6.0",
+ "pdf_textebene_messung": {
+  "entwicklung": {
+   "angebote": 135,
+   "gefunden_prozent": 98.5,
+   "stille_fehler": 0,
+   "automatisch_bestaetigt_prozent": 79.3,
+   "fehlend_grafikpreis": 2
+  },
+  "zurueckgehalten_erste_messung": {
+   "angebote": 78,
+   "stille_fehler": 4,
+   "ursache": "App-/XTRA-Preis als Normalpreis"
+  },
+  "zurueckgehalten_nach_korrektur": {
+   "angebote": 78,
+   "gefunden_prozent": 98.7,
+   "stille_fehler": 0,
+   "automatisch_bestaetigt_prozent": 75.6
+  },
+  "werkzeug": "python3 pruefstand/pdf_messung.py <pdf-ordner> [referenz.json]",
+  "referenzen": [
+   "pruefstand/pdf_referenz.json",
+   "pruefstand/pdf_referenz_zurueckgehalten.json",
+   "pruefstand/pdf_referenz_pi_kw48.json",
+   "pruefstand/pdf_referenz_pi_kw48_2.json",
+   "pruefstand/pdf_referenz_pi_kw48_3.json",
+   "pruefstand/pdf_referenz_pi_kw48_4.json",
+   "pruefstand/pdf_referenz_pi_kw48_5.json",
+   "pruefstand/pdf_referenz_pi_kw48_6.json"
   ],
-  "datenstand": "0.6.0",
-  "pdf_textebene_messung": {
-    "entwicklung": {
-      "angebote": 135,
-      "gefunden_prozent": 98.5,
-      "stille_fehler": 0,
-      "automatisch_bestaetigt_prozent": 79.3,
-      "fehlend_grafikpreis": 2
-    },
-    "zurueckgehalten_erste_messung": {
-      "angebote": 78,
-      "stille_fehler": 4,
-      "ursache": "App-/XTRA-Preis als Normalpreis"
-    },
-    "zurueckgehalten_nach_korrektur": {
-      "angebote": 78,
-      "gefunden_prozent": 98.7,
-      "stille_fehler": 0,
-      "automatisch_bestaetigt_prozent": 75.6
-    },
-    "werkzeug": "python3 pruefstand/pdf_messung.py <pdf-ordner> [referenz.json]",
-    "referenzen": [
-      "pruefstand/pdf_referenz.json",
-      "pruefstand/pdf_referenz_zurueckgehalten.json",
-      "pruefstand/pdf_referenz_pi_kw48.json",
-      "pruefstand/pdf_referenz_pi_kw48_2.json",
-      "pruefstand/pdf_referenz_pi_kw48_3.json",
-      "pruefstand/pdf_referenz_pi_kw48_4.json",
-      "pruefstand/pdf_referenz_pi_kw48_5.json"
-    ],
-    "pi_kw48_erste_tabelle_080": {
-      "angebote": 70,
-      "richtig": 54,
-      "stille_fehler": 4,
-      "fehlend": 16,
-      "bestaetigt_richtig": 44
-    },
-    "pi_kw48_nach_korrektur_081": {
-      "angebote": 70,
-      "gefunden_prozent": 100.0,
-      "stille_fehler": 0,
-      "automatisch_bestaetigt_prozent": 75.7
-    },
-    "pi_kw48_2_erste_tabelle_081": {
-      "angebote": 128,
-      "richtig": 112,
-      "stille_fehler": 5,
-      "bestaetigt_gesamt": 96,
-      "fehlend": 14,
-      "fehlend_grafik": 2
-    },
-    "freigabe_nach_basis_pi_tabellen": {
-      "rechenprobe": {
-        "richtig": 76,
-        "falsch": 0
-      },
-      "nur_lage": {
-        "richtig": 57,
-        "falsch": 7
-      },
-      "preis_und_name_in_einer_zeile": {
-        "richtig": 2,
-        "falsch": 2
-      }
-    },
-    "stand_082_alle_saetze": {
-      "angebote": 411,
-      "bestaetigt": 229,
-      "wahrscheinlich": 95,
-      "unsicher": 80,
-      "falsch_bestaetigt": 0
-    },
-    "pi_kw48_3_erste_tabelle_082": {
-      "angebote": 98,
-      "richtig": 94,
-      "bestaetigt_gesamt": 59,
-      "stille_fehler": 1,
-      "fehlend": 2,
-      "fehlend_grafik": 2
-    },
-    "verlauf_unbekannte_seiten": [
-      {
-        "paket": "0.8.0",
-        "richtig": "54/70",
-        "bestaetigt_falsch": "4/48"
-      },
-      {
-        "paket": "0.8.1",
-        "richtig": "112/128",
-        "bestaetigt_falsch": "5/96"
-      },
-      {
-        "paket": "0.8.2",
-        "richtig": "94/98",
-        "bestaetigt_falsch": "1/59"
-      },
-      {
-        "paket": "0.8.3",
-        "richtig": "142/149",
-        "bestaetigt_falsch": "0/91"
-      },
-      {
-        "paket": "0.8.4",
-        "richtig": "119/131",
-        "bestaetigt_falsch": "2/93"
-      }
-    ],
-    "pi_kw48_4_erste_tabelle_083": {
-      "angebote": 149,
-      "richtig": 142,
-      "bestaetigt_gesamt": 91,
-      "stille_fehler": 0,
-      "wahrscheinlich_gesamt": 20,
-      "falsch_wahrscheinlich": 0,
-      "falsch_unsicher": 6,
-      "fehlend_grafik": 1
-    },
-    "pi_kw48_5_erste_tabelle_084": {
-      "angebote": 131,
-      "richtig": 119,
-      "bestaetigt_gesamt": 93,
-      "stille_fehler": 2,
-      "name_unvollstaendig": 1,
-      "fehlend_app_normalpreis": 5
-    }
+  "pi_kw48_erste_tabelle_080": {
+   "angebote": 70,
+   "richtig": 54,
+   "stille_fehler": 4,
+   "fehlend": 16,
+   "bestaetigt_richtig": 44
+  },
+  "pi_kw48_nach_korrektur_081": {
+   "angebote": 70,
+   "gefunden_prozent": 100.0,
+   "stille_fehler": 0,
+   "automatisch_bestaetigt_prozent": 75.7
+  },
+  "pi_kw48_2_erste_tabelle_081": {
+   "angebote": 128,
+   "richtig": 112,
+   "stille_fehler": 5,
+   "bestaetigt_gesamt": 96,
+   "fehlend": 14,
+   "fehlend_grafik": 2
+  },
+  "freigabe_nach_basis_pi_tabellen": {
+   "rechenprobe": {
+    "richtig": 76,
+    "falsch": 0
+   },
+   "nur_lage": {
+    "richtig": 57,
+    "falsch": 7
+   },
+   "preis_und_name_in_einer_zeile": {
+    "richtig": 2,
+    "falsch": 2
+   }
+  },
+  "stand_082_alle_saetze": {
+   "angebote": 411,
+   "bestaetigt": 229,
+   "wahrscheinlich": 95,
+   "unsicher": 80,
+   "falsch_bestaetigt": 0
+  },
+  "pi_kw48_3_erste_tabelle_082": {
+   "angebote": 98,
+   "richtig": 94,
+   "bestaetigt_gesamt": 59,
+   "stille_fehler": 1,
+   "fehlend": 2,
+   "fehlend_grafik": 2
+  },
+  "verlauf_unbekannte_seiten": [
+   {
+    "paket": "0.8.0",
+    "richtig": "54/70",
+    "bestaetigt_falsch": "4/48"
+   },
+   {
+    "paket": "0.8.1",
+    "richtig": "112/128",
+    "bestaetigt_falsch": "5/96"
+   },
+   {
+    "paket": "0.8.2",
+    "richtig": "94/98",
+    "bestaetigt_falsch": "1/59"
+   },
+   {
+    "paket": "0.8.3",
+    "richtig": "142/149",
+    "bestaetigt_falsch": "0/91"
+   },
+   {
+    "paket": "0.8.4",
+    "richtig": "119/131",
+    "bestaetigt_falsch": "2/93"
+   },
+   {
+    "paket": "0.8.5",
+    "richtig": 143,
+    "angebote": 151,
+    "bestaetigt_falsch": 0,
+    "bestaetigt": 94
+   }
+  ],
+  "pi_kw48_4_erste_tabelle_083": {
+   "angebote": 149,
+   "richtig": 142,
+   "bestaetigt_gesamt": 91,
+   "stille_fehler": 0,
+   "wahrscheinlich_gesamt": 20,
+   "falsch_wahrscheinlich": 0,
+   "falsch_unsicher": 6,
+   "fehlend_grafik": 1
+  },
+  "pi_kw48_5_erste_tabelle_084": {
+   "angebote": 131,
+   "richtig": 119,
+   "bestaetigt_gesamt": 93,
+   "stille_fehler": 2,
+   "name_unvollstaendig": 1,
+   "fehlend_app_normalpreis": 5
+  },
+  "pi_kw48_6_erste_tabelle_085": {
+   "angebote": 151,
+   "richtig": 143,
+   "bestaetigt": 94,
+   "stille_fehler": 0,
+   "falsch_wahrscheinlich": 1,
+   "fehlend": 6,
+   "fehlend_grafik": 2,
+   "automatisch_bestaetigt_prozent": 62.3
+  },
+  "pi_kw48_6_nach_korrektur_090": {
+   "angebote": 151,
+   "gefunden": 149,
+   "bestaetigt": 99,
+   "stille_fehler": 0,
+   "falsch_wahrscheinlich": 0,
+   "automatisch_bestaetigt_prozent": 65.6
+  },
+  "bildpruefung_090": {
+   "status": "gebaut, auf echter Jetson-Hardware noch nicht gemessen",
+   "modelle": [
+    "qwen3.5:4b-q4_K_M",
+    "gemma4:e2b-it-qat"
+   ],
+   "fragen": [
+    "preis (2 Reihenfolgen)",
+    "name"
+   ],
+   "hochstufung": "alle 6 Antworten einig und nur Lagegrund offen",
+   "herabstufung": "beide Modelle widersprechen in beiden Reihenfolgen",
+   "werkzeuge": [
+    "pruefstand/csv_messung.py",
+    "pruefstand/bild_messung.py"
+   ]
   }
+ }
 }

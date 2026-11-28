@@ -53,6 +53,13 @@ def _dec(text):
     return Decimal(text.replace(',', '.'))
 
 
+def _qty(text, unit):
+    """Menge; bei g/ml ist "2.000" bzw. "1.240" ein Tausenderpunkt (2000 g), keine Nachkommastelle."""
+    if unit.lower() in ('g', 'ml', 'gramm') and re.fullmatch(r'\d{1,3}\.\d{3}', text):
+        return Decimal(text.replace('.', ''))
+    return _dec(text)
+
+
 def area(b):
     return max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1])
 
@@ -97,6 +104,7 @@ def read_spans(page):
             if dx < .95 or abs(dy) > .05:
                 continue  # gedrehter Text (Siegel, Randvermerke)
             for si, s in enumerate(line['spans']):
+                soft = s['text'].rstrip().endswith('\xad')  # weiches Trennzeichen am Zeilenende: "Weih-" / "nachtsglas"
                 text = s['text'].replace(' ', '').replace('­', '')
                 if not text.strip():
                     continue
@@ -107,8 +115,19 @@ def read_spans(page):
                 seen.add(key)
                 spans.append({'text': text, 'box': box, 'size': s['size'], 'font': s['font'].split('+')[-1],
                               'bold': bool(s['flags'] & 16) or any(w in s['font'] for w in ('Bold', 'Black', 'Heavy', 'Bd')),
-                              'color': s.get('color', 0), 'block': bi, 'line': li, 'span': si})
+                              'color': s.get('color', 0), 'block': bi, 'line': li, 'span': si, 'soft': soft})
     return spans
+
+
+def join_lines(lines):
+    """Zeilentexte verbinden; nach weichem Trennzeichen ohne Leerzeichen ("Lamm-" + "medaillons" -> "Lammmedaillons")."""
+    out, soft = '', False
+    for l in lines:
+        if out and not soft:
+            out += ' '
+        out += l['text']
+        soft = l.get('soft', False)
+    return out
 
 
 def strike_segments(page):
@@ -288,7 +307,8 @@ def lines_of(spans, used):
         if not text:
             continue
         out.append({'text': text, 'box': union(p['box'] for p in parts), 'size': max(p['size'] for p in parts),
-                    'bold': any(p['bold'] for p in parts), 'block': key[0], 'key': key, 'spans': parts})
+                    'bold': any(p['bold'] for p in parts), 'block': key[0], 'key': key, 'spans': parts,
+                    'soft': bool(parts[-1].get('soft'))})
     # Vorgängerzeile im selben Textrahmen: "(1 kg =" / "3.07)" gehört zusammen
     by_block = {}
     for line in out:
@@ -333,6 +353,8 @@ def amount_roles(line, segs):
                 (not re.search(r'[A-Za-zÄÖÜäöüß]{4,}', re.sub(r'\bje\b|stück', '', before, flags=re.I)) and
                  re.search(r'entspricht|einzelpreis|stückpreis', prev, re.I)):
             role = 'hinweis'  # "3 KAUFEN – entspricht 0.33 je Stück", "Einzelpreis je Stück 0.49"
+        elif re.search(r'niedrigster\s+(gesamt)?preis|letzten\s+30\s+tage', prev + ' ' + text, re.I):
+            role = 'hinweis'  # Fußnote mit Vergleichspreisen der letzten 30 Tage ("... 3,0 - 5,4 kg: 31.23 €")
         elif re.search(r'rabatt|ersparnis|sparen|spare|gutschein', text, re.I):
             role = 'rabatt'
         elif re.search(r'normalpreis\s*:?\s*$', before, re.I) or (not before.strip() and re.search(r'normalpreis\s*:?\s*$', prev, re.I)):
@@ -458,7 +480,7 @@ def build_blocks(lines, body, page_h, page_w=None):
     out = []
     for i, ls in enumerate(blocks):
         ls.sort(key=lambda l: (round(l['box'][1]), l['box'][0]))
-        text = ' '.join(l['text'] for l in ls)
+        text = join_lines(ls)
         if len(re.findall(r'[A-Za-zÄÖÜäöüß]', text)) < 4:
             continue
         sizes = [l['size'] for l in ls]
@@ -479,7 +501,7 @@ def quantities(text):
     text = _slash_lists(text)
     out = []
     for m in MULTI.finditer(text):
-        n, v, u = int(m.group(1)), _dec(m.group(2)), m.group(3).lower()
+        n, v, u = int(m.group(1)), _qty(m.group(2), m.group(3)), m.group(3).lower()
         f = Decimal('.001') if u in ('g', 'ml') else Decimal('.01') if u == 'cl' else Decimal(1)
         out.append((n * v * f, n * v * f))
     for m in QTY.finditer(text):
@@ -487,8 +509,8 @@ def quantities(text):
             continue
         u = m.group(3).lower()
         f = Decimal('.001') if u in ('g', 'ml', 'gramm') else Decimal('.01') if u == 'cl' else Decimal('.000001') if u == 'mg' else Decimal(1)
-        lo = _dec(m.group(1)) * f
-        hi = _dec(m.group(2)) * f if m.group(2) else lo
+        lo = _qty(m.group(1), u) * f
+        hi = _qty(m.group(2), u) * f if m.group(2) else lo
         if re.match(r'\s*=', text[m.end():]):
             continue  # "1 kg =" ist die Bezugsgröße, keine Menge ("Abtropfgewicht = 150 g" ist dagegen eine Menge)
         out.append((lo, hi))
@@ -793,6 +815,8 @@ def pair_cost(group, block, tiles_on_page, prior):
         cost += 1.5  # anderer Absatzstil als die Produktbeschreibungen der Seite (Bildaufschrift, Hinweis)
     if len(block['lines']) <= 2 and not re.search(r'\bje\b|=', block['text'], re.I):
         cost += 1.0  # ein-/zweizeilige Aufschrift ohne Mengenangabe ("2-kg-Beutel", "mit Licht und Sound")
+        if not QTY.search(block['text']) and len(re.findall(r'[A-Za-zÄÖÜäöüß]', block['text'])) < 40:
+            cost += 1.0  # Hinweisschild im Bild ("Geschnitten ideal als Schnitzel"), keine Artikelbeschreibung
     if prior:
         # Weiche Lage-Vorliebe: nur deutlich seltene Lagen kosten etwas (Layouts wechseln innerhalb eines Prospekts)
         share = prior.get(sector(group, block), 0)
@@ -835,15 +859,15 @@ def split_name(lines):
     name, rest = [], []
     for l in ls:
         if not rest and (l['size'] >= top * .92 or (l['bold'] and l['size'] >= top * .8)) and not re.match(r'^\s*[•·-]', l['text']):
-            name.append(l['text'])
+            name.append(l)
         else:
-            rest.append(l['text'])
+            rest.append(l)
     if not name:
-        name, rest = [ls[0]['text']], [l['text'] for l in ls[1:]]
+        name, rest = ls[:1], ls[1:]
     clean = lambda t: re.sub(r'\s+', ' ', re.sub(r'[*¹²³⁴⁵]+', '', t)).replace('- ', '-').strip(' ,')
-    joined = clean(' '.join(name))
+    joined = clean(join_lines(name))
     joined = re.sub(r'(\w)- (\w)', r'\1\2', joined)
-    return joined, clean(' '.join(rest))
+    return joined, clean(join_lines(rest))
 
 
 def item_rows(lines, amounts):
@@ -856,7 +880,11 @@ def item_rows(lines, amounts):
             label = re.sub(r',?\s*je\s*(stück|set|packung|paar|\S+)?\s*$', '', label, flags=re.I).strip(' ,')
             if len(re.findall(r'[A-Za-zÄÖÜäöüß0-9]', label)) < 3 and a['line'].get('prev_text'):
                 label = re.sub(r'^\s*[•·-]\s*', '', a['line']['prev_text']).strip(' ,')
-            rows.append({'variante': label, 'cents': a['cents'], 'uvp': a.get('uvp'), 'zeile': a['text']})
+            uvp = a.get('uvp')
+            m = None if uvp else re.search(r'\buvp\s*(\d{1,4}[.,]\d{2})\s*$', a['line'].get('prev_text') or a['line'].get('above_text', ''), re.I)
+            if m and not re.search(r'[A-Za-zÄÖÜäöüß]{3,}', a['text'][:a['span'][0]].replace('je', '')):
+                uvp = int(round(float(m.group(1).replace(',', '.')) * 100))  # "-50% UVP 19.99" / "je 9.99*"
+            rows.append({'variante': label, 'cents': a['cents'], 'uvp': uvp, 'zeile': a['text']})
     return rows
 
 
@@ -878,8 +906,40 @@ def split_blocks(blocks, amounts):
         cuts = [0] + starts + [len(ls)]
         for k in range(len(cuts) - 1):
             part = ls[cuts[k]:cuts[k + 1]]
-            out.append({'id': f"{b['id']}-{k}", 'lines': part, 'text': ' '.join(l['text'] for l in part), 'box': union(l['box'] for l in part)})
+            out.append({'id': f"{b['id']}-{k}", 'lines': part, 'text': join_lines(part), 'box': union(l['box'] for l in part)})
     return out
+
+
+def attach_item_price_lines(blocks, lines, amounts):
+    """Kaufland: "-50% UVP 19.99" / "je 9.99*" steht als eigener Mini-Rahmen direkt unter der Artikelbeschreibung
+    (ohne Namen). Solche Zeilen gehören zum Rahmen direkt darüber in derselben Spalte."""
+    def nameless(b):
+        rest = re.sub(r'uvp|\bje\b|^je|\d+[.,]\d{2}|[-–]?\s*\d+\s*%', ' ', b['text'], flags=re.I)
+        return len(re.findall(r'[A-Za-zÄÖÜäöüß]', rest)) < 4
+    owner = {id(l): b for b in blocks for l in b['lines']}
+    for a in amounts:
+        line = a['line']
+        mini = owner.get(id(line))
+        if a['role'] != 'artikelpreis' or (mini is not None and not nameless(mini)) or \
+                not re.match(r'\s*je(?![a-zäöüß])', line['text'], re.I) or LEGAL.search(line['text']):
+            continue
+        h = line['box'][3] - line['box'][1]
+        top = mini['box'][1] if mini is not None else line['box'][1]
+        above = [b for b in blocks if b is not mini and not b.get('heading') and not nameless(b) and overlap_x(b['box'], line['box']) >= .5
+                 and -h * .3 <= top - b['box'][3] <= h * 4
+                 and not any(x['role'] == 'artikelpreis' and owner.get(id(x['line'])) is b for x in amounts)]
+        if not above:
+            continue
+        b = min(above, key=lambda b: top - b['box'][3])
+        extra = list(mini['lines']) if mini is not None else []
+        extra += [l for l in lines if id(l) not in owner and l not in extra and overlap_x(l['box'], line['box']) >= .3
+                  and b['box'][3] - h * .3 <= l['box'][1] <= line['box'][1]]
+        if mini is not None:
+            blocks.remove(mini)
+        b['lines'] = sorted(b['lines'] + extra, key=lambda l: (round(l['box'][1]), l['box'][0]))
+        b['text'] = join_lines(b['lines'])
+        b['box'] = union(l['box'] for l in b['lines'])
+        owner.update({id(l): b for l in extra})
 
 
 def read_page(page, retailer='', page_no=None, notes=None):
@@ -889,8 +949,15 @@ def read_page(page, retailer='', page_no=None, notes=None):
     prices = big_prices(spans, body, segs)
     used = {id(s) for p in prices for s in p['spans']}
     lines = lines_of(spans, used)
+    for l in lines:
+        if 'prev_text' not in l and re.match(r'\s*je(?![a-zäöüß])', l['text'], re.I):
+            h = l['box'][3] - l['box'][1]
+            up = [o for o in lines if o is not l and overlap_x(o['box'], l['box']) >= .3 and -h * .3 <= l['box'][1] - o['box'][3] <= h * 1.5]
+            if up:
+                l['above_text'] = min(up, key=lambda o: l['box'][1] - o['box'][3])['text']  # eigener Mini-Rahmen "je 9.99*"
     amounts = [a for l in lines for a in amount_roles(l, segs)]
     blocks = split_blocks(build_blocks(lines, body, page.rect.height, page.rect.width), amounts)
+    attach_item_price_lines(blocks, lines, amounts)
     mark_headings(blocks)
     groups = price_groups(prices, amounts, lines, body)
     for b in blocks:
@@ -1037,6 +1104,38 @@ def _euro_ok(old, price, percent):
     return abs(expected - percent) <= 1
 
 
+def candidates(page, groups, blocks, raw, gi, bi, name, details, k=2):
+    """Antwortmöglichkeiten für die Bildprüfung: die eigene Beschreibung und die k nächstbesten anderen
+    (nach Zuordnungskosten, sonst nach Abstand), sowie der eigene Preis und die k nächsten anderen Preise.
+    Ohne echte Alternative wäre die Frage an das Bildmodell eine reine Ja-Frage."""
+    def short(b):
+        nm, ds = split_name(b['lines'])
+        return re.sub(r'\s+', ' ', (nm + ' ' + ds)).strip()[:90]
+    usable = [j for j, b in enumerate(blocks) if j != bi and b.get('named', True) and not b.get('headline')
+              and len(re.findall(r'[A-Za-zÄÖÜäöüß]', b['text'])) >= 6]
+    by_cost = sorted((j for j in usable if raw.get((gi, j)) is not None), key=lambda j: raw[(gi, j)])
+    by_gap = sorted((j for j in usable if j not in by_cost), key=lambda j: gap(blocks[j]['box'], groups[gi]['price']['box']))
+    own_text = re.sub(r'\s+', ' ', (name + ' ' + details)).strip()[:90]
+    texts = [{'text': own_text, 'box': blocks[bi]['box'], 'eigen': True}]
+    for j in by_cost + by_gap:
+        t = short(blocks[j])
+        if len(texts) > k:
+            break
+        if t and all(t.casefold() != x['text'].casefold() for x in texts):
+            texts.append({'text': t, 'box': blocks[j]['box'], 'eigen': False})
+    others = [i for i in range(len(groups)) if i != gi]
+    by_cost = sorted((i for i in others if raw.get((i, bi)) is not None), key=lambda i: raw[(i, bi)])
+    by_gap = sorted((i for i in others if i not in by_cost), key=lambda i: gap(groups[i]['price']['box'], blocks[bi]['box']))
+    prices = [{'cents': groups[gi]['price']['cents'], 'box': groups[gi]['price']['box'], 'eigen': True}]
+    for i in by_cost + by_gap:
+        if len(prices) > k:
+            break
+        c = groups[i]['price']['cents']
+        if all(c != x['cents'] for x in prices):
+            prices.append({'cents': c, 'box': groups[i]['price']['box'], 'eigen': False})
+    return texts, prices
+
+
 def offers_from(page, prior):
     mark_repeated_item_prices(page)
     groups, blocks, pairs, raw = assign(page, prior)
@@ -1068,7 +1167,7 @@ def offers_from(page, prior):
         chain = chains.get(gi)
         checks, reasons = [], []
         lines = sorted([l for b in chain for l in b['lines']], key=lambda l: (round(l['box'][1]), l['box'][0])) if chain else []
-        text = ' '.join(l['text'] for l in lines)
+        text = join_lines(lines)
         price, app_price = p['cents'], None
         if g['app']:
             app_price = p['cents']
@@ -1085,7 +1184,10 @@ def offers_from(page, prior):
                        (any(a['line'] is l for l in lines) or (gap(a['line']['box'], p['box']) <= h_p * 2.5 and nearest(a)))]
             if without and without[0] > p['cents']:
                 app_price, price = p['cents'], without[0]
-            elif re.search(r'\bxtra\b|\bapp\b|kartenpreis', text, re.I) and g.get('old') and g.get('old_basis') == 'neben_preis':
+            elif g.get('old') and g.get('old_basis') == 'neben_preis' and (re.search(r'\bxtra\b|\bapp\b|kartenpreis', text, re.I) or (
+                    re.search(r'\bnur\b', g['labels'], re.I) and any(re.fullmatch(r'\s*(aktion|knüller)\s*\*?\s*', l['text'], re.I)
+                                                                     and gap(l['box'], p['box']) <= h_p * 2.5 for l in page['lines']))):
+                # XTRA-Logo als Grafik: "AKTION 129.00" über "[XTRA] NUR 99.99" -> kleiner Betrag = Normalpreis
                 # Kaufland: "KNÜLLER 1.69" über "XTRA NUR 1.49" – der kleine Betrag ist der Normalpreis, kein Streichpreis
                 app_price, price = p['cents'], g['old']
                 g = dict(g, old=None, old_basis=None)
@@ -1140,13 +1242,15 @@ def offers_from(page, prior):
             reasons.append('variante_ueber_beschriftung') if 'rechenprobe' not in checks else None
         variants = item_rows(lines, page['amounts'])
         units = unit_prices(text)
+        cands, price_cands = (candidates(page, groups, blocks, raw, gi, pairs[gi], name, details) if chain else ([], []))
         offer = {'haendler': page['retailer'], 'seite': page['page'], 'name': name, 'beschreibung': details,
                  'preis_cent': price, 'app_preis_cent': app_price, 'preis_art': g['kind'],
                  'streichpreis_cent': old_price, 'streichpreis_art': old_kind, 'rabatt_prozent': g.get('percent'),
                  'grundpreis': [[float(a), float(b)] for a, b in units], 'grundpreis_einheit': unit_name(text) if units else None,
                  'mengen': [[float(a), float(b)] for a, b in quantities(text)],
                  'preis_box': p['box'], 'text_box': union(b['box'] for b in chain) if chain else None,
-                 'pruefungen': checks, 'gruende': reasons, 'varianten': variants, 'quelle': 'pdf_text'}
+                 'pruefungen': checks, 'gruende': reasons, 'varianten': variants, 'quelle': 'pdf_text',
+                 'kandidaten': cands, 'preis_kandidaten': price_cands}
         if variants and g['kind'] == 'ab' and g.get('old') and g.get('old_basis') != 'durchgestrichen':
             offer['streichpreis_cent'] = None
             offer['streichpreis_art'] = None
@@ -1183,6 +1287,8 @@ def offers_from(page, prior):
     for b in page['blocks']:
         if id(b) in owned or b.get('heading'):
             continue
+        if re.search(r'niedrigster\s+(gesamt)?preis|letzten\s+30\s+tage', b['text'], re.I):
+            continue  # Fußnote mit Vergleichspreisen ("... Junge Pute, 3,0 - 5,4 kg: 31.23 €"), kein Angebot
         rows = item_rows(b['lines'], page['amounts'])
         if not rows:
             lonely.append(b)

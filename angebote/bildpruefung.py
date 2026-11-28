@@ -1,0 +1,258 @@
+"""Bildprüfung der Zuordnung Preis <-> Artikel durch die lokalen Bildmodelle auf dem Jetson (Qwen und Gemma).
+
+Die Textebene liefert Preise und Texte exakt; unsicher ist nur, welcher Preis zu welcher Beschreibung gehört.
+Genau das fragt die Bildprüfung ab, mit Auswahlantworten statt freiem Lesen:
+
+  Frage 'preis' (p1, p2): Ausschnitt mit MAGENTA umrahmtem Preis. "Zu welcher Beschreibung gehört der Preis?"
+                          Antworten: eigene Beschreibung + die nächstbesten anderen aus der Textebene + X (keine).
+                          p2 stellt dieselbe Frage mit verschobener Reihenfolge (deckt Positionsvorlieben auf).
+  Frage 'name'  (n1):     Ausschnitt mit MAGENTA umrahmter Beschreibung. "Welcher Preis gehört zu diesem Artikel?"
+                          Antworten: eigener Preis + nahe andere Preise + X.
+
+Beide Modelle beantworten jede Frage. Entscheidung:
+  - Zeile nicht bestätigt, nur wegen der Lage offen -> 'bestaetigt' (Prüfung 'bildpruefung'), wenn alle Antworten
+    beider Modelle auf alle drei Fragen gültig sind und der Textebene entsprechen.
+  - Zeile bestätigt (Rechenprobe) -> bleibt; nur wenn beide Modelle in beiden Reihenfolgen eine andere Beschreibung
+    wählen, wird sie 'unsicher' (Grund 'bildpruefung_widerspricht').
+  - sonst bleibt der Status; die Antworten stehen in der Spalte 'Bildprüfung'.
+Die Modelle laufen ausschließlich lokal auf dem Jetson (keine Internetdienste).
+"""
+import hashlib
+import json
+import time
+from pathlib import Path
+
+VERSION = '0.9.0'
+EDGE = 896           # längste Bildkante (wie der bisherige Bildweg des Jetson)
+FRAME = 5            # Rahmenstärke in Bildpunkten
+MAGENTA = (255, 0, 255)
+# Gründe, die nur die Lage betreffen; alle anderen (Grundpreis passt nicht, Rabatt passt nicht, …) kann ein Bild nicht klären
+LAYOUT_REASONS = {'zuordnung_knapp'}
+LETTERS = 'ABCDEFG'
+
+
+def _read(path, default=None):
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return default
+
+
+def _atomic(path, data):
+    path = Path(path)
+    tmp = path.with_name('.' + path.name + '.neu')
+    tmp.write_bytes(data if isinstance(data, bytes) else data.encode())
+    tmp.replace(path)
+
+
+def _sha(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _union(boxes):
+    boxes = list(boxes)
+    return [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)]
+
+
+def _gap(a, b):
+    dx = max(0.0, max(a[0], b[0]) - min(a[2], b[2]))
+    dy = max(0.0, max(a[1], b[1]) - min(a[3], b[3]))
+    return (dx * dx + dy * dy) ** .5
+
+
+def euro(cents):
+    return f'{cents / 100:.2f}'.replace('.', ',') + ' €'
+
+
+def region(mark, others, page_w, page_h):
+    """Ausschnitt: markierter Kasten + nahe Kandidaten, gepolstert, mindestens 170 pt, innerhalb der Seite."""
+    h = max(8.0, mark[3] - mark[1])
+    near = [b for b in others if _gap(b, mark) <= max(h * 4, 90)]
+    x0, y0, x1, y1 = _union([mark] + near)
+    pad = 14 + .08 * max(x1 - x0, y1 - y0)
+    x0, y0, x1, y1 = x0 - pad, y0 - pad, x1 + pad, y1 + pad
+    for lo, hi, limit in ((0, 2, page_w), (1, 3, page_h)):
+        box = [x0, y0, x1, y1]
+        if box[hi] - box[lo] < 170:
+            mid = (box[lo] + box[hi]) / 2
+            box[lo], box[hi] = mid - 85, mid + 85
+        x0, y0, x1, y1 = box
+    return [max(0.0, x0), max(0.0, y0), min(page_w, x1), min(page_h, y1)]
+
+
+def crop(fitz, page, clip, mark):
+    """JPEG des Ausschnitts mit magentafarbenem Rahmen (schwarz umrandet) um 'mark'. Magenta kommt auf
+    Preisschildern (rot, gelb, blau, grün) praktisch nicht vor; gezeichnet direkt in den Bildpunkten, ohne PIL."""
+    w, h = clip[2] - clip[0], clip[3] - clip[1]
+    zoom = min(4.0, EDGE / max(w, h))
+    pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), clip=fitz.Rect(*clip), alpha=False)
+    ox, oy = pix.x, pix.y  # Bildpunkte einer Ausschnittsgrafik beginnen bei (x, y), nicht bei (0, 0)
+    m = [(mark[0] - clip[0]) * zoom - 5, (mark[1] - clip[1]) * zoom - 5, (mark[2] - clip[0]) * zoom + 5, (mark[3] - clip[1]) * zoom + 5]
+    x0, y0 = max(0, int(m[0])), max(0, int(m[1]))
+    x1, y1 = min(pix.width - 1, int(m[2])), min(pix.height - 1, int(m[3]))
+    for t, color in ((FRAME + 2, (0, 0, 0)), (FRAME, MAGENTA)):
+        for r in ((x0, y0, x1, y0 + t), (x0, y1 - t, x1, y1), (x0, y0, x0 + t, y1), (x1 - t, y0, x1, y1)):
+            pix.set_rect(fitz.IRect(r[0] + ox, r[1] + oy, r[2] + ox, r[3] + oy), color)
+    return pix.tobytes('jpeg', jpg_quality=88)
+
+
+def _order(items, seed):
+    """Deterministisch gemischt: die eigene Antwort steht nicht immer an erster Stelle."""
+    return sorted(items, key=lambda x: _sha((seed + '|' + str(x['text'] if 'text' in x else x['cents'])).encode()))
+
+
+def _options(items, label):
+    return [{'key': LETTERS[i], 'text': label(x), 'eigen': x['eigen']} for i, x in enumerate(items)]
+
+
+def promotable(row):
+    return row['status'] != 'bestaetigt' and set(row['gruende']) <= LAYOUT_REASONS
+
+
+def plan(state, fitz, table=None):
+    """Erzeugt die Aufgaben für den Jetson. Liefert (plan, dateien) oder (None, {}), wenn nichts zu prüfen ist.
+    plan['tasks'] geht an den Jetson; die Zuordnung Aufgabe -> Tabellenzeile bleibt auf dem Pi."""
+    state = Path(state)
+    table = table or _read(state / 'angebotstabelle.json', {})
+    rows = table.get('angebote', [])
+    docs, tasks, files, index = {}, [], {}, {}
+    try:
+        for i, r in enumerate(rows):
+            if r.get('variante') or not r.get('text_box') or not r.get('pdf_path') or len(r.get('kandidaten') or []) < 1 \
+                    or 'preis_und_name_in_einer_zeile' in r['pruefungen']:
+                continue
+            path = r['pdf_path']
+            if path not in docs:
+                try:
+                    docs[path] = fitz.open(path)
+                except Exception:
+                    docs[path] = None
+            doc = docs[path]
+            if doc is None:
+                continue
+            page = doc[r['seite'] - 1]
+            pw, ph = page.rect.width, page.rect.height
+            tid = f'z{len(tasks):04d}'
+            seed = f"{r['haendler']}|{r['seite']}|{r['preis_cent']}|{r['artikel']}"
+            texts = _order(r['kandidaten'], seed)
+            first = _options(texts, lambda x: x['text'])
+            rotated = texts[1:] + texts[:1]
+            second = _options(rotated, lambda x: x['text'])
+            prices = _order(r.get('preis_kandidaten') or [{'cents': r['preis_cent'], 'box': r['preis_box'], 'eigen': True}], seed)
+            by_price = _options(prices, lambda x: euro(x['cents']))
+            p_clip = region(r['preis_box'], [c['box'] for c in r['kandidaten']], pw, ph)
+            n_clip = region(r['text_box'], [c['box'] for c in prices], pw, ph)
+            p_img = crop(fitz, page, p_clip, r['preis_box'])
+            n_img = crop(fitz, page, n_clip, r['text_box'])
+            files[tid + '-p.jpg'], files[tid + '-n.jpg'] = p_img, n_img
+            want = lambda opts: next(o['key'] for o in opts if o['eigen'])
+            confirmed = r['status'] == 'bestaetigt'
+            questions = [{'id': 'p1', 'art': 'preis', 'bild': tid + '-p.jpg', 'sha256': _sha(p_img), 'runde': 0,
+                          'optionen': [{'key': o['key'], 'text': o['text']} for o in first], 'erwartet': want(first)}]
+            if len(texts) > 1:
+                questions.append({'id': 'p2', 'art': 'preis', 'bild': tid + '-p.jpg', 'sha256': _sha(p_img), 'runde': 1,
+                                  'optionen': [{'key': o['key'], 'text': o['text']} for o in second], 'erwartet': want(second)})
+            questions.append({'id': 'n1', 'art': 'name', 'bild': tid + '-n.jpg', 'sha256': _sha(n_img), 'runde': 1,
+                              'optionen': [{'key': o['key'], 'text': o['text']} for o in by_price], 'erwartet': want(by_price)})
+            # Zweite Runde: bei offenen Zeilen nur, wenn die erste Antwort beider Modelle passt (sonst ist keine Freigabe
+            # möglich); bei bestätigten Zeilen nur, wenn ein Modell widerspricht (sonst genügt die erste Frage).
+            weiter = 'uneinig' if confirmed else ('einig' if promotable(r) else 'nie')
+            tasks.append({'id': tid, 'fragen': questions, 'weiter': weiter})
+            index[tid] = {'zeile': i, 'artikel': r['artikel'][:80], 'preis_cent': r['preis_cent'], 'status_vorher': r['status'],
+                          'alternativen': len(texts) - 1}
+    finally:
+        for d in docs.values():
+            if d is not None:
+                d.close()
+    if not tasks:
+        return None, {}
+    # Zuerst die Zeilen, die hochgestuft werden können; die Sicherheitsprüfung bestätigter Zeilen zuletzt
+    # (wird der Lauf von einem Nachtfenster unterbrochen, ist das Wichtigste schon geprüft).
+    tasks.sort(key=lambda t: {'einig': 0, 'nie': 1, 'uneinig': 2}[t['weiter']])
+    job = {'art': 'zuordnung', 'version': VERSION, 'erstellt': time.time(), 'tasks': tasks}
+    _atomic(state / 'bildpruefung-plan.json', json.dumps({'plan': job, 'index': index,
+                                                          'tabelle_sha256': _sha((state / 'angebotstabelle.json').read_bytes())},
+                                                         ensure_ascii=False))
+    return job, files
+
+
+def verdict(task, answers, models):
+    """Antworten einer Zeile zusammenfassen. answers: [{'modell','frage','antwort','status'}]."""
+    expected = {q['id']: q['erwartet'] for q in task['fragen']}
+    rounds = {q['id']: q['runde'] for q in task['fragen']}
+    by = {(a['modell'], a['frage']): a for a in answers if a.get('frage') in expected}
+    ok = lambda a: a is not None and a.get('status') == 'observed' and bool(a.get('antwort'))
+    agree = sum(1 for a in by.values() if ok(a) and a['antwort'] == expected[a['frage']])
+    disagree = sum(1 for a in by.values() if ok(a) and a['antwort'] != expected[a['frage']])
+    invalid = sum(1 for a in by.values() if not ok(a))
+
+    def all_agree(qids):
+        return bool(models) and all(ok(by.get((m, q))) and by[(m, q)]['antwort'] == expected[q] for m in models for q in qids)
+    price_q = [q for q in expected if q.startswith('p')]
+    against = [by.get((m, q)) for m in models for q in price_q]
+    return {'einig': agree, 'widerspricht': disagree, 'ungueltig': invalid,
+            'erste_runde_einig': all_agree([q for q in expected if rounds[q] == 0]),
+            'alle_einig': all_agree(list(expected)),
+            'einstimmig_dagegen': len(price_q) >= 2 and bool(models) and all(ok(a) and a['antwort'] != expected[a['frage']] for a in against)}
+
+
+def label(v):
+    total = v['einig'] + v['widerspricht'] + v['ungueltig']
+    text = f"{v['einig']} von {total} Antworten bestätigen"
+    if v['widerspricht']:
+        text += f", {v['widerspricht']} widersprechen"
+    if v['ungueltig']:
+        text += f", {v['ungueltig']} ungültig"
+    return text
+
+
+def apply(state, report):
+    """Wertet den Jetson-Bericht aus und aktualisiert Tabelle, CSV, HTML und Datenbank. Liefert die Zusammenfassung."""
+    from .wochentabelle import write_outputs
+    state = Path(state)
+    saved = _read(state / 'bildpruefung-plan.json')
+    table = _read(state / 'angebotstabelle.json')
+    if not saved or not table or saved['plan'].get('art') != 'zuordnung':
+        raise ValueError('Bildprüfplan oder Angebotstabelle fehlt')
+    if _sha((state / 'angebotstabelle.json').read_bytes()) != saved['tabelle_sha256']:
+        raise ValueError('Angebotstabelle hat sich seit dem Bildprüfplan geändert')
+    models = sorted({a['modell'] for a in report.get('antworten', []) if a.get('modell')})
+    tasks = {t['id']: t for t in saved['plan']['tasks']}
+    by_task = {}
+    for a in report.get('antworten', []):
+        by_task.setdefault(a.get('aufgabe'), []).append(a)
+    counts = {'geprueft': 0, 'hochgestuft': 0, 'herabgestuft': 0, 'bestaetigt_durch_bild': 0, 'widerspruch': 0}
+    rows = table['angebote']
+    for tid, info in saved['index'].items():
+        task = tasks[tid]
+        answers = by_task.get(tid, [])
+        if not answers:
+            continue
+        row = rows[info['zeile']]
+        v = verdict(task, answers, models)
+        counts['geprueft'] += 1
+        note = label(v)
+        if promotable(row) and v['alle_einig'] and len(models) >= 2:
+            row['status'] = 'bestaetigt'
+            row['pruefungen'] = [c for c in row['pruefungen'] if c != 'bildpruefung'] + ['bildpruefung']
+            row['gruende'] = []
+            counts['hochgestuft'] += 1
+        elif row['status'] == 'bestaetigt' and v['erste_runde_einig'] and not v['widerspricht']:
+            row['pruefungen'] = row['pruefungen'] + ['bildpruefung']
+            counts['bestaetigt_durch_bild'] += 1
+        elif row['status'] == 'bestaetigt' and v['einstimmig_dagegen'] and len(models) >= 2:
+            row['status'] = 'unsicher'
+            row['gruende'] = row['gruende'] + ['bildpruefung_widerspricht']
+            counts['herabgestuft'] += 1
+        elif v['widerspricht'] and v['widerspricht'] >= v['einig']:
+            if 'bildpruefung_widerspricht' not in row['gruende'] and row['status'] != 'bestaetigt':
+                row['gruende'] = row['gruende'] + ['bildpruefung_widerspricht']
+                row['status'] = 'unsicher'
+            counts['widerspruch'] += 1
+        row['bildpruefung'] = note
+    summary = table['zusammenfassung']
+    for key in ('bestaetigt', 'wahrscheinlich', 'unsicher'):
+        summary[key] = sum(r['status'] == key for r in rows)
+    summary['bildpruefung'] = dict(counts, modelle=models, zeit=time.time())
+    write_outputs(state, table)
+    return summary

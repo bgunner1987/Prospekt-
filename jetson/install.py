@@ -96,8 +96,8 @@ def install_job(manifest,staging):
             if dest.is_symlink():raise ValueError('Verknüpfte Programmdatei.')
             shutil.copyfile(staging/name,dest);dest.chmod(0o644)
         # Seitenbilder früherer Aufträge, die dieser Auftrag nicht enthält, entfernen (Speicherplatz).
-        for old in APP.glob('seite-*.jpg'):
-            if old.name not in manifest and not old.is_symlink() and __import__('re').fullmatch(r'seite-\d+\.jpg',old.name):old.unlink()
+        for old in [*APP.glob('seite-*.jpg'),*APP.glob('z*-*.jpg')]:
+            if old.name not in manifest and not old.is_symlink() and __import__('re').fullmatch(r'seite-\d+\.jpg|z\d{4}-[pn]\.jpg',old.name):old.unlink()
         sys.path.insert(0,str(APP));import handoff as h
         h.modules()
         for unit in ('jetson-whisper.service','ollama.service','paperless-guard.service'):
@@ -105,7 +105,7 @@ def install_job(manifest,staging):
         from common import atomic
         previous.update(version='0.6.0',id=jobid,status='queued',phase='Automatische Selbstprüfung · bereit',error=None,finished=None,restoration={'needed':False})
         atomic(VAR/'report.json',previous)
-        for name in ('results','checkpoints-qwen','checkpoints-gemma'):secure(VAR/name)
+        for name in ('results','checkpoints-qwen','checkpoints-gemma','checkpoints-zuordnung'):secure(VAR/name)
         service=f'''[Unit]
 Description=Angebotsfinder automatische Selbstprüfung 0.6.0
 After=network-online.target
