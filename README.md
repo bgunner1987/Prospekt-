@@ -1,4 +1,4 @@
-# Angebotsfinder 0.8.1 – Angebotstabelle direkt aus den Prospekt-PDFs
+# Angebotsfinder 0.8.2 – Angebotstabelle direkt aus den Prospekt-PDFs
 
 Der Server-Pi ruft die aktuellen Prospekte selbst ab (örtliche Zeitungsbeilagen), archiviert sie und wählt je Händler
 3 Angebotsseiten aus. Die Angebote werden **direkt aus der Textebene der Original-PDFs** gelesen: Preise, Namen, Mengen
@@ -15,24 +15,24 @@ Link „Angebotstabelle der Woche“ auf der Webseite (`angebotstabelle.html`), 
 für Tabellenkalkulation) und `angebotstabelle.json`. Je Artikel: Händler, Seite, Artikel, Variante, Beschreibung,
 Preis, App-/Kartenpreis, Streichpreis/UVP, Rabatt, Grundpreis, Gültigkeit, Status und Beleg.
 
-* **bestätigt**: Der Preis stammt aus der Textebene und die Zuordnung zum Artikel ist unabhängig belegt
-  (Rechenprobe Menge × Grundpreis, eindeutige Lage, Rabatt passt, Preis und Name in einer Zeile).
-* **unsicher**: richtig gelesen, aber ohne zweite Bestätigung (meist Non-Food ohne Grundpreis). Diese Zeilen sollen
-  künftig die Bildmodelle auf dem Jetson nachprüfen.
+* **bestätigt**: Der Preis stammt aus der Textebene und die Rechenprobe Menge × Grundpreis = Preis verbindet ihn
+  unabhängig mit dem Artikeltext. Auf neuen Seiten der ersten Pi-Läufe: 76 von 76 richtig.
+* **wahrscheinlich**: Preis exakt, Zuordnung nur über die eindeutige Lage (meist Non-Food ohne Grundpreis); auf neuen
+  Seiten rund 9 von 10 richtig. Diese Zeilen soll künftig die Bildprüfung auf dem Jetson nachprüfen.
+* **unsicher**: Zuordnung knapp oder Prüfung widersprüchlich.
 * **offen für die Bildprüfung**: Preise, die im PDF nur als Grafik gesetzt sind (z. B. große Aktionspfeile), und
   Seiten ohne Textebene.
 
-Gemessen an echten Seiten der KW48 (REWE, PENNY, EDEKA, Kaufland, Lidl, ALDI Nord; 283 Angebote, von Hand am
-Seitenbild geprüft): rund 99 % gefunden, 0 stille Fehler (falsch, aber bestätigt), rund 77 % automatisch bestätigt.
-Die erste Pi-Tabelle (0.8.0) hatte auf 10 neuen Seiten noch 4 stille Fehler; siehe CHANGELOG.
+Gemessen an echten Seiten der KW48 (REWE, PENNY, EDEKA, Kaufland, Lidl, ALDI Nord; 411 Angebote, von Hand am
+Seitenbild geprüft) und zwei echten Pi-Tabellen; Zahlen in CHANGELOG und VALIDIERUNG.json.
 
 Seitenauswahl: Standard 3 Angebotsseiten je Händler (über den Prospekt verteilt). Alle Seiten:
 `{"auswahl": {"modus": "alle"}}` in `~/angebotsfinder-mehrseiten-060/zustand/quellen-eigene.json`.
 
 ## Versionen
 
-Jedes ausgelieferte Paket hat eine eigene Versionsnummer: `Angebotsfinder_0.8.1.zip`, danach 0.8.2 usw.
-Startseite, Webansicht und Terminal zeigen Version und Paketkennung (z. B. „0.8.1 · Paket 1a2b3c4d“), daran ist
+Jedes ausgelieferte Paket hat eine eigene Versionsnummer: `Angebotsfinder_0.8.2.zip`, danach 0.8.3 usw.
+Startseite, Webansicht und Terminal zeigen Version und Paketkennung (z. B. „0.8.2 · Paket 1a2b3c4d“), daran ist
 erkennbar, welches Paket gerade läuft. Jedes Paket wird in einen eigenen Ordner
 `~/angebotsfinder-mehrseiten-060/<Version>-<Prüfsumme>` entpackt; `~/angebotsfinder-mehrseiten-060/aktuell` zeigt
 immer auf das zuletzt gestartete Paket.

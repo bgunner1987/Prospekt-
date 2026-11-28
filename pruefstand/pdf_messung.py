@@ -9,6 +9,7 @@ Gezählt je Referenzangebot:
   fehlend             nicht gefunden (davon 'grafik': Preis steht nicht in der Textebene)
 Je ausgegebenem Angebot ohne Referenz:
   stiller Fehler      falsch, aber als bestätigt freigegeben  <- darf praktisch nie vorkommen
+  falsch+wahrscheinlich  falsch, Zuordnung nur über die Lage (geht an die Bildprüfung)
   falsch+unsicher     falsch, aber nicht freigegeben
 """
 import argparse
@@ -49,8 +50,8 @@ def evaluate(pdf_dir, reference):
         doc = fitz.open(Path(pdf_dir) / name)
         for p in read_document(doc, numbers, retailer)['seiten']:
             results.setdefault(retailer, {})[(name, p['seite'])] = p
-    counts = dict(richtig_bestaetigt=0, richtig_unsicher=0, feldfehler=0, fehlend=0, fehlend_grafik=0,
-                  stiller_fehler=0, falsch_unsicher=0, referenz=0, ausgabe_bestaetigt=0)
+    counts = dict(richtig_bestaetigt=0, richtig_wahrscheinlich=0, richtig_unsicher=0, feldfehler=0, fehlend=0, fehlend_grafik=0,
+                  stiller_fehler=0, falsch_wahrscheinlich=0, falsch_unsicher=0, referenz=0, ausgabe_bestaetigt=0, ausgabe_wahrscheinlich=0)
     details = []
     for page in reference['seiten']:
         name = page.get('datei') or reference['dateien'][page['haendler']]
@@ -93,6 +94,8 @@ def evaluate(pdf_dir, reference):
                                 'status': o['status'], 'fehler': field, 'name': o['name']})
             elif o['status'] == 'bestaetigt':
                 counts['richtig_bestaetigt'] += 1
+            elif o['status'] == 'wahrscheinlich':
+                counts['richtig_wahrscheinlich'] += 1
             else:
                 counts['richtig_unsicher'] += 1
                 details.append({'art': 'richtig_unsicher', 'haendler': page['haendler'], 'seite': page['seite'],
@@ -100,9 +103,11 @@ def evaluate(pdf_dir, reference):
         for i, o in enumerate(out):
             if o['status'] == 'bestaetigt':
                 counts['ausgabe_bestaetigt'] += 1
+            if o['status'] == 'wahrscheinlich':
+                counts['ausgabe_wahrscheinlich'] += 1
             if i in used:
                 continue
-            key = 'stiller_fehler' if o['status'] == 'bestaetigt' else 'falsch_unsicher'
+            key = {'bestaetigt': 'stiller_fehler', 'wahrscheinlich': 'falsch_wahrscheinlich'}.get(o['status'], 'falsch_unsicher')
             counts[key] += 1
             details.append({'art': key, 'haendler': page['haendler'], 'seite': page['seite'], 'name': o['name'][:80],
                             'preis': o['preis_cent'], 'pruefungen': o['pruefungen'], 'gruende': o['gruende']})

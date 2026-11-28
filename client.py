@@ -146,13 +146,13 @@ def week_table(url):
         atomic(STATE/'angebotstabelle-fehler.json',{'fehler':str(exc)[:1500],'zeit':time.time()})
         return False
     if not summary:return False
-    print(f"ANGEBOTSTABELLE: {summary['artikel']} Artikel · {summary['bestaetigt']} bestätigt · {summary['unsicher']} unsicher · "
+    print(f"ANGEBOTSTABELLE: {summary['artikel']} Artikel · {summary['bestaetigt']} bestätigt · {summary['wahrscheinlich']} wahrscheinlich · {summary['unsicher']} unsicher · "
           f"{summary['offen_fuer_bildpruefung']} Grafikpreise offen\nTABELLE: {url}angebotstabelle.html",flush=True)
     textless=[o for o in read(STATE/'angebotstabelle.json',{}).get('offen_fuer_bildpruefung',[]) if 'ohne Textebene' in o.get('grund','')]
     if textless or os.environ.get('AF_BILDPRUEFUNG')=='1':
         # Reine Bildseiten: der bisherige Bildweg (OCR, Jetson) läuft weiter.
         return False
-    text=(f"Angebotstabelle fertig: {summary['artikel']} Artikel, {summary['bestaetigt']} bestätigt, {summary['unsicher']} unsicher. "
+    text=(f"Angebotstabelle fertig: {summary['artikel']} Artikel, {summary['bestaetigt']} bestätigt, {summary['wahrscheinlich']} wahrscheinlich, {summary['unsicher']} unsicher. "
           'Link „Angebotstabelle der Woche“ öffnen.')
     progress(text,state='complete')
     atomic(STATE/'complete.json',{'version':VERSION,'outcome':'complete','modus':'pdf_textebene','tabelle':summary,'zeit':time.time()})

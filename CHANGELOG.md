@@ -1,3 +1,26 @@
+# Änderungen 0.8.1 → 0.8.2
+
+Zweite echte Pi-Tabelle (0.8.1, KW48) am Seitenbild geprüft: 13 neue Seiten, 128 Angebote. 112 richtig (87,5 %),
+5 von 96 bestätigten Zeilen falsch (5,2 %; bei 0.8.0 waren es 8 %), 14 fehlend, 2 Grafikpreise.
+
+* Neue Freigaberegel (drei Stufen). Über beide Pi-Tabellen waren alle 76 per Rechenprobe bestätigten Zeilen richtig,
+  aber 9 von 68 nur über die Lage bestätigten falsch. Deshalb:
+  **bestätigt** nur mit Rechenprobe (Menge × Grundpreis = Preis), **wahrscheinlich** bei eindeutiger Lage ohne
+  zweite Prüfung (geht an die Bildprüfung), **unsicher** bei knapper oder widersprüchlicher Zuordnung.
+* Lidl Plus mit „Normalpreis: 2.65“ im Text: Normalpreis und App-Preis werden jetzt richtig getrennt (Miracel Whip
+  fehlte, Mandeln/Mister Choc ohne Normalpreis, Volvic ohne App-Preis). Ein App-Preis wird nur noch einem direkt
+  benachbarten Normalpreis zugeordnet (der App-Preis 1.49 landete bei der Milch nebenan).
+* Grundpreislisten „1 kg = 5.99/5.70/6.66“ sind keine Preise (Nestlé stand mit 6.66 € in der Tabelle).
+* Rechenprobe versteht „Liter = 1.99“ (ALDI), „Je 60/100 g; 1 kg = 41.50/24.90“ und „200 / 300 ml“ (dadurch
+  z. B. ALDI Chivas Regal 19.99 / The Glenlivet 24.99 bestätigt statt vertauscht).
+* Bildbeschriftungen werden gegenüber fett gesetzten Produktnamen zuverlässiger erkannt (Lidl Wasserkocher hatte
+  den Namen „2 spülmaschinengeeignete Behälter“); Kacheln zählen nur, wenn sie eine Produktbeschreibung enthalten.
+* PENNY: ein großes Preisschild, das nur den Preis eines Artikeltextes wiederholt („Strumpf mit Elch je Stück 7.99“),
+  wird nicht mehr als eigenes Angebot „4er-Packung 7.99“ geführt; ein Preis, der zu keinem Artikelpreis im Text
+  passt („ab 1.99“ bei „Weihnachtsbaum-Deko … 2.99“), ist unsicher.
+* Messung (alle vier Referenzsätze, 411 Angebote): 229 bestätigt, 95 wahrscheinlich, 80 unsicher, 0 falsch
+  bestätigt; gefunden 98,5 % / 98,7 % / 100 % / 96,9 %.
+
 # Änderungen 0.8.0 → 0.8.1
 
 Erste echte Pi-Tabelle (0.8.0, KW48) am Seitenbild geprüft: Auf den 10 Seiten, die der Pi neu ausgewählt hatte

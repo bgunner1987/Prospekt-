@@ -1,0 +1,64 @@
+{
+  "beschreibung": "Zweite Pi-Auswahl (0.8.1, KW48): 13 zuvor nie gesehene Seiten, am Seitenbild geprüft. Erste Messung = Pi-Tabelle 0.8.1.",
+  "satz": "pi_kw48_2",
+  "dateien": {"EDEKA": "EDEKA-29.pdf", "PENNY": "PENNY-50.pdf", "REWE": "REWE-34.pdf"},
+  "seiten": [
+    {"haendler": "ALDI_NORD", "datei": "ALDI-48.pdf", "seite": 15, "angebote": [
+      {"preis": 149, "name": "lil rose"}, {"preis": 89, "name": "red bull", "alt": 149}, {"preis": 99, "name": "volvic", "alt": 189},
+      {"preis": 99, "name": "coca-cola", "alt": 169}, {"preis": 999, "name": "ballantine", "alt": 1549}, {"preis": 1999, "name": "chivas", "alt": 2999},
+      {"preis": 99, "name": "rotkäppchen", "alt": 169}, {"preis": 1499, "name": "jameson", "alt": 2199}, {"preis": 2499, "name": "glenlivet", "alt": 2999},
+      {"preis": 499, "name": "blackstone"}]},
+    {"haendler": "ALDI_NORD", "datei": "ALDI-48.pdf", "seite": 29, "angebote": [
+      {"preis": 1299, "name": "retro"}, {"preis": 1499, "name": "blumen"}, {"preis": 1299, "name": "roboter"},
+      {"preis": 699, "name": "bausteine-set", "alt": 999}, {"preis": 3999, "name": "quadrokopter", "alt": 9900}, {"preis": 1299, "name": "puzzle-box", "alt": 2999}]},
+    {"haendler": "ALDI_NORD", "datei": "ALDI-48.pdf", "seite": 42, "angebote": [
+      {"preis": 179, "name": "schafskäse", "alt": 399}, {"preis": 499, "name": "olivenöl", "alt": 799}, {"preis": 379, "name": "suprema", "alt": 549},
+      {"preis": 59, "name": "near water", "alt": 89}, {"preis": 111, "name": "sanella", "alt": 229}, {"preis": 129, "name": "kesselchips", "alt": 249},
+      {"preis": 499, "name": "geschnetzeltes"}, {"preis": 149, "name": "äpfel", "alt": 199}, {"preis": 1799, "name": "weihnachts"}]},
+    {"haendler": "EDEKA", "seite": 9, "angebote": [
+      {"preis": 379, "name": "rostbratwurst"}, {"preis": 89, "name": "sahne"}, {"preis": 99, "name": "zucker"},
+      {"preis": 279, "name": "waffelmischung"}, {"preis": 275, "name": "taschentücher"}, {"preis": 125, "name": "toilettenpapier"}]},
+    {"haendler": "EDEKA", "seite": 18, "angebote": [
+      {"preis": 129, "name": "speisestärke", "alt": 169}, {"preis": 179, "name": "mayonnaise", "alt": 229}]},
+    {"haendler": "EDEKA", "seite": 27, "angebote": [
+      {"preis": 249, "name": "showergel", "alt": 299, "app": 219}, {"preis": 499, "name": "ariel", "alt": 629},
+      {"preis": 349, "name": "bodyspray", "alt": 395, "app": 299}, {"preis": 299, "name": "pantene", "alt": 395},
+      {"preis": 299, "name": "listerine", "alt": 399}, {"preis": 259, "name": "softis", "alt": 359}, {"preis": 219, "name": "küchentücher", "alt": 265},
+      {"preis": 299, "name": "hakle", "alt": 379}, {"preis": 139, "name": "pril", "alt": 175, "app": 119}, {"preis": 749, "name": "batterien"}]},
+    {"haendler": "LIDL", "datei": "Lidl-43.pdf", "seite": 3, "angebote": [
+      {"preis": 1999, "name": "wasserkocher", "alt": 5999}, {"preis": 1999, "name": "kaffeemaschine", "alt": 7699},
+      {"preis": 1999, "name": "standmixer", "alt": 9299}, {"preis": 2499, "name": "reiskocher", "alt": 6199},
+      {"preis": 1999, "name": "popcornmaschine", "alt": 5799}]},
+    {"haendler": "LIDL", "datei": "Lidl-36.pdf", "seite": 11, "angebote": [
+      {"preis": 399, "name": "leerdammer"}, {"preis": 850, "name": "milbona", "alt": 1020}, {"preis": 265, "name": "miracel", "app": 149},
+      {"preis": 599, "name": "cerealien", "alt": 699}, {"preis": 179, "name": "chipsfrisch", "alt": 279}, {"preis": 249, "name": "mandeln", "app": 189},
+      {"preis": 139, "name": "arizona"}, {"preis": 119, "name": "coca-cola", "alt": 169}, {"preis": 249, "name": "mister choc", "app": 199},
+      {"preis": 549, "name": "corona", "alt": 659}, {"preis": 2199, "name": "ariel", "alt": 2999}, {"preis": 135, "name": "volvic", "app": 79}]},
+    {"haendler": "LIDL", "datei": "Lidl-36.pdf", "seite": 22, "angebote": [
+      {"preis": 699, "name": "käseplatte"}, {"preis": 299, "name": "goldstück"}, {"preis": 249, "name": "tiroler speck"},
+      {"preis": 249, "name": "wild aufschnitt"}, {"preis": 249, "name": "salami"}, {"preis": 179, "name": "leberpastete"},
+      {"preis": 199, "name": "chilischoten"}, {"preis": 199, "name": "würzöl"}]},
+    {"haendler": "PENNY", "seite": 37, "angebote": [
+      {"preis": 499, "name": "stumpen"}, {"preis": 799, "name": "strumpf"}, {"preis": 199, "name": "mini-christbaumkugeln"},
+      {"preis": 299, "name": "weihnachtsbaum-deko"}, {"preis": 799, "name": "mangoholz"}, {"preis": 100, "name": "praktische deko"},
+      {"preis": 499, "name": "weihnachtsbaumdecke"}, {"preis": 499, "name": "weihnachtsbaumkugel-set"}, {"preis": 1799, "name": "baumständer"}]},
+    {"haendler": "REWE", "seite": 10, "angebote": [
+      {"preis": 88, "name": "wiener", "grafik": true}, {"preis": 229, "name": "appenzeller"}, {"preis": 259, "name": "junge hexe"},
+      {"preis": 111, "name": "burlander"}, {"preis": 149, "name": "wacholder"}, {"preis": 149, "name": "bergkäse"}, {"preis": 129, "name": "cheddar"},
+      {"preis": 199, "name": "etorki"}, {"preis": 179, "name": "römer"}, {"preis": 89, "name": "gouda"}, {"preis": 159, "name": "chorizo"},
+      {"preis": 229, "name": "salami"}, {"preis": 179, "name": "rohschinken"}, {"preis": 139, "name": "aspik"}, {"preis": 159, "name": "lachsschinken"},
+      {"preis": 149, "name": "teewurst"}, {"preis": 149, "name": "bacon"}]},
+    {"haendler": "REWE", "seite": 19, "angebote": [
+      {"preis": 177, "name": "ristorante", "alt": 349, "grafik": true}, {"preis": 299, "name": "mccain"}, {"preis": 399, "name": "protein bowl"},
+      {"preis": 329, "name": "mia grande"}, {"preis": 199, "name": "pizzateig"}, {"preis": 249, "name": "zimtschnecken"}, {"preis": 222, "name": "pirulo"},
+      {"preis": 239, "name": "gemüse-ideen"}, {"preis": 179, "name": "knödel"}, {"preis": 149, "name": "fleischsalat"}, {"preis": 249, "name": "kohlkönig"},
+      {"preis": 129, "name": "brotaufstrich"}, {"preis": 249, "name": "matjes"}, {"preis": 519, "name": "lachsfilet"}, {"preis": 259, "name": "stremellachs"},
+      {"preis": 359, "name": "räucherlachs"}]},
+    {"haendler": "REWE", "seite": 27, "angebote": [
+      {"preis": 399, "name": "dokas"}, {"preis": 549, "name": "catsan"}, {"preis": 49, "name": "katzennahrung"}, {"preis": 99, "name": "filets"},
+      {"preis": 75, "name": "cesar"}, {"preis": 199, "name": "felix"}, {"preis": 129, "name": "kamill"}, {"preis": 139, "name": "odol"},
+      {"preis": 199, "name": "rexona"}, {"preis": 119, "name": "fa"}, {"preis": 699, "name": "somat"}, {"preis": 399, "name": "milupa"},
+      {"preis": 129, "name": "cottonelle"}, {"preis": 399, "name": "syoss"}, {"preis": 1199, "name": "weißer riese"}, {"preis": 499, "name": "perwoll"},
+      {"preis": 159, "name": "meister proper"}, {"preis": 139, "name": "pril"}]}
+  ]
+}

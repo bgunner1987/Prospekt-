@@ -141,7 +141,8 @@ class Wochentabelle(unittest.TestCase):
         from angebote.wochentabelle import build
         summary = build(self.state, fitz)
         self.assertEqual(summary['artikel'], 2)
-        self.assertEqual(summary['bestaetigt'], 2)
+        # Skyr per Rechenprobe bestätigt; der Wichtel (je Stück, kein Grundpreis) nur über die Lage -> wahrscheinlich
+        self.assertEqual((summary['bestaetigt'], summary['wahrscheinlich']), (1, 1))
         data = json.loads((self.state / 'angebotstabelle.json').read_text())
         skyr = next(r for r in data['angebote'] if r['artikel'].startswith('Skyr'))
         self.assertEqual((skyr['preis_cent'], skyr['grundpreis_einheit']), (111, 'kg'))
@@ -150,11 +151,13 @@ class Wochentabelle(unittest.TestCase):
         self.assertIn('Skyr Natur', csv_text)
         self.assertIn('1,11', csv_text)
         self.assertIn('2,22 €/kg', csv_text)
-        self.assertIn('Bestätigt (2)', (self.state / 'angebotstabelle.html').read_text())
+        self.assertIn('Bestätigt (1)', (self.state / 'angebotstabelle.html').read_text())
+        self.assertIn('Wahrscheinlich (1)', (self.state / 'angebotstabelle.html').read_text())
         import datenbank
         with datenbank.connect(self.state) as db:
             got = {r['artikel'][:10]: (r['preis_cent'], r['status'], r['quelle']) for r in db.execute('SELECT * FROM angebote')}
         self.assertEqual(got['Skyr Natur'], (111, 'bestaetigt', 'prospekt_pdf'))
+        self.assertEqual(got['Weihnachts'][1], 'offen')
         # Ein zweiter Lauf derselben Seite ersetzt die Zeilen statt sie zu verdoppeln
         build(self.state, fitz)
         with datenbank.connect(self.state) as db:
@@ -226,3 +229,36 @@ class KauflandPostleitzahl(unittest.TestCase):
         import json
         config = json.loads((ROOT / 'beschaffung/quellen.json').read_text())
         self.assertIn('21339', config['haendler']['KAUFLAND']['plz'])
+
+
+@unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+class FundeAusDerZweitenPiTabelle(unittest.TestCase):
+    """Fehlerbilder aus der Pi-Tabelle 0.8.1 (KW48, 13 neue Seiten)."""
+
+    def test_lidl_plus_with_normal_price_in_text(self):
+        doc = page_with([(30, 100, 'MIRACEL', 9, True), (30, 112, 'WHIP', 9, True), (30, 124, 'Versch. Sorten.', 7, False),
+                         (30, 134, 'Je 500 ml', 7, False), (30, 144, '1 l = 2.98', 7, False), (30, 154, 'Normalpreis:', 7, False),
+                         (30, 164, '2.65; 1 kg = 5.30', 7, False), (140, 112, 'Mit Lidl Plus', 7, True), (140, 160, '1.49', 30, True),
+                         # Nachbarangebot mit höherem Preis direkt daneben darf den App-Preis nicht übernehmen
+                         (330, 100, 'MILBONA Milch', 9, True), (330, 112, 'Je 12x 1 l; 1 l = -.71', 7, False), (420, 160, '8.50', 30, True)])
+        got = {o['name'].split()[0]: (o['preis_cent'], o['app_preis_cent']) for o in offers(doc)}
+        self.assertEqual(got['MIRACEL'], (265, 149))
+        self.assertEqual(got['MILBONA'], (850, None))
+
+    def test_unit_price_list_is_no_normal_price(self):
+        doc = page_with([(30, 100, 'NESTLÉ', 9, True), (30, 112, 'Cerealien', 9, True), (30, 124, 'Je 1/1,05 kg/900 g', 7, False),
+                         (30, 134, '1 kg = 5.99/5.70/6.66', 7, False), (150, 110, 'UVP', 7, False), (150, 120, '6.99', 7, False),
+                         (150, 160, '5.99', 30, True)])
+        (o,) = offers(doc)
+        self.assertEqual((o['preis_cent'], o['app_preis_cent']), (599, None))
+
+    def test_slash_lists_and_liter(self):
+        self.assertTrue(L.arithmetic(249, 'Je 60/100 g 1 kg = 41.50/24.90'))
+        self.assertTrue(L.arithmetic(299, '200 / 300 ml 1 L = 14,95 / 9,96'))
+        self.assertTrue(L.arithmetic(1999, '0,7-L-Flasche (Liter = 28.56)'))
+        self.assertFalse(L.arithmetic(2499, '0,7-L-Flasche (Liter = 28.56)'))
+
+    def test_release_levels(self):
+        self.assertEqual(L.freigabe(['rechenprobe', 'eindeutige_lage'], []), 'bestaetigt')
+        self.assertEqual(L.freigabe(['eindeutige_lage', 'rabatt_passt'], []), 'wahrscheinlich')
+        self.assertEqual(L.freigabe(['rechenprobe'], ['zuordnung_knapp']), 'unsicher')
