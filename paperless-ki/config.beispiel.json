@@ -1,0 +1,47 @@
+{
+  "paperless_url": "http://127.0.0.1:8000",
+  "paperless_token": "HIER-DEIN-API-TOKEN",
+  "paperless_link_url": "",
+
+  "ssh_tunnel": {"aktiv": true, "ziel": "user@192.168.178.210", "schluessel": "jetson_tunnel_key", "remote_port": 11434},
+  "ollama_url": "http://127.0.0.1:11434",
+  "wol": {"wrapper": "~/jetson-wol/wol_demand.py", "mac": "", "broadcast": "255.255.255.255", "warten_sekunden": 240},
+  "modell": "qwen3.5:4b-q4_K_M",
+  "num_ctx": 8192,
+  "denken": false,
+  "temperatur": 0.1,
+  "seitenbild": false,
+  "bild_max_px": 1024,
+  "timeout_sekunden": 600,
+  "bereit_warten_sekunden": 30,
+
+  "eigene_namen": ["Max Muster", "Erika Muster"],
+  "personen_tags": ["Erika", "Paul"],
+  "tag_hinweise": {
+    "Steuer": "für die Steuererklärung relevant, z.B. Handwerker, Spenden, Versicherungsbeiträge",
+    "Haus": "Gebäude, Grundstück, Nebenkosten – nicht der Hausarzt"
+  },
+  "nie_setzen_tags": ["bezahlt", "unbezahlt", "offen", "erledigt", "abgeschlossen", "wichtig", "todo",
+                      "in bearbeitung", "genehmigt", "erstattet", "eingereicht"],
+  "marker_tag": "GPT",
+  "pruefen_tag": "GPT-Unklar",
+
+  "neue_korrespondenten": true,
+  "neue_dokumenttypen": true,
+  "neue_tags": true,
+  "max_tags_pro_dokument": 3,
+  "max_neue_tags_pro_dokument": 1,
+  "datum_setzen": true,
+  "titel_setzen": "wenn_dateiname",
+  "posteingang_entfernen": true,
+  "mindest_sicherheit": "mittel",
+  "zuordnung_neuer_objekte": 6,
+  "berechtigungen_user_ids": [],
+
+  "uhrzeit": "08:30",
+  "warte_auf_dienst": "paperless-daily.service",
+  "zeitbudget_minuten": 60,
+  "max_dokumente": 200,
+  "beispiele": 4,
+  "max_versuche": 3
+}

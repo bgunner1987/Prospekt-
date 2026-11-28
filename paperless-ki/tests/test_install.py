@@ -1,0 +1,81 @@
+"""Installer in einem Wegwerf-Benutzerverzeichnis gegen simuliertes Paperless."""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from pki import config  # noqa: E402
+from tests import fakes  # noqa: E402
+
+PACKAGE = Path(__file__).resolve().parent.parent
+
+
+class InstallTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name)
+        self.paperless = fakes.FakePaperless()
+        self.paperless.add('tags', 'Posteingang', is_inbox_tag=True)
+        self.paperless.add('tags', 'Max')
+        old = self.home / 'paperless-lokal-v4.1'
+        old.mkdir()
+        (old / 'paperless_config.json').write_text(json.dumps({
+            'config_version': 1, 'PAPERLESS_URL': self.paperless.url, 'PAPERLESS_TOKEN': fakes.TOKEN,
+            'PAPERLESS_REVIEW_USER_IDS': '3', 'OLLAMA_URL': 'http://x', 'OLLAMA_MODEL': 'y'}))
+
+    def tearDown(self):
+        self.paperless.close()
+        self.tmp.cleanup()
+
+    def install(self, *args):
+        env = {**os.environ, 'HOME': str(self.home), 'PAPERLESS_KI_TEST_ROOT': '1'}
+        env.pop('PAPERLESS_KI_CONFIG', None)
+        return subprocess.run([sys.executable, '-B', str(PACKAGE / 'install.py'), '--ja',
+                               '--jetson', 'niemand@127.0.0.1', *args],
+                              env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=240)
+
+    def test_fresh_install_takes_over_old_access_and_writes_schedule(self):
+        result = self.install()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        target = self.home / 'paperless-ki'
+        for name in ('paperless_ki.py', 'pki/run.py', 'README.md'):
+            self.assertTrue((target / name).is_file(), name)
+        path = target / 'config.json'
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        cfg = json.loads(path.read_text())
+        self.assertEqual(cfg['paperless_token'], fakes.TOKEN)
+        self.assertEqual(cfg['eigene_namen'], ['Max Muster'])        # aus dem Paperless-Benutzerprofil
+        self.assertEqual(cfg['personen_tags'], ['Max'])
+        self.assertEqual(cfg['berechtigungen_user_ids'], [3])
+        self.assertEqual(cfg['ssh_tunnel']['ziel'], 'niemand@127.0.0.1')
+        config.validate(config._merge(config.DEFAULTS, cfg))
+        if shutil.which('ssh-keygen'):
+            self.assertTrue((target / 'jetson_tunnel_key').is_file())
+            self.assertIn('Zeile', result.stdout)  # Tunnel nicht moeglich -> Hinweis mit Schluesselzeile
+        service = (self.home / '.config/systemd/user/paperless-ki.service').read_text()
+        self.assertIn('paperless_ki.py lauf', service)
+        self.assertIn('RestartPreventExitStatus=1', service)
+        timer = (self.home / '.config/systemd/user/paperless-ki.timer').read_text()
+        self.assertIn('OnCalendar=*-*-* 08:30:00', timer)
+        self.assertEqual(self.paperless.writes, [])               # Installation schreibt nichts nach Paperless
+
+    def test_update_keeps_config_state_and_backs_up_program(self):
+        self.install()
+        target = self.home / 'paperless-ki'
+        (target / 'arbeitsstand.sqlite3').write_text('stand')
+        before = (target / 'config.json').read_text()
+        result = self.install()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((target / 'config.json').read_text(), before)
+        self.assertEqual((target / 'arbeitsstand.sqlite3').read_text(), 'stand')
+        self.assertTrue(list(target.glob('.sicherung-*/pki/run.py')))
+
+
+if __name__ == '__main__':
+    unittest.main()

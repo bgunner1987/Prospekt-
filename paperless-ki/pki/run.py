@@ -1,0 +1,278 @@
+"""Der Lauf: Posteingang lesen, je Dokument ein Modellaufruf, Plan pruefen, schreiben, berichten."""
+import contextlib
+import datetime as dt
+import os
+import re
+import subprocess
+import time
+
+from . import VERSION, config, decide, jetson, names, paperless, prompt, render, report, state, write
+
+def runs_dir():
+    return config.HOME / 'laeufe'
+
+
+class Temporary(RuntimeError):
+    """Jetson voruebergehend nicht erreichbar; spaeter erneut versuchen (Exit 75)."""
+
+
+def connect_paperless(cfg):
+    return paperless.Paperless(cfg['paperless_url'], cfg['paperless_token'])
+
+
+def inbox_ids(cats):
+    return {t['id'] for t in cats['tags'] if t.get('is_inbox_tag')}
+
+
+def pending(cfg, api=None, cats=None, again=False):
+    """Dokumente im Posteingang, die noch nicht bearbeitet wurden (ohne Jetson)."""
+    api = api or connect_paperless(cfg)
+    cats = cats or api.catalogues()
+    docs = api.inbox_documents(inbox_ids(cats))
+    if again:
+        return docs
+    st = state.State(config.HOME / 'arbeitsstand.sqlite3')
+    try:
+        return [d for d in docs if st.due(d, cfg['max_versuche'])]
+    finally:
+        st.close()
+
+
+def _connect(cfg, stack):
+    """Verbindung aufbauen; weckt den Jetson notfalls selbst per Magic Packet (wol.mac)."""
+    tunnel_cfg = cfg['ssh_tunnel']
+    mac = cfg['wol'].get('mac')
+    deadline = time.monotonic() + max(30, cfg['wol'].get('warten_sekunden', 240))
+    woken = False
+    while True:
+        attempt = contextlib.ExitStack()
+        try:
+            url = cfg['ollama_url']
+            if tunnel_cfg.get('aktiv'):
+                url = attempt.enter_context(jetson.Tunnel(tunnel_cfg['ziel'], tunnel_cfg['schluessel'],
+                                                          tunnel_cfg.get('remote_port', 11434),
+                                                          session=tunnel_cfg.get('sitzung', False))).url
+            llm = jetson.Ollama(url, cfg['modell'], cfg['num_ctx'], cfg['denken'], cfg['temperatur'],
+                                cfg['timeout_sekunden'])
+            llm.wait_ready(max(60, cfg['bereit_warten_sekunden']) if woken else cfg['bereit_warten_sekunden'])
+            stack.push(attempt.pop_all())
+            return llm
+        except jetson.JetsonError as exc:
+            attempt.close()
+            message = str(exc)
+            if 'nicht installiert' in message or 'fehlt:' in message:
+                raise
+            if 'besetzt' in message:
+                raise Temporary(message) from None
+            if mac and time.monotonic() < deadline:
+                if not woken:
+                    print('Jetson antwortet nicht; sende Wake-on-LAN ...', flush=True)
+                jetson.magic_packet(mac, cfg['wol'].get('broadcast', '255.255.255.255'))
+                woken = True
+                time.sleep(15)
+                continue
+            raise Temporary(message) from None
+
+
+@contextlib.contextmanager
+def model(cfg):
+    """Ollama-Verbindung (je nach Konfiguration ueber SSH-Tunnel); Modell wird am Ende entladen."""
+    with contextlib.ExitStack() as stack:
+        llm = _connect(cfg, stack)
+        try:
+            yield llm
+        finally:
+            llm.unload()  # damit der Jetson danach in den Standby darf
+
+
+def _unit(unit):
+    """Zustand eines systemd-Dienstes (System oder Benutzer): (scope, eigenschaften) oder (None, {})."""
+    for scope in ('system', 'user'):
+        args = ['systemctl'] + (['--user'] if scope == 'user' else []) + [
+            'show', unit, '--property=LoadState,ActiveState,SubState,Result,ExecMainExitTimestamp']
+        try:
+            result = subprocess.run(args, capture_output=True, text=True, timeout=20,
+                                    env={**os.environ, 'LC_ALL': 'C', 'TZ': 'UTC'})
+        except (OSError, subprocess.SubprocessError):
+            return None, {}
+        props = dict(line.split('=', 1) for line in result.stdout.splitlines() if '=' in line)
+        if props.get('LoadState') == 'loaded':
+            return scope, props
+    return None, {}
+
+
+def _finished_today(props):
+    match = re.search(r'(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})', props.get('ExecMainExitTimestamp', ''))
+    if not match:
+        return False
+    when = dt.datetime.fromisoformat(match[1]).replace(tzinfo=dt.timezone.utc).astimezone()
+    return when.date() == dt.datetime.now().astimezone().date()
+
+
+def wait_for_unit(unit, minutes=45):
+    """Erst Paperless-Import/Klassifikation des Tages, dann die KI (wie im bisherigen Tagesplan)."""
+    deadline = time.monotonic() + minutes * 60
+    told = started = False
+    while time.monotonic() < deadline:
+        scope, props = _unit(unit)
+        if scope is None:
+            print(f'{unit} nicht gefunden; Lauf beginnt ohne zu warten.', flush=True)
+            return
+        active, sub = props.get('ActiveState'), props.get('SubState')
+        running = active in ('activating', 'deactivating', 'reloading') or (
+            active == 'active' and sub not in ('exited', 'dead', 'elapsed', 'waiting'))
+        if not running and _finished_today(props):
+            return
+        if not running and not started:
+            # Wie der bisherige Tagesplan: heutigen Import nachholen (vorhandene sudo-Freigabe).
+            print(f'{unit} lief heute noch nicht; starte ihn jetzt.', flush=True)
+            cmd = ['systemctl', '--user', '--no-block', 'start', unit] if scope == 'user' else \
+                ['sudo', '-n', '/usr/bin/systemctl', '--no-block', 'start', unit]
+            started = True
+            if subprocess.run(cmd, capture_output=True).returncode != 0:
+                print(f'{unit} konnte nicht gestartet werden; Lauf beginnt trotzdem.', flush=True)
+                return
+        elif running and not told:
+            print(f'{unit} läuft noch; warte auf den Abschluss ...', flush=True)
+            told = True
+        time.sleep(15)
+    print(f'{unit} ist nach {minutes} Minuten nicht fertig; Lauf beginnt trotzdem.', flush=True)
+
+
+class Run:
+    def __init__(self, cfg, apply, ids=None, limit=None, again=False):
+        self.cfg = cfg
+        self.apply = apply
+        self.ids = ids
+        self.limit = limit or cfg['max_dokumente']
+        self.again = again
+        self.api = connect_paperless(cfg)
+        self.images_failed = False
+
+    def choose(self, llm, text, analysis):
+        def ask(name, candidates):
+            candidates = candidates[:6]
+            try:
+                answer, _, _ = llm.chat(prompt.CHOICE_SYSTEM, prompt.choice_prompt(name, analysis(), candidates, text),
+                                        prompt.choice_schema(len(candidates)), num_predict=120)
+            except jetson.JetsonError as exc:
+                if 'nicht erreichbar' in str(exc):
+                    raise
+                return None
+            pick = answer.get('wahl')
+            return candidates[pick - 1] if type(pick) is int and 1 <= pick <= len(candidates) else None
+        return ask
+
+    def analyse(self, llm, doc, cats, inbox):
+        text = doc.get('content') or ''
+        index = names.TextIndex(text)
+        suggestions = self.api.suggestions(doc['id'])
+        review = names.plain(self.cfg['pruefen_tag'])
+        review_ids = {t['id'] for t in cats['tags'] if names.plain(t['name']) == review}
+        similar = [d for d in self.api.similar(doc['id'])
+                   if not set(d.get('tags') or []) & (inbox | review_ids)][:self.cfg['beispiele']]
+        corr_ids, tag_ids = prompt.related_ids(doc, suggestions, similar)
+        candidates = prompt.correspondent_candidates(cats, index, corr_ids)
+        offered = prompt.offered_tags(cats, self.cfg, index, tag_ids)
+        image = None
+        if self.cfg['seitenbild'] and not self.images_failed:
+            image = render.first_page(self.api, doc, self.cfg['bild_max_px'])
+        schema = prompt.schema(self.cfg['max_tags_pro_dokument'])
+
+        def ask(with_image):
+            system, user = prompt.build(doc, cats, self.cfg, text=text, examples=similar, suggestions=suggestions,
+                                        candidates=candidates, tags=offered,
+                                        image_tokens=render.tokens(self.cfg['bild_max_px']) if with_image else 0)
+            return llm.chat(system, user, schema, images=[image] if with_image else None)
+
+        try:
+            answer, stats, raw = ask(bool(image))
+        except jetson.JetsonError as exc:
+            if not image or 'nicht erreichbar' in str(exc):
+                raise
+            print(f'   Seitenbild abgelehnt ({str(exc)[:80]}); ab jetzt nur mit Text.', flush=True)
+            self.images_failed = True
+            image = None
+            answer, stats, raw = ask(False)
+        ans = decide.normalize(answer)
+        plan = decide.plan(doc, cats, self.cfg, ans, text, index, image_used=bool(image), suggestions=suggestions,
+                           choose=self.choose(llm, text, lambda: ans['analyse']))
+        stats['bild'] = bool(image)
+        return plan, stats, ans
+
+    def execute(self):
+        cfg = self.cfg
+        cats = self.api.catalogues()
+        inbox = inbox_ids(cats)
+        if self.ids:
+            docs = [self.api.document(i) for i in self.ids]
+        else:
+            if not inbox:
+                print('In Paperless ist kein Posteingangs-Tag eingerichtet; nichts zu tun.')
+                return 0
+            docs = pending(cfg, self.api, cats, self.again)
+        docs = docs[:self.limit]
+        if not docs:
+            print('Keine neuen Dokumente im Posteingang.', flush=True)
+            return 0
+        stamp = dt.datetime.now().strftime('%Y%m%d-%H%M%S')
+        folder = runs_dir() / (stamp + ('-lauf' if self.apply else '-vorschau'))
+        folder.mkdir(parents=True, exist_ok=True)
+        journal = write.Journal(folder / 'journal.jsonl')
+        journal.add(ereignis='lauf', version=VERSION, paperless=self.api.base, schreiben=self.apply,
+                    modell=cfg['modell'])
+        writer = write.Writer(self.api, cats, cfg, journal)
+        st = state.State(config.HOME / 'arbeitsstand.sqlite3')
+        summary = {'version': VERSION, 'modus': 'lauf' if self.apply else 'vorschau', 'dokumente': len(docs),
+                   'abgelegt': 0, 'pruefen': 0, 'unveraendert': 0, 'uebersprungen': 0, 'fehler': 0}
+        rows = []
+        started = time.monotonic()
+        mode = 'SCHREIBT nach Paperless' if self.apply else 'Vorschau, schreibt nichts'
+        print(f'Paperless-KI {VERSION}: {len(docs)} Dokument(e), Modell {cfg["modell"]}; {mode}.', flush=True)
+        try:
+            with model(cfg) as llm:
+                for doc in docs:
+                    if time.monotonic() - started > cfg['zeitbudget_minuten'] * 60:
+                        print('Zeitbudget erreicht; der Rest folgt beim nächsten Lauf.', flush=True)
+                        summary['zeitbudget_erreicht'] = True
+                        break
+                    row = {'id': doc['id'], 'titel_vorher': doc.get('title', '')}
+                    rows.append(row)
+                    try:
+                        plan, stats, ans = self.analyse(llm, doc, cats, inbox)
+                        row.update(plan=plan, modell=ans, statistik=stats)
+                        report.console_plan(doc, plan)
+                        if self.apply:
+                            outcome, changes = writer.apply(doc, plan)
+                            row['aenderungen'] = changes
+                            if outcome != 'uebersprungen':
+                                st.mark(doc, outcome, VERSION, plan.get('analyse', ''))
+                        else:
+                            outcome = 'vorschau'
+                            summary['abgelegt' if plan['vollstaendig'] else 'pruefen'] += 1
+                        row['ergebnis'] = outcome
+                        if outcome in summary:
+                            summary[outcome] += 1
+                        report.console_outcome(plan, outcome, stats)
+                    except (jetson.JetsonError, paperless.PaperlessError, ValueError, KeyError, TypeError) as exc:
+                        if isinstance(exc, jetson.JetsonError) and 'nicht erreichbar' in str(exc):
+                            raise Temporary(str(exc)) from None
+                        message = f'{type(exc).__name__}: {exc}'
+                        row.update(ergebnis='fehler', fehler=message)
+                        summary['fehler'] += 1
+                        print(f'#{doc["id"]}: Fehler – {message}', flush=True)
+                        if self.apply:
+                            st.mark(doc, 'fehler', VERSION, message)
+                        if isinstance(exc, ValueError) and 'Nachkontrolle' in str(exc):
+                            raise
+        finally:
+            st.close()
+            summary['minuten'] = round((time.monotonic() - started) / 60, 1)
+            report.write(folder, rows, summary, cfg['paperless_link_url'] or cfg['paperless_url'])
+            done = sum(summary[k] for k in ('abgelegt', 'pruefen', 'unveraendert'))
+            print(f'ERGEBNIS: {done} bearbeitet, davon {summary["abgelegt"]} '
+                  f'{"abgelegt" if self.apply else "vollständig"}, {summary["pruefen"]} zur Prüfung; '
+                  f'{summary["uebersprungen"]} übersprungen, {summary["fehler"]} Fehler; {summary["minuten"]} min.',
+                  flush=True)
+            print(f'Bericht: {folder / "bericht.html"}', flush=True)
+        return 0

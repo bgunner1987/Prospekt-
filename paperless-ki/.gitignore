@@ -1,0 +1,9 @@
+dist/
+__pycache__/
+*.pyc
+config.json
+arbeitsstand.sqlite3
+laeufe/
+jetson_tunnel_key*
+doktor.json
+installation.json
