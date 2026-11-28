@@ -1,4 +1,4 @@
-# Einkaufsliste mit Angeboten 0.1.0
+# Einkaufsliste mit Angeboten 0.2.0
 
 Ergänzt die Einkaufsliste in Home Assistant automatisch um passende Angebote aus den Prospekten der Woche:
 
@@ -19,12 +19,14 @@ Brot           →  Brot                      (kein Angebot: Eintrag bleibt, wie
 * **Synonyme und Wortbildung:** Klopapier = Toilettenpapier = WC-Papier; Hack findet Rinderhack, Schweinehack und
   Hackfleisch gemischt; Butter findet Süßrahmbutter, aber weder Erdnussbutter noch Buttermilch, Butterkekse oder
   Kräuterbutter.
+* **Wunschliste:** Wünsche wie „Ofenkäse“, „M&M's“ oder „Handschuhe Aldi“ kommen als „Wunsch: …“ auf die
+  Einkaufsliste, sobald sie im Prospekt sind (siehe unten).
 * **Jetson optional:** ein lokales Sprachmodell prüft Treffer nach, ordnet Angebote ohne Stichwort ein und lernt
   unbekannte Einträge. Das passiert asynchron und nur, wenn der Jetson frei ist (siehe unten).
 
 ## Installation
 
-1. `Einkaufsliste_0.1.0.zip` herunterladen.
+1. `Einkaufsliste_<Version>.zip` herunterladen.
 2. Den Startblock (im Chat) auf dem Server-Pi als `user` ohne `sudo` einfügen.
 3. Den angezeigten Upload-Link öffnen und die ZIP auswählen.
 4. Im Terminal geht es weiter:
@@ -33,6 +35,7 @@ Brot           →  Brot                      (kein Angebot: Eintrag bleibt, wie
      *Langlebige Zugangstoken* → *Token erstellen*. Am besten einen eigenen HA-Benutzer „Einkaufsliste“ anlegen
      (ohne Admin-Rechte) und den Token dort erstellen.
    * die Liste auswählen (alle To-do-Listen werden angezeigt)
+   * optional die Wunschliste auswählen
    * Vorschau: was sich ändern würde, **bevor** etwas geschrieben wird
    * Zeitplan einrichten (alle 5 Minuten) und einmal ausführen
 
@@ -64,7 +67,41 @@ einer Übersicht aller Angebote zur Liste. Die Übersicht stammt aus dem Sensor 
 den das Programm setzt (Zustand = Anzahl der Einträge mit Angebot, Attribute = Vorschläge je Eintrag).
 Optional: `homeassistant/automation-benachrichtigung.yaml` meldet neue Angebote aufs Handy.
 
-**Zurücknehmen:** `einkauf.py zuruecksetzen` entfernt alle Zusätze, `einkauf.py zeitplan entfernen` den Zeitplan.
+**Zurücknehmen:** `einkauf.py zuruecksetzen` entfernt alle Zusätze und Wunsch-Einträge, `einkauf.py zeitplan entfernen`
+den Zeitplan.
+
+**Händler im Eintrag:** „Butter Aldi“ oder „Handschuhe bei Aldi“ sucht nur bei diesem Händler.
+
+## Wunschliste
+
+Eine zweite To-do-Liste in Home Assistant für Dinge, die ihr gern hättet, *wenn* sie im Angebot sind:
+„Ofenkäse“, „M&M's“, „Handschuhe Aldi“, „Raclette-Käse“ … Sobald ein Wunsch im Prospekt ist, steht er auf der
+Einkaufsliste, klar gekennzeichnet:
+
+```
+Wunsch: Ofenkäse / Rougette Lidl 2,49 · Rougette Aldi 2,29 ab Mo
+Wunsch: M&M's / Peanut Penny 1,99
+Wunsch: Handschuhe bei Aldi / Arbeitshandschuhe Aldi 3,99
+```
+
+**Anlegen:** in Home Assistant *Einstellungen → Geräte & Dienste → Integration hinzufügen → „Lokale To-do-Liste“*,
+Name „Wunschliste“ (ergibt `todo.wunschliste`). Danach `einkauf.py einrichten` erneut ausführen und die Liste wählen
+(oder `"wunschliste": {"liste": "todo.wunschliste"}` in `einstellungen.json`).
+
+**Regeln:**
+* Nur Treffer im Artikelnamen, nichts aus dem Kleingedruckten. Ungefragt soll nichts Falsches auf die Liste kommen.
+* **Abgehakt** (gekauft) oder gelöscht: kommt für dieselben Angebote nicht wieder. Ein neues Angebot (z. B. nächste
+  Woche, anderer Händler) setzt den Wunsch erneut auf die Liste.
+* **Angebot vorbei:** der Wunsch-Eintrag verschwindet wieder von der Einkaufsliste.
+* **Von Hand geändert** („Ofenkäse für Samstag“): gehört euch und wird nicht mehr angefasst.
+* **Steht der Artikel schon normal auf der Einkaufsliste**, wird kein zweiter Eintrag angelegt.
+* Der Wunsch selbst bleibt auf der Wunschliste (Wünsche wiederholen sich). Wunsch abhaken oder löschen = nicht mehr
+  gewünscht; ein noch offener Wunsch-Eintrag wird dann weggeräumt.
+* Kann die Wunschliste Beschreibungen (Lokale To-do-Liste kann es), steht dort, wo und bis wann es den Wunsch gerade gibt.
+* Einstellungen: `"wunschliste": {"liste": "todo.wunschliste", "praefix": "Wunsch: ", "max_vorschlaege": 2}`.
+
+Dashboard: Abschnitt „Wunschliste“ in `homeassistant/dashboard-ansicht.yaml`. Handy-Meldung, sobald ein Wunsch im
+Angebot ist: `homeassistant/automation-wunsch-im-angebot.yaml`.
 
 ## Wie der Abgleich arbeitet
 
@@ -151,6 +188,7 @@ Andere Wege: `"weg": "ollama", "ollama_url": "http://…:11434"` (z. B. ein Olla
                "status_ausschliessen": ["unsicher"], "vorschau_tage": 3},
   "anzeige": {"trenner": " / ", "zwischen": " · ", "max_vorschlaege": 3, "max_zeichen": 100, "app_preis": true,
               "beschreibung": "auto", "im_namen": true, "haendler_namen": {"PENNY": "Penny"}},
+  "wunschliste": {"liste": null, "praefix": "Wunsch: ", "max_vorschlaege": 2, "beschreibung": "auto"},
   "zeitplan": {"minuten": 5, "ki_minuten": 30},
   "ki": {"aktiv": false, "weg": "jetson", "host": "user@192.168.178.210", "modell": "qwen3.5:4b-q4_K_M",
          "budget_s": 240, "min_frei_mib": 5000, "sperrzeiten": ["01:55-04:15"], "erlaubt": [],
@@ -181,7 +219,9 @@ Protokoll: `~/einkaufsliste-angebote/zustand/lauf.log` (nur Änderungen und Fehl
 
 ## Was geprüft ist und was nicht
 
-* 70 automatische Tests (`python3 -B -m unittest discover -s tests` im Programmordner): Abgleich (Synonyme,
+* 85 automatische Tests unter Python 3.9 und 3.13 (`python3 -B -m unittest discover -s tests` im Programmordner),
+  Jetson-Programm zusätzlich unter 3.8 geladen: Wunschliste (hinzufügen, abhaken, nächstes Angebot, Angebot vorbei,
+  von Hand geändert, Doppelte, Beschreibungen), Abgleich (Synonyme,
   Komposita, Fallen wie Erdnussbutter/Himbeereis/Tomatenmark), CSV-Formate beider Dateien, kompletter Lauf gegen
   ein nachgebautes Home Assistant (REST-API inkl. alter Antwortform, Beschreibungen, Fehler, Token), alle
   Schutzprüfungen des Jetson-Programms, SSH-Übergabe, Kreislauf Liste → Jetson → bessere Liste mit

@@ -6,6 +6,8 @@ Verwendet:
   GET  /api/states/<todo>                           unterstützte Funktionen (Beschreibung ja/nein)
   POST /api/services/todo/get_items?return_response offene Einträge lesen
   POST /api/services/todo/update_item               Eintrag umbenennen / Beschreibung setzen (über die uid)
+  POST /api/services/todo/add_item                  Wunsch im Angebot auf die Einkaufsliste setzen
+  POST /api/services/todo/remove_item               eigenen Wunsch-Eintrag wieder entfernen (Angebot vorbei)
   POST /api/states/<sensor>                         Übersicht für das Dashboard (Sensor mit Attributen)
 Funktioniert mit jeder To-do-Liste in HA (Einkaufsliste, Lokale To-do-Liste, Bring!, …).
 """
@@ -79,10 +81,10 @@ class HomeAssistant:
         z = self.zustand(entity_id) or {}
         return bool(int(z.get('attributes', {}).get('supported_features', 0) or 0) & BESCHREIBUNG_MOEGLICH)
 
-    def eintraege(self, entity_id):
-        """Offene Einträge: [{'uid', 'summary', 'status', 'description'?}, …]"""
+    def eintraege(self, entity_id, status=('needs_action',)):
+        """Einträge: [{'uid', 'summary', 'status', 'description'?}, …]; Standard: nur offene."""
         antwort = self._anfrage('POST', '/api/services/todo/get_items?return_response',
-                                {'entity_id': entity_id, 'status': ['needs_action']})
+                                {'entity_id': entity_id, 'status': list(status)})
         # HA ab 2024.8: {"changed_states": [...], "service_response": {...}}; ältere Versionen: Antwort direkt
         daten = antwort.get('service_response', antwort) if isinstance(antwort, dict) else {}
         liste = (daten.get(entity_id) or {}).get('items')
@@ -99,6 +101,15 @@ class HomeAssistant:
         if len(daten) == 2:
             return
         self._anfrage('POST', '/api/services/todo/update_item', daten)
+
+    def eintrag_hinzufuegen(self, entity_id, text, beschreibung=None):
+        daten = {'entity_id': entity_id, 'item': text}
+        if beschreibung:
+            daten['description'] = beschreibung
+        self._anfrage('POST', '/api/services/todo/add_item', daten)
+
+    def eintrag_entfernen(self, entity_id, uid):
+        self._anfrage('POST', '/api/services/todo/remove_item', {'entity_id': entity_id, 'item': [uid]})
 
     def sensor_setzen(self, entity_id, zustand, attribute):
         self._anfrage('POST', f'/api/states/{entity_id}', {'state': zustand, 'attributes': attribute})

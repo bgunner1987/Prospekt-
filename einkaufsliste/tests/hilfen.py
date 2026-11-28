@@ -49,18 +49,28 @@ class _Basis(BaseHTTPRequestHandler):
 class FakeHA(_Server):
     """Eine To-do-Liste wie in Home Assistant. Token: 'geheim'."""
 
-    def __init__(self, eintraege, entity='todo.einkaufsliste', beschreibung=False, alte_antwortform=False):
+    def __init__(self, eintraege, entity='todo.einkaufsliste', beschreibung=False, alte_antwortform=False, weitere=None,
+                 weitere_beschreibung=False):
         self.entity = entity
         self.beschreibung = beschreibung
         self.alte_antwortform = alte_antwortform
-        self.items = [{'uid': uuid.uuid4().hex, 'summary': s, 'status': 'needs_action'} for s in eintraege]
+        self.items = [self.neu(s) for s in eintraege]
+        self.listen = {entity: self.items}
+        self.mit_beschreibung = {entity: beschreibung}
+        for name, inhalt in (weitere or {}).items():
+            self.listen[name] = [self.neu(s) for s in inhalt]
+            self.mit_beschreibung[name] = weitere_beschreibung
         self.aufrufe = []
         self.sensoren = {}
         self.fehler_bei_update = False
         super().__init__(self._handler())
 
-    def text(self):
-        return [i['summary'] for i in self.items]
+    @staticmethod
+    def neu(text):
+        return {'uid': uuid.uuid4().hex, 'summary': text, 'status': 'needs_action'}
+
+    def text(self, entity=None, alle=False):
+        return [i['summary'] for i in self.listen[entity or self.entity] if alle or i['status'] == 'needs_action']
 
     def item(self, anfang):
         return next(i for i in self.items if i['summary'].startswith(anfang))
@@ -83,14 +93,15 @@ class FakeHA(_Server):
                 if pfad == '/api/':
                     return self._json(200, {'message': 'API running.'})
                 if pfad == '/api/states':
-                    return self._json(200, [self._zustand(), {'entity_id': 'light.kueche', 'state': 'on', 'attributes': {}}])
-                if pfad == f'/api/states/{fake.entity}':
-                    return self._json(200, self._zustand())
+                    return self._json(200, [self._zustand(e) for e in fake.listen] + [{'entity_id': 'light.kueche', 'state': 'on', 'attributes': {}}])
+                if pfad.startswith('/api/states/') and pfad[12:] in fake.listen:
+                    return self._json(200, self._zustand(pfad[12:]))
                 return self._json(404, {'message': 'Entity not found.'})
 
-            def _zustand(self):
-                return {'entity_id': fake.entity, 'state': str(sum(i['status'] == 'needs_action' for i in fake.items)),
-                        'attributes': {'friendly_name': 'Einkaufsliste', 'supported_features': 15 | (64 if fake.beschreibung else 0)}}
+            def _zustand(self, entity):
+                name = 'Einkaufsliste' if entity == fake.entity else entity.split('.')[1].capitalize()
+                return {'entity_id': entity, 'state': str(sum(i['status'] == 'needs_action' for i in fake.listen[entity])),
+                        'attributes': {'friendly_name': name, 'supported_features': 15 | (64 if fake.mit_beschreibung[entity] else 0)}}
 
             def do_POST(self):
                 if not self._auth():
@@ -98,29 +109,46 @@ class FakeHA(_Server):
                 teile = urlsplit(self.path)
                 daten = self._koerper()
                 fake.aufrufe.append(('POST', teile.path, daten))
+                liste = fake.listen.get(daten.get('entity_id')) if isinstance(daten, dict) else None
+                kann_beschreibung = fake.mit_beschreibung.get(daten.get('entity_id')) if isinstance(daten, dict) else False
+                if teile.path.startswith('/api/services/todo/') and liste is None:
+                    return self._json(400, {'message': 'unknown entity'})
                 if teile.path == '/api/services/todo/get_items':
-                    if daten.get('entity_id') != fake.entity:
-                        return self._json(400, {'message': 'unknown entity'})
                     if teile.query != 'return_response':
                         return self._json(400, {'message': 'Service call requires responses but caller did not ask for responses'})
                     items = []
-                    for i in fake.items:
+                    for i in liste:
                         if i['status'] in daten.get('status', ['needs_action']):
                             items.append({k: v for k, v in i.items() if v is not None})
-                    antwort = {fake.entity: {'items': items}}
+                    antwort = {daten['entity_id']: {'items': items}}
                     return self._json(200, antwort if fake.alte_antwortform else {'changed_states': [], 'service_response': antwort})
                 if teile.path == '/api/services/todo/update_item':
                     if fake.fehler_bei_update:
                         return self._json(500, {'message': 'kaputt'})
-                    item = next((i for i in fake.items if daten['item'] in (i['uid'], i['summary'])), None)
+                    item = next((i for i in liste if daten['item'] in (i['uid'], i['summary'])), None)
                     if item is None:
                         return self._json(400, {'message': 'Unable to find to-do list item'})
-                    if 'description' in daten and not fake.beschreibung:
+                    if 'description' in daten and not kann_beschreibung:
                         return self._json(400, {'message': 'Entity does not support setting field: description'})
                     if 'rename' in daten:
                         item['summary'] = daten['rename'].strip()  # HA kürzt Leerzeichen am Rand
                     if 'description' in daten:
                         item['description'] = daten['description'] or None
+                    return self._json(200, [])
+                if teile.path == '/api/services/todo/add_item':
+                    if 'description' in daten and not kann_beschreibung:
+                        return self._json(400, {'message': 'Entity does not support setting field: description'})
+                    neu = fake.neu(daten['item'].strip())
+                    if daten.get('description'):
+                        neu['description'] = daten['description']
+                    liste.append(neu)
+                    return self._json(200, [])
+                if teile.path == '/api/services/todo/remove_item':
+                    weg = set(daten['item'] if isinstance(daten['item'], list) else [daten['item']])
+                    vorher = len(liste)
+                    liste[:] = [i for i in liste if i['uid'] not in weg and i['summary'] not in weg]
+                    if len(liste) == vorher:
+                        return self._json(400, {'message': 'Unable to find to-do list item'})
                     return self._json(200, [])
                 m = re.fullmatch(r'/api/states/(sensor\.[a-z0-9_]+)', teile.path)
                 if m:

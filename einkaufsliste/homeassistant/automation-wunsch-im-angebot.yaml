@@ -1,0 +1,32 @@
+# Optional: Benachrichtigung, sobald ein Wunsch von der Wunschliste im Angebot ist (und auf die Einkaufsliste kommt)
+#
+# Einfügen: Einstellungen → Automatisierungen → Automatisierung erstellen → ⋮ → "In YAML bearbeiten" → ersetzen.
+# "notify.mobile_app_handy" durch den eigenen Benachrichtigungsdienst ersetzen.
+
+alias: Wunschliste – Wunsch im Angebot
+description: Meldet neue Wünsche auf der Einkaufsliste (z. B. Aktionsware, die schnell weg ist).
+mode: queued
+triggers:
+  - trigger: state
+    entity_id: sensor.einkaufsliste_angebote
+    attribute: wuensche
+conditions:
+  - condition: template
+    value_template: >-
+      {% if trigger.from_state is none or trigger.from_state.state in ['unknown', 'unavailable'] %}false{% else %}
+      {% set vorher = (trigger.from_state.attributes.wuensche if trigger.from_state else []) or [] %}
+      {% set alt = vorher | selectattr('auf_der_liste') | map(attribute='text') | list %}
+      {% set neu = (trigger.to_state.attributes.wuensche or []) | selectattr('auf_der_liste') | map(attribute='text') | list %}
+      {{ neu | reject('in', alt) | list | count > 0 }}{% endif %}
+actions:
+  - action: notify.mobile_app_handy
+    data:
+      title: Wunsch im Angebot
+      message: |-
+        {%- set vorher = (trigger.from_state.attributes.wuensche if trigger.from_state else []) or [] %}
+        {%- set alt = vorher | selectattr('auf_der_liste') | map(attribute='text') | list %}
+        {%- for w in (trigger.to_state.attributes.wuensche or []) | selectattr('auf_der_liste') %}
+        {%- if w.text not in alt %}
+        {{ w.text }}
+        {%- endif %}
+        {%- endfor %}

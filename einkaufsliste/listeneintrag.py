@@ -41,14 +41,14 @@ def ursprung(summary, uid, gedaechtnis, trenner, haendler_namen, zwischen=' · '
     eintrag = gedaechtnis.get(uid) if uid else None
     if eintrag and summary == eintrag.get('geschrieben'):
         return eintrag.get('original', summary)
-    # Trenner von hinten suchen: "Salz / Pfeffer / Bad Reichenhaller Rewe 0,79" -> "Salz / Pfeffer"
-    pos = summary.rfind(trenner)
-    while pos > 0:
-        kopf, zusatz = summary[:pos], summary[pos + len(trenner):]
-        if ist_unser_zusatz(zusatz, haendler_namen, zwischen):
-            return kopf.rstrip()
-        pos = summary.rfind(trenner, 0, pos)
-    return summary
+    # Von hinten abschneiden, solange der letzte Teil wie unser Zusatz aussieht – auch mehrfach, falls ein
+    # ergänzter Eintrag kopiert und erneut ergänzt wurde: "Salz / Pfeffer / Bad Reichenhaller Rewe 0,79" -> "Salz / Pfeffer"
+    text = summary
+    while True:
+        pos = text.rfind(trenner)
+        if pos <= 0 or not ist_unser_zusatz(text[pos + len(trenner):], haendler_namen, zwischen):
+            return text
+        text = text[:pos].rstrip()
 
 
 def neuer_text(original, zusatz, trenner, max_gesamt=255):

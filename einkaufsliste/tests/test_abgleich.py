@@ -227,6 +227,7 @@ class Eintraege(unittest.TestCase):
         self.assertEqual(le.ursprung('Butter / Kerrygold Penny 2,29', 'u2', {}, ' / ', self.NAMEN), 'Butter')
         self.assertEqual(le.ursprung('Salz / Pfeffer', 'u3', {}, ' / ', self.NAMEN), 'Salz / Pfeffer')
         self.assertEqual(le.ursprung('Salz / Pfeffer / Bad Reichenhaller Rewe 0,79', 'u4', {}, ' / ', self.NAMEN), 'Salz / Pfeffer')
+        self.assertEqual(le.ursprung('Butter / Kerrygold Penny 1,99 / Meggle Lidl 2,19', 'u6', {}, ' / ', self.NAMEN), 'Butter')
         self.assertEqual(le.ursprung('Butter / die gute', 'u1', g, ' / ', self.NAMEN), 'Butter / die gute')  # vom Benutzer geändert
         self.assertEqual(le.ursprung('Brot / bei Lidl 1,99 gesehen, lecker', 'u5', {}, ' / ', self.NAMEN), 'Brot / bei Lidl 1,99 gesehen, lecker')
         for zusatz in ('Kerrygold Penny 1,99', 'Meggle Lidl 2,19 (App 1,89) · Kerrygold Penny 2,29 ab Mo', 'Gut & Günstig Penne Rewe 0,79 ab 07.12.'):

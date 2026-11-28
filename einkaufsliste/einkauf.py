@@ -39,9 +39,10 @@ import angebotsdatei  # noqa: E402
 import cronplan  # noqa: E402
 import ki  # noqa: E402
 import listeneintrag  # noqa: E402
+import wunschliste  # noqa: E402
 from ha_api import HAFehler, HomeAssistant  # noqa: E402
 
-VERSION = '0.1.0'
+VERSION = '0.2.0'
 BASIS = Path.home() / 'einkaufsliste-angebote'
 STANDARD = {
     'homeassistant': {'url': 'http://homeassistant.local:8123', 'token': '', 'liste': 'todo.einkaufsliste',
@@ -51,6 +52,7 @@ STANDARD = {
                  'status_ausschliessen': ['unsicher'], 'vorschau_tage': 3},
     'anzeige': {'trenner': ' / ', 'zwischen': ' · ', 'max_vorschlaege': 3, 'max_zeichen': 100, 'app_preis': True,
                 'beschreibung': 'auto', 'im_namen': True, 'haendler_namen': {}},
+    'wunschliste': {'liste': None, 'praefix': 'Wunsch: ', 'max_vorschlaege': 2, 'beschreibung': 'auto'},
     'zeitplan': {'minuten': 5, 'ki_minuten': 30},
     'ki': {'aktiv': False, 'weg': 'jetson', 'host': 'user@192.168.178.210', 'ssh_optionen': None,
            'ssh_datei': '~/angebotsfinder-mehrseiten-060/zustand/ssh.json', 'ollama_url': None,
@@ -144,14 +146,32 @@ def angebote_laden(cfg, heute):
     return alle, aktuell, bericht
 
 
-def eintrag_abgleichen(text, angebote, wb, wissen, cfg, heute, cache):
-    """Ein Listeneintrag -> (suche, treffer, vorschläge, zusatztext)."""
-    suche = abgleich.suche_bauen(text, wb)
+def _haendler_index(angebote, cfg):
+    """Händlerwort -> Händler der Tabelle ('aldi' -> {'ALDI_NORD'}); auch bekannte Händler ohne Angebote."""
+    eigene = cfg['anzeige'].get('haendler_namen') or {}
+    index = {}
+    for roh in {a.haendler for a in angebote} | set(abgleich.HAENDLER_NAMEN):
+        for w in abgleich.haendler_woerter_von(roh, eigene):
+            index.setdefault(w, set()).add(roh)
+    return index
+
+
+def eintrag_abgleichen(text, angebote, wb, wissen, cfg, heute, cache, nur_stark=False, haendler_index=None):
+    """Ein Listeneintrag -> (suche, treffer, vorschläge, zusatztext).
+    Ein genannter Händler wird zum Filter ('Handschuhe Aldi'); nur_stark: nur Treffer im Artikelnamen (Wunschliste)."""
+    index = haendler_index if haendler_index is not None else _haendler_index(angebote, cfg)
+    such_text, haendler = abgleich.haendler_aus_eintrag(text, set(index))
+    if haendler:
+        erlaubt = set().union(*(index[h] for h in haendler))
+        angebote = [a for a in angebote if a.haendler in erlaubt]
+    suche = abgleich.suche_bauen(such_text, wb)
     if suche.unbekannt and wissen and wissen.begriff(suche.schluessel):
-        suche = abgleich.suche_bauen(text, wb, wissen.begriff(suche.schluessel))
+        suche = abgleich.suche_bauen(such_text, wb, wissen.begriff(suche.schluessel))
     treffer = abgleich.treffer_finden(suche, angebote, wb, cache, wissen)
+    if nur_stark:
+        treffer = [t for t in treffer if t.staerke >= 2]
     anz = cfg['anzeige']
-    vorschlaege = abgleich.auswaehlen(suche, treffer, anz.get('haendler_namen'), max(5, anz['max_vorschlaege']))
+    vorschlaege = abgleich.auswaehlen(suche, treffer, anz.get('haendler_namen'), max(5, anz['max_vorschlaege']), heute)
     zusatz = abgleich.zusatztext(vorschlaege[:anz['max_vorschlaege']], heute, anz['zwischen'], anz['max_zeichen'], anz['app_preis'])
     return suche, treffer, vorschlaege, zusatz
 
@@ -202,10 +222,16 @@ def lauf(umg, trocken=False, still=False, heute=None, ausgabe=print):
         trenner = cfg['anzeige']['trenner']
         stand = _stand_text(bericht, heute)
         cache, ergebnisse, aenderungen, uebersicht = {}, [], [], []
+        index = _haendler_index(alle, cfg)
+        wl = cfg['wunschliste']
+        wunsch_gedaechtnis = _lesen(umg.pfad('wuensche.json'), {}) or {}
         for e in eintraege:
             uid, summary = e['uid'], e['summary']
+            if wl.get('liste') and wunschliste.ist_wunsch_eintrag(e, wunsch_gedaechtnis, wl.get('praefix')):
+                continue  # gehört der Wunschliste
             original = listeneintrag.ursprung(summary, uid, gedaechtnis, trenner, namen, cfg['anzeige']['zwischen'])
-            suche, treffer, vorschlaege, zusatz = eintrag_abgleichen(original, aktuell, wb, wissen, cfg, heute, cache)
+            suche, treffer, vorschlaege, zusatz = eintrag_abgleichen(original, aktuell, wb, wissen, cfg, heute, cache,
+                                                                     haendler_index=index)
             ergebnisse.append((suche, treffer))
             nachher = listeneintrag.neuer_text(original, zusatz, trenner) if im_namen else original
             a = listeneintrag.Aenderung(uid=uid, vorher=summary, nachher=nachher, original=original)
@@ -232,11 +258,20 @@ def lauf(umg, trocken=False, still=False, heute=None, ausgabe=print):
                 a.nachher = a.vorher
         status.update(eintraege=len(eintraege), mit_angebot=sum(1 for u in uebersicht if u['vorschlaege']), geaendert=geaendert,
                       beschreibung=mit_beschreibung, uebersicht=uebersicht)
+        wunsch_aktionen, wunsch_uebersicht = [], []
+        if wl.get('liste'):
+            try:
+                wunsch_aktionen, wunsch_uebersicht = _wunschliste(umg, ha, eintraege, aenderungen, wunsch_gedaechtnis, alle, aktuell,
+                                                                  wb, wissen, cache, index, heute, mit_beschreibung, ergebnisse,
+                                                                  status, trocken, ausgabe)
+            except HAFehler as exc:
+                status['fehler'].append(f'Wunschliste: {exc}')
+        status['wuensche'] = wunsch_uebersicht
         if trocken:
-            return dict(status, aenderungen=aenderungen)
+            return dict(status, aenderungen=aenderungen, wunsch_aktionen=wunsch_aktionen)
         _atomar(umg.pfad('gedaechtnis.json'), {a.uid: {'original': a.original, 'geschrieben': a.nachher, 'zeit': time.time()}
                                                for a in aenderungen})
-        _sensor(umg, ha, status, uebersicht, aktuell, stand)
+        _sensor(umg, ha, status, uebersicht, aktuell, stand, wunsch_uebersicht)
         if cfg['ki'].get('aktiv'):
             fragen = ki.fragen_sammeln(ergebnisse, aktuell, wissen, einordnen=cfg['ki'].get('angebote_einordnen', True))
             _atomar(umg.pfad('ki-fragen.json'), fragen)
@@ -249,12 +284,74 @@ def lauf(umg, trocken=False, still=False, heute=None, ausgabe=print):
         return status
 
 
-def _sensor(umg, ha, status, uebersicht, aktuell, stand):
+def _wunschliste(umg, ha, eintraege, aenderungen, gedaechtnis, alle, aktuell, wb, wissen, cache, index, heute,
+                 mit_beschreibung, ergebnisse, status, trocken, ausgabe):
+    """Wünsche im Angebot auf die Einkaufsliste setzen bzw. wieder wegräumen (Regeln: wunschliste.py)."""
+    cfg = umg.cfg
+    wl, anz = cfg['wunschliste'], cfg['anzeige']
+    liste, wliste = cfg['homeassistant']['liste'], wl['liste']
+    wuensche = ha.eintraege(wliste)
+    modus = wl.get('beschreibung', 'auto')
+    wunsch_beschreibung = modus == 'ja' or (modus == 'auto' and ha.beschreibung_moeglich(wliste))
+    treffer_je = {}
+    for w in wuensche:
+        suche, treffer, vorschlaege, _ = eintrag_abgleichen(w['summary'], aktuell, wb, wissen, cfg, heute, cache,
+                                                            nur_stark=True, haendler_index=index)
+        treffer_je[w['uid']] = (suche, vorschlaege)
+        ergebnisse.append((suche, treffer))
+    # nach den Änderungen dieses Laufs: Texte, wie sie jetzt auf der Liste stehen
+    offen = {e['uid']: dict(e) for e in eintraege}
+    for a in aenderungen:
+        if a.uid in offen:
+            offen[a.uid]['summary'] = a.nachher
+    normale = {abgleich.suche_bauen(a.original, wb).schluessel for a in aenderungen}
+    aktionen, neu, uebersicht = wunschliste.planen(
+        wuensche, treffer_je, offen, gedaechtnis, wl, heute, {a.schluessel for a in alle}, normale,
+        mit_beschreibung=mit_beschreibung, wunsch_beschreibung=wunsch_beschreibung, trenner=anz['trenner'],
+        zwischen=anz['zwischen'], max_zeichen=anz['max_zeichen'], app_preis=anz['app_preis'])
+    status.update(wuensche_offen=len(wuensche), wuensche_im_angebot=sum(1 for u in uebersicht if u['vorschlaege']))
+    if trocken:
+        return aktionen, uebersicht
+    bekannt = set(offen)
+    neue = []
+    for a in sorted(aktionen, key=lambda x: ['entfernen', 'aendern', 'wunsch_beschreibung', 'hinzufuegen'].index(x.art)):
+        try:
+            if a.art == 'entfernen':
+                ha.eintrag_entfernen(liste, a.uid)
+                ausgabe(f'{_zeit()} Wunsch entfernt: {a.alt!r}')
+            elif a.art == 'aendern':
+                ha.eintrag_aendern(liste, a.uid, a.text if a.text != a.alt else None, a.beschreibung, mit_beschreibung)
+                ausgabe(f'{_zeit()} {a.alt!r} -> {a.text!r}')
+            elif a.art == 'wunsch_beschreibung':
+                ha.eintrag_aendern(wliste, a.uid, None, a.beschreibung, True)
+            elif a.art == 'hinzufuegen':
+                ha.eintrag_hinzufuegen(liste, a.text, a.beschreibung if mit_beschreibung else None)
+                neue.append(a)
+                ausgabe(f'{_zeit()} Wunsch auf die Einkaufsliste: {a.text!r}')
+        except HAFehler as exc:
+            status['fehler'].append(f'Wunsch {a.text or a.alt}: {exc}')
+            if a.art in ('aendern', 'hinzufuegen'):
+                neu[a.wunsch_uid].update(uid=None, geschrieben=None, angebote=[]) if a.art == 'hinzufuegen' else \
+                    neu[a.wunsch_uid].update(geschrieben=a.alt)
+    if neue:  # uid der neuen Einträge nachschlagen
+        frisch = [e for e in ha.eintraege(liste) if e['uid'] not in bekannt]
+        for a in neue:
+            treffer = next((e for e in frisch if e['summary'].strip() == a.text.strip()), None)
+            if treffer:
+                frisch.remove(treffer)
+                neu[a.wunsch_uid].update(uid=treffer['uid'], geschrieben=treffer['summary'])
+    _atomar(umg.pfad('wuensche.json'), neu)
+    return aktionen, uebersicht
+
+
+def _sensor(umg, ha, status, uebersicht, aktuell, stand, wunsch_uebersicht=()):
     name = umg.cfg['homeassistant'].get('sensor')
     if not name:
         return
     attribute = {'friendly_name': 'Einkaufsliste – Angebote', 'icon': 'mdi:sale',
                  'eintraege': [u for u in uebersicht if u['vorschlaege']], 'ohne_angebot': [u['eintrag'] for u in uebersicht if not u['vorschlaege']],
+                 'wuensche': [u for u in wunsch_uebersicht if u['vorschlaege']],
+                 'wuensche_ohne_angebot': [u['wunsch'] for u in wunsch_uebersicht if not u['vorschlaege']],
                  'angebote_aktuell': len(aktuell), 'stand': stand, 'version': VERSION}
     fingerabdruck = hashlib.sha1(json.dumps([status['mit_angebot'], attribute], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     letzter = _lesen(umg.pfad('sensor.json'), {}) or {}
@@ -355,6 +452,25 @@ def befehl_einrichten(umg, args):
         wahl = input(f'Welche Liste soll ergänzt werden? [{vorschlag + 1}]: ').strip()
         gewaehlt = listen[int(wahl) - 1 if wahl else vorschlag]['entity_id']
     h.update(url=url, token=token, liste=gewaehlt)
+    wl = umg.cfg['wunschliste']
+    andere = [l for l in listen if l['entity_id'] != gewaehlt]
+    if args.wunschliste is not None:
+        wl['liste'] = args.wunschliste or None
+    elif andere:
+        print('\nWunschliste (optional): Wünsche wie "Ofenkäse" oder "Handschuhe Aldi" landen als "Wunsch: …" auf der'
+              ' Einkaufsliste, sobald sie im Angebot sind.')
+        print('  0) keine Wunschliste')
+        for i, l in enumerate(andere, 1):
+            print(f'  {i}) {l["name"]}  ({l["entity_id"]})')
+        vor = next((i for i, l in enumerate(andere, 1) if l['entity_id'] == wl.get('liste')), None)
+        if vor is None:
+            vor = next((i for i, l in enumerate(andere, 1) if 'wunsch' in l['entity_id']), 0)
+        wahl = input(f'Welche Liste ist die Wunschliste? [{vor}]: ').strip()
+        n = int(wahl) if wahl else vor
+        wl['liste'] = andere[n - 1]['entity_id'] if n else None
+    else:
+        print('\nTipp: Für eine Wunschliste in Home Assistant eine zweite To-do-Liste anlegen (Einstellungen → Geräte & Dienste'
+              ' → Integration hinzufügen → "Lokale To-do-Liste", Name "Wunschliste") und die Einrichtung erneut starten.')
     umg.speichern()
     print(f'\nGespeichert in {umg.einstellungen_datei} (nur für diesen Benutzer lesbar).')
     _, aktuell, bericht = angebote_laden(umg.cfg, datetime.date.today())
@@ -392,6 +508,12 @@ def befehl_probe(umg, args):
         if a.beschreibung_aendern and a.beschreibung_nachher:
             for z in a.beschreibung_nachher.splitlines():
                 print('        ' + z)
+    if umg.cfg['wunschliste'].get('liste'):
+        print(f"Wunschliste: {status.get('wuensche_offen', 0)} Wünsche, {status.get('wuensche_im_angebot', 0)} im Angebot.")
+        texte = {'hinzufuegen': 'neu auf die Einkaufsliste', 'aendern': 'aktualisieren', 'entfernen': 'Angebot vorbei, entfernen',
+                 'wunsch_beschreibung': 'Beschreibung auf der Wunschliste aktualisieren'}
+        for a in status.get('wunsch_aktionen', []):
+            print(f"  {texte[a.art]}: {a.text or a.alt or ''}")
 
 
 def befehl_suche(umg, args):
@@ -443,6 +565,10 @@ def befehl_status(umg, args):
         for u in s.get('uebersicht', []):
             if u['vorschlaege']:
                 print(f"  {u['text']}")
+        for u in s.get('wuensche', []):
+            if u['vorschlaege']:
+                lage = 'auf der Einkaufsliste' if u['auf_der_liste'] else ('abgehakt' if u['erledigt'] else 'steht schon normal auf der Liste' if u['doppelt'] else '')
+                print(f"  Wunsch {u['wunsch']}: {u['vorschlaege'][0]['text']} ({lage})")
     k = _lesen(umg.pfad('ki-status.json'))
     if not umg.cfg['ki'].get('aktiv'):
         print('Jetson-Abgleich: ausgeschaltet')
@@ -456,10 +582,19 @@ def befehl_zuruecksetzen(umg, args):
     ha = umg.ha()
     liste = umg.cfg['homeassistant']['liste']
     gedaechtnis = _lesen(umg.pfad('gedaechtnis.json'), {}) or {}
+    wuensche = _lesen(umg.pfad('wuensche.json'), {}) or {}
+    praefix = umg.cfg['wunschliste'].get('praefix')
     alle, _, _ = angebote_laden(umg.cfg, datetime.date.today())
     namen = _haendler_namen(alle, umg.cfg)
     n = 0
     for e in ha.eintraege(liste):
+        if wunschliste.ist_wunsch_eintrag(e, wuensche, praefix):
+            z = next((z for z in wuensche.values() if z.get('uid') == e['uid']), None)
+            if z and e['summary'] == z.get('geschrieben'):  # nur eigene, unveränderte Wunsch-Einträge
+                ha.eintrag_entfernen(liste, e['uid'])
+                print(f"  {e['summary']!r} entfernt")
+                n += 1
+            continue
         original = listeneintrag.ursprung(e['summary'], e['uid'], gedaechtnis, umg.cfg['anzeige']['trenner'], namen,
                                           umg.cfg['anzeige']['zwischen'])
         eigen, unser = listeneintrag.beschreibung_trennen(e.get('description'))
@@ -467,7 +602,14 @@ def befehl_zuruecksetzen(umg, args):
             ha.eintrag_aendern(liste, e['uid'], original if original != e['summary'] else None, eigen or None, bool(unser))
             print(f"  {e['summary']!r} -> {original!r}")
             n += 1
+    wliste = umg.cfg['wunschliste'].get('liste')
+    if wliste:
+        for e in ha.eintraege(wliste):
+            eigen, unser = listeneintrag.beschreibung_trennen(e.get('description'))
+            if unser:
+                ha.eintrag_aendern(wliste, e['uid'], None, eigen or None, True)
     _atomar(umg.pfad('gedaechtnis.json'), {})
+    _atomar(umg.pfad('wuensche.json'), {})
     print(f'{n} Einträge zurückgesetzt. Der Zeitplan läuft weiter, bis "zeitplan entfernen" ausgeführt wird.')
 
 
@@ -485,6 +627,7 @@ def main(argv=None):
     ap.add_argument('--url')
     ap.add_argument('--token-datei')
     ap.add_argument('--liste')
+    ap.add_argument('--wunschliste', help='To-do-Liste der Wünsche (leer = keine)')
     ap.add_argument('--ja', action='store_true', help='Rückfragen beim Einrichten mit Ja beantworten')
     ap.add_argument('--heute', help='Stichtag JJJJ-MM-TT (für suche)')
     ap.add_argument('--anzahl', type=int, default=8)

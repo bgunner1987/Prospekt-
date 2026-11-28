@@ -1,7 +1,8 @@
 """Baut das Installationspaket Einkaufsliste_<Version>.zip (deterministisch) und den Startblock für den Pi.
 
-  python3 einkaufsliste/paket.py               -> dist/Einkaufsliste_<Version>.zip + Prüfsumme
-  python3 einkaufsliste/paket.py --startblock  -> zusätzlich den Startblock zum Einfügen ins Terminal
+  python3 paket.py               -> dist/Einkaufsliste_<Version>.zip + Prüfsumme
+  python3 paket.py --startblock  -> zusätzlich den Startblock zum Einfügen ins Terminal
+  python3 paket.py --nur-startblock > startblock.txt   (für das GitHub-Release)
 
 Der Startblock läuft auf dem Server-Pi als user ohne sudo: Upload-Link öffnen, ZIP auswählen; das Paket wird
 geprüft (Prüfsumme, Pfade, Manifest), nach ~/einkaufsliste-angebote/<Version>-<Prüfsumme> entpackt und
@@ -16,7 +17,6 @@ import zipfile
 from pathlib import Path
 
 HIER = Path(__file__).resolve().parent
-WURZEL = HIER.parent
 VERSION = re.search(r"^VERSION = '([^']+)'", (HIER / 'einkauf.py').read_text(), re.M).group(1)
 ZEIT = (2026, 11, 28, 12, 0, 0)
 
@@ -105,7 +105,8 @@ def dateien():
     out = {}
     for p in sorted(HIER.rglob('*')):
         rel = p.relative_to(HIER)
-        if not p.is_file() or '__pycache__' in rel.parts or p.suffix in ('.pyc', '.tmp') or rel.name == 'manifest.json':
+        if (not p.is_file() or '__pycache__' in rel.parts or rel.parts[0] == 'dist' or any(x.startswith('.') for x in rel.parts)
+                or p.suffix in ('.pyc', '.tmp') or rel.name == 'manifest.json'):
             continue
         out[str(rel).replace('\\', '/')] = p.read_bytes()
     return out
@@ -115,7 +116,7 @@ def bauen(ziel_ordner=None):
     files = dateien()
     manifest = {'version': VERSION, 'files': {n: {'sha256': hashlib.sha256(b).hexdigest(), 'bytes': len(b)} for n, b in files.items()}}
     files['manifest.json'] = json.dumps(manifest, sort_keys=True, indent=1).encode()
-    ziel_ordner = Path(ziel_ordner or WURZEL / 'dist')
+    ziel_ordner = Path(ziel_ordner or HIER / 'dist')
     ziel_ordner.mkdir(exist_ok=True)
     ziel = ziel_ordner / f'Einkaufsliste_{VERSION}.zip'
     with zipfile.ZipFile(ziel, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
@@ -134,6 +135,9 @@ def startblock(sha):
 
 if __name__ == '__main__':
     ziel, sha, anzahl = bauen()
-    print(json.dumps({'version': VERSION, 'datei': str(ziel), 'sha256': sha, 'bytes': ziel.stat().st_size, 'dateien': anzahl}))
-    if '--startblock' in sys.argv:
-        print(startblock(sha))
+    if '--nur-startblock' in sys.argv:
+        print('```\n' + startblock(sha).rstrip() + '\n```')
+    else:
+        print(json.dumps({'version': VERSION, 'datei': str(ziel), 'sha256': sha, 'bytes': ziel.stat().st_size, 'dateien': anzahl}))
+        if '--startblock' in sys.argv:
+            print(startblock(sha))

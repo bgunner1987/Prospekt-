@@ -1,0 +1,57 @@
+name: Tests und Paket
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.9', '3.11', '3.13']   # 3.9 = Raspberry Pi OS Bullseye, 3.11 = Bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Tests
+        run: python -B -m unittest discover -s tests -v
+
+  jetson:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.8'           # JetPack 5 (Ubuntu 20.04)
+      - name: Jetson-Programm unter Python 3.8 ladbar
+        run: python -c "import importlib.util as u; s=u.spec_from_file_location('j','jetson_textfragen.py'); s.loader.exec_module(u.module_from_spec(s))"
+
+  paket:
+    needs: [tests, jetson]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Paket und Startblock bauen
+        run: |
+          python paket.py
+          python paket.py --nur-startblock > startblock.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: einkaufsliste-paket
+          path: |
+            dist/*.zip
+            startblock.md
+      - name: Release (nur bei Versions-Tag, z. B. v0.2.0)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
+          body_path: startblock.md

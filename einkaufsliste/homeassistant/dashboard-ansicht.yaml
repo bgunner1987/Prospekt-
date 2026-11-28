@@ -4,7 +4,8 @@
 # Block (ab "- title:") einfügen → Speichern. Alternativ jede Karte einzeln über "Karte hinzufügen → Manuell".
 #
 # Voraussetzung: einkauf.py läuft auf dem Pi (Zeitplan) und setzt den Sensor sensor.einkaufsliste_angebote.
-# Der Name der Liste (todo.einkaufsliste) muss zu eurer To-do-Liste passen (siehe "einkauf.py status").
+# Die Namen der Listen (todo.einkaufsliste, todo.wunschliste) müssen zu euren To-do-Listen passen
+# (siehe "einkauf.py status"). Ohne Wunschliste den Abschnitt "Wunschliste" einfach weglassen.
 #
 # Hinweis: Der Sensor wird über die REST-API gesetzt. Nach einem Neustart von Home Assistant fehlt er kurz,
 # bis der nächste Lauf ihn neu setzt (spätestens nach 15 Minuten).
@@ -13,7 +14,7 @@
   path: einkauf
   icon: mdi:cart-outline
   type: sections
-  max_columns: 2
+  max_columns: 3
   sections:
     - type: grid
       cards:
@@ -58,3 +59,30 @@
 
             _{{ s.attributes.stand or '' }} · {{ s.attributes.angebote_aktuell }} gültige Angebote · aktualisiert {{ as_timestamp(s.attributes.aktualisiert) | timestamp_custom('%d.%m. %H:%M') }}_
             {%- endif %}
+
+    - type: grid
+      cards:
+        - type: heading
+          heading: Wunschliste
+          heading_style: title
+        - type: markdown
+          content: >-
+            Was ihr gern hättet, wenn es im Angebot ist (z. B. „Ofenkäse“, „M&M's“, „Handschuhe Aldi“).
+            Ist es im Prospekt, steht es als **Wunsch: …** auf der Einkaufsliste.
+        - type: todo-list
+          entity: todo.wunschliste
+          hide_completed: true
+        - type: markdown
+          content: |
+            {%- set s = states.sensor.einkaufsliste_angebote -%}
+            {%- set wuensche = (s.attributes.wuensche if s is not none else none) or [] %}
+            {%- if wuensche | count == 0 %}
+            _Gerade ist kein Wunsch im Angebot._
+            {%- endif %}
+            {%- for w in wuensche %}
+
+            **{{ w.wunsch }}**{% if w.auf_der_liste %} · auf der Einkaufsliste{% elif w.erledigt %} · schon abgehakt{% elif w.doppelt %} · steht schon auf der Liste{% endif %}
+            {%- for v in w.vorschlaege %}
+            - {{ v.haendler }} **{{ v.preis }} €**{% if v.app_preis %} (App {{ v.app_preis }} €){% endif %} – {{ v.artikel }}{% if v.gueltig_von and v.gueltig_von > now().date() | string %} · ab {{ as_timestamp(v.gueltig_von) | timestamp_custom('%d.%m.') }}{% elif v.gueltig_bis %} · bis {{ as_timestamp(v.gueltig_bis) | timestamp_custom('%d.%m.') }}{% endif %}
+            {%- endfor %}
+            {%- endfor %}

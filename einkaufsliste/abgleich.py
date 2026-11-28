@@ -36,7 +36,9 @@ BEHAELTER = {'packung', 'packungen', 'pack', 'packs', 'dose', 'dosen', 'flasche'
 FUELLWOERTER = {'die', 'der', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einen', 'einem', 'und', 'oder', 'mit', 'fuer',
                 'von', 'vom', 'zum', 'zur', 'fuers', 'noch', 'mal', 'bitte', 'evtl', 'eventuell', 'vielleicht', 'gute',
                 'guten', 'gutes', 'normale', 'normal', 'normalen', 'viel', 'wenig', 'paar', 'etwas', 'neue', 'neu', 'zb',
-                'ca', 'je', 'auch', 'wieder', 'leer', 'alle', 'aus', 'im', 'in', 'am', 'an', 'fuer', 'mehr', 'nochmal'}
+                'ca', 'je', 'auch', 'wieder', 'leer', 'alle', 'aus', 'im', 'in', 'am', 'an', 'fuer', 'mehr', 'nochmal',
+                'bei', 'beim', 'gern', 'gerne', 'wenn', 'falls', 'angebot', 'angebote', 'guenstig', 'billig', 'mal',
+                'wunsch'}
 # Wörter, die im Kurznamen nichts aussagen
 KURZ_WEG = {'original', 'originale', 'classic', 'klassik', 'klassisch', 'klassische', 'feine', 'feiner', 'fein', 'frische',
             'frischer', 'frisches', 'deutsche', 'deutscher', 'deutsches', 'je', 'versch', 'verschiedene', 'sorten', 'sorte',
@@ -52,6 +54,7 @@ UNTERSCHEIDER = {'gemischt', 'gemischtes', 'rind', 'rinder', 'schwein', 'schwein
 def norm(text):
     """Kleinschreibung, ß->ss, ä->ae …, Akzente weg."""
     t = (text or '').casefold().replace('ß', 'ss').replace('ä', 'ae').replace('ö', 'oe').replace('ü', 'ue')
+    t = re.sub(r"[’'`´]", '', t)  # M&M's -> m&ms, Lay's -> lays
     t = unicodedata.normalize('NFKD', t)
     return ''.join(c for c in t if not unicodedata.combining(c))
 
@@ -77,6 +80,36 @@ def zerlegen(text):
         else:
             out.append((w, True))
     return out
+
+
+def eintrag_woerter(text):
+    """Wörter eines Listeneintrags; Bindestrich-/&-Wörter zusammengezogen (WC-Papier -> wcpapier, M&M's -> mms)."""
+    return [re.sub(r'[-&+]', '', w) for w in _WORT.findall(norm(text))]
+
+
+def haendler_aus_eintrag(text, haendler_woerter):
+    """'Handschuhe bei Aldi' -> ('Handschuhe bei', {'aldi'}): genannte Händler werden zum Filter.
+    haendler_woerter: bekannte Händlerwörter (normalisiert)."""
+    gefunden = set()
+    teile = []
+    for roh in re.split(r'(\s+)', text or ''):
+        w = flach(roh)
+        if w and w in haendler_woerter:
+            gefunden.add(w)
+            continue
+        teile.append(roh)
+    rest = re.sub(r'\s+', ' ', ''.join(teile)).strip(' ,;:-/')
+    return (rest or text), gefunden
+
+
+def haendler_woerter_von(haendler_roh, eigene=None):
+    """Wörter, an denen ein Händler im Eintrag erkannt wird: 'ALDI_NORD' -> {'aldi', 'nord', 'aldinord'}."""
+    name = haendler_name(haendler_roh, eigene)
+    out = {flach(name), flach(haendler_roh)}
+    for teil in re.split(r'[^A-Za-z0-9ÄÖÜäöüß]+', haendler_roh + ' ' + name):
+        if len(teil) >= 3:
+            out.add(flach(teil))
+    return out - {'', 'nord', 'sued', 'markt', 'md'}
 
 
 @functools.lru_cache(maxsize=200000)
@@ -280,9 +313,7 @@ def _suche_bauen(eintrag, wb, ki_begriff=None):
     rein = bereinigen(eintrag)
     woerter = []
     ohne = False
-    for w, kopffaehig in zerlegen(rein):
-        if not kopffaehig:
-            continue
+    for w in eintrag_woerter(rein):
         if ohne:  # "ohne Zucker": beide Wörter sind keine Suchbedingung
             ohne = False
             continue
@@ -612,8 +643,9 @@ class Vorschlag:
 STATUS_RANG = {'bestaetigt': 3, 'wahrscheinlich': 2, 'offen': 1, 'unsicher': 0}
 
 
-def auswaehlen(suche, treffer, haendler_namen=None, max_anzahl=3):
-    """Beste Vorschläge: starke Treffer vor schwachen, je Kurzname das günstigste, günstigster Grundpreis zuerst."""
+def auswaehlen(suche, treffer, haendler_namen=None, max_anzahl=3, heute=None):
+    """Beste Vorschläge: starke Treffer vor schwachen, heute gültige vor kommenden, günstigster Grundpreis zuerst,
+    je Kurzname das günstigste. Ein kommendes Angebot erscheint zusätzlich, wenn es günstiger ist als das heutige."""
     if not treffer:
         return []
     stark = [t for t in treffer if t.staerke >= 2]
@@ -622,21 +654,30 @@ def auswaehlen(suche, treffer, haendler_namen=None, max_anzahl=3):
     einheiten = [t.angebot.grundpreis_einheit for t in kandidaten if t.angebot.grundpreis_cent]
     haupt = max(set(einheiten), key=einheiten.count) if len(einheiten) >= 2 else None
 
+    def kommt_noch(a):
+        return bool(heute and a.gueltig_von and a.gueltig_von > heute)
+
+    def vergleich(a):
+        return a.grundpreis_cent if haupt and a.grundpreis_einheit == haupt and a.grundpreis_cent else None
+
     def rang(t):
         a = t.angebot
-        vergleich = a.grundpreis_cent if haupt and a.grundpreis_einheit == haupt and a.grundpreis_cent else None
-        return (0 if t.ki else 1, 0 if vergleich is not None else 1, vergleich or a.preis_cent, a.preis_cent,
+        v = vergleich(a)
+        return (0 if t.ki else 1, 1 if kommt_noch(a) else 0, 0 if v is not None else 1, v or a.preis_cent, a.preis_cent,
                 -STATUS_RANG.get(a.status, 0), -t.guete)
 
     kandidaten.sort(key=rang)
-    gewaehlt, namen = [], set()
+    gewaehlt, namen = [], {}
     for t in kandidaten:
         k = kurzname(t, suche)
         key = flach(k)
-        if key in namen:
-            continue
-        namen.add(key)
         a = t.angebot
+        if key in namen:
+            frueher = namen[key]
+            if not (kommt_noch(a) and not kommt_noch(frueher) and
+                    (vergleich(a) or a.preis_cent) < (vergleich(frueher) or frueher.preis_cent)):
+                continue
+        namen.setdefault(key, a)
         gp = f'{euro(a.grundpreis_cent)} €/{a.grundpreis_einheit}' if a.grundpreis_cent and a.grundpreis_einheit else None
         gewaehlt.append(Vorschlag(kurz=k, haendler=haendler_name(a.haendler, haendler_namen), preis_cent=a.preis_cent,
                                   app_preis_cent=a.app_preis_cent, grundpreis=gp, artikel=a.artikel + (f' ({a.variante})' if a.variante else ''),

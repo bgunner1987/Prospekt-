@@ -114,9 +114,10 @@ class Startblock(unittest.TestCase):
             namen = set(z.namelist())
             manifest = json.loads(z.read('manifest.json'))
         for pflicht in ('einkauf.py', 'abgleich.py', 'begriffe.json', 'jetson_textfragen.py', 'README.md', 'SCHNITTSTELLE.md',
-                        'homeassistant/dashboard-ansicht.yaml', 'beispiele/angebotstabelle-beispiel.csv', 'tests/test_abgleich.py'):
+                        'homeassistant/dashboard-ansicht.yaml', 'beispiele/angebotstabelle-beispiel.csv', 'tests/test_abgleich.py',
+                        'wunschliste.py', 'homeassistant/automation-wunsch-im-angebot.yaml', 'CHANGELOG.md', 'ARCHITEKTUR.md'):
             self.assertIn(pflicht, namen)
-        self.assertFalse(any('__pycache__' in n for n in namen))
+        self.assertFalse(any('__pycache__' in n or n.startswith(('.', 'dist/')) for n in namen), sorted(namen))
         self.assertEqual(set(manifest['files']) | {'manifest.json'}, namen)
         # deterministisch: zweimal bauen ergibt dieselbe Prüfsumme
         self.assertEqual(paket.bauen(self.tmp / 'dist2')[1], self.sha)

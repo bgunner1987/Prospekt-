@@ -175,7 +175,8 @@ Gelingt kein Abruf, greift der bisherige Weg (vorhandene Original-PDFs bzw. Uplo
 ## Angebotsdatenbank (für Speisepläne und Einkaufslisten)
 
 **Einkaufsliste in Home Assistant:** Das getrennte Programm `einkaufsliste/` (eigenes Paket, eigener Zeitplan) liest
-`angebotstabelle.csv` und `angebote.csv` und ergänzt Einträge der HA-To-do-Liste, z. B. „Butter / Kerrygold Penny 1,99“.
+`angebotstabelle.csv` und `angebote.csv` und ergänzt Einträge der HA-To-do-Liste, z. B. „Butter / Kerrygold Penny 1,99“;
+Wünsche von einer Wunschliste kommen im Angebot als „Wunsch: Ofenkäse / Rougette Lidl 2,49“ dazu.
 Vertrag zwischen beiden Programmen: `einkaufsliste/SCHNITTSTELLE.md`; Bedienung: `einkaufsliste/README.md`.
 
 Alle Artikel mit Preisen landen in `~/angebotsfinder-mehrseiten-060/zustand/angebote.db` (SQLite, bleibt über alle
