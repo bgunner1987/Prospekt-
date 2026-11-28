@@ -1,0 +1,704 @@
+{
+ "beschreibung": "Fünfte Pi-Auswahl (0.8.4, KW48): 16 zuvor nie gesehene Seiten plus EDEKA-Kleinprospekt S. 2, am Seitenbild geprüft. Erste Messung = Pi-Tabelle 0.8.4.",
+ "satz": "pi_kw48_5",
+ "dateien": {
+  "EDEKA": "EDEKA-29.pdf",
+  "PENNY": "PENNY-50.pdf",
+  "REWE": "REWE-34.pdf",
+  "KAUFLAND": "Kaufland-82.pdf"
+ },
+ "seiten": [
+  {
+   "haendler": "ALDI_NORD",
+   "datei": "ALDI-48.pdf",
+   "seite": 17,
+   "angebote": [
+    {
+     "preis": 249,
+     "name": "délice-pralinen, 70"
+    },
+    {
+     "preis": 219,
+     "name": "premium-tafeln"
+    },
+    {
+     "preis": 219,
+     "name": "edelbitter-tafeln, 70"
+    },
+    {
+     "preis": 219,
+     "name": "edelbitter-tafeln 85"
+    },
+    {
+     "preis": 259,
+     "name": "gefüllte"
+    },
+    {
+     "preis": 219,
+     "name": "spezialitäten"
+    },
+    {
+     "preis": 259,
+     "name": "mousse"
+    },
+    {
+     "preis": 259,
+     "name": "délice-tafeln"
+    },
+    {
+     "preis": 399,
+     "name": "trüffel"
+    },
+    {
+     "preis": 249,
+     "name": "délice-pralinen pistazie"
+    }
+   ]
+  },
+  {
+   "haendler": "ALDI_NORD",
+   "datei": "ALDI-48.pdf",
+   "seite": 33,
+   "angebote": [
+    {
+     "preis": 199,
+     "name": "peeling"
+    },
+    {
+     "preis": 199,
+     "name": "happiness"
+    },
+    {
+     "preis": 149,
+     "name": "bürste"
+    },
+    {
+     "preis": 299,
+     "name": "gesichts-reinigung"
+    },
+    {
+     "preis": 495,
+     "name": "gesichts-pflege"
+    },
+    {
+     "preis": 399,
+     "name": "entfeuchter"
+    },
+    {
+     "preis": 299,
+     "name": "duftkerze"
+    },
+    {
+     "preis": 189,
+     "name": "öl"
+    },
+    {
+     "preis": 399,
+     "name": "wärme"
+    }
+   ]
+  },
+  {
+   "haendler": "ALDI_NORD",
+   "datei": "ALDI-48.pdf",
+   "seite": 45,
+   "angebote": [
+    {
+     "preis": 475,
+     "name": "entenbrustfilet"
+    },
+    {
+     "preis": 299,
+     "name": "lachsfilet"
+    },
+    {
+     "preis": 1999,
+     "name": "gänsekeule"
+    },
+    {
+     "preis": 229,
+     "name": "rösti"
+    },
+    {
+     "preis": 279,
+     "name": "ravioli"
+    },
+    {
+     "preis": 179,
+     "name": "leber-pastete"
+    },
+    {
+     "preis": 299,
+     "name": "cheddar"
+    },
+    {
+     "preis": 169,
+     "name": "mousse"
+    },
+    {
+     "preis": 199,
+     "name": "crème"
+    },
+    {
+     "preis": 139,
+     "name": "fond"
+    }
+   ]
+  },
+  {
+   "haendler": "EDEKA",
+   "datei": "EDEKA-7.pdf",
+   "seite": 2,
+   "angebote": [
+    {
+     "preis": 139,
+     "name": "kærgården",
+     "app": 99,
+     "alt": 269
+    },
+    {
+     "preis": 49,
+     "name": "grand dessert",
+     "app": 44,
+     "alt": 119
+    },
+    {
+     "preis": 149,
+     "name": "leerdammer",
+     "app": 129,
+     "alt": 269
+    },
+    {
+     "preis": 169,
+     "name": "maultaschen",
+     "app": 139,
+     "alt": 199
+    },
+    {
+     "preis": 379,
+     "name": "youcook",
+     "app": 359,
+     "alt": 499
+    }
+   ]
+  },
+  {
+   "haendler": "EDEKA",
+   "seite": 21,
+   "angebote": [
+    {
+     "preis": 111,
+     "name": "tortillas",
+     "alt": 199
+    },
+    {
+     "preis": 149,
+     "name": "dip",
+     "alt": 249
+    },
+    {
+     "preis": 169,
+     "name": "ültje",
+     "app": 149,
+     "alt": 249
+    },
+    {
+     "preis": 111,
+     "name": "funny",
+     "alt": 199
+    },
+    {
+     "preis": 149,
+     "name": "lorenz",
+     "alt": 229
+    },
+    {
+     "preis": 199,
+     "name": "coppenrath",
+     "alt": 249
+    },
+    {
+     "preis": 199,
+     "name": "snickers",
+     "alt": 359
+    },
+    {
+     "preis": 179,
+     "name": "smarties",
+     "alt": 279
+    }
+   ]
+  },
+  {
+   "haendler": "KAUFLAND",
+   "seite": 19,
+   "angebote": [
+    {
+     "preis": 199,
+     "name": "porridge",
+     "alt": 299
+    },
+    {
+     "preis": 222,
+     "name": "müsli",
+     "alt": 279
+    },
+    {
+     "preis": 199,
+     "name": "tango",
+     "alt": 249
+    },
+    {
+     "preis": 399,
+     "name": "pralinen",
+     "alt": 549
+    },
+    {
+     "preis": 139,
+     "name": "wildreis"
+    },
+    {
+     "preis": 169,
+     "name": "würzöl",
+     "alt": 239
+    },
+    {
+     "preis": 169,
+     "name": "essig"
+    },
+    {
+     "preis": 279,
+     "name": "pistazien",
+     "alt": 349
+    },
+    {
+     "preis": 99,
+     "name": "eistee",
+     "alt": 119
+    },
+    {
+     "preis": 111,
+     "name": "tomaten",
+     "alt": 139
+    },
+    {
+     "preis": 239,
+     "name": "cashew"
+    }
+   ]
+  },
+  {
+   "haendler": "KAUFLAND",
+   "seite": 40,
+   "angebote": [
+    {
+     "preis": 599,
+     "name": "men expert"
+    },
+    {
+     "preis": 349,
+     "name": "deo"
+    },
+    {
+     "preis": 299,
+     "name": "elvital",
+     "app": 279
+    },
+    {
+     "preis": 1999,
+     "name": "zahnbürste",
+     "alt": 2295
+    },
+    {
+     "preis": 79,
+     "name": "signal",
+     "alt": 95
+    }
+   ]
+  },
+  {
+   "haendler": "KAUFLAND",
+   "seite": 61,
+   "angebote": [
+    {
+     "preis": 169,
+     "name": "merci"
+    },
+    {
+     "preis": 99,
+     "name": "pfanner",
+     "alt": 199
+    },
+    {
+     "preis": 277,
+     "name": "maybach",
+     "alt": 499
+    },
+    {
+     "preis": 85,
+     "name": "red bull"
+    },
+    {
+     "preis": 599,
+     "name": "chantré"
+    },
+    {
+     "preis": 979,
+     "name": "kilbeggan",
+     "alt": 1699
+    },
+    {
+     "preis": 1399,
+     "name": "paulaner"
+    },
+    {
+     "preis": 1399,
+     "name": "budweiser"
+    }
+   ]
+  },
+  {
+   "haendler": "LIDL",
+   "datei": "Lidl-43.pdf",
+   "seite": 8,
+   "angebote": [
+    {
+     "preis": 7999,
+     "name": "eiswürfel",
+     "alt": 15990
+    },
+    {
+     "preis": 6999,
+     "name": "popcorn",
+     "alt": 16990
+    },
+    {
+     "preis": 4999,
+     "name": "slow cooker",
+     "alt": 12490
+    },
+    {
+     "preis": 15900,
+     "name": "pizzaofen",
+     "alt": 27995
+    }
+   ]
+  },
+  {
+   "haendler": "LIDL",
+   "datei": "Lidl-36.pdf",
+   "seite": 9,
+   "angebote": [
+    {
+     "preis": 159,
+     "name": "marzipan",
+     "alt": 189
+    },
+    {
+     "preis": 59,
+     "name": "kandierte",
+     "alt": 69
+    },
+    {
+     "preis": 79,
+     "name": "backoblaten",
+     "alt": 99
+    },
+    {
+     "preis": 99,
+     "name": "kokos",
+     "alt": 149
+    },
+    {
+     "preis": 65,
+     "name": "backgewürze",
+     "alt": 79
+    },
+    {
+     "preis": 84,
+     "name": "zimt",
+     "alt": 99
+    },
+    {
+     "preis": 179,
+     "name": "mascarpone",
+     "alt": 229
+    },
+    {
+     "preis": 179,
+     "name": "glasur",
+     "alt": 229
+    },
+    {
+     "preis": 179,
+     "name": "zimt mousse",
+     "alt": 229
+    },
+    {
+     "preis": 179,
+     "name": "schokoküchlein",
+     "alt": 229
+    },
+    {
+     "preis": 249,
+     "name": "streudekor"
+    }
+   ]
+  },
+  {
+   "haendler": "LIDL",
+   "datei": "Lidl-36.pdf",
+   "seite": 25,
+   "angebote": [
+    {
+     "preis": 179,
+     "name": "dessert"
+    },
+    {
+     "preis": 399,
+     "name": "tiramisu"
+    },
+    {
+     "preis": 399,
+     "name": "macarons"
+    },
+    {
+     "preis": 299,
+     "name": "macadamia"
+    },
+    {
+     "preis": 1699,
+     "name": "amarone",
+     "alt": 2499
+    },
+    {
+     "preis": 249,
+     "name": "cantuccini"
+    },
+    {
+     "preis": 799,
+     "name": "akazienhonig"
+    },
+    {
+     "preis": 299,
+     "name": "cannoli"
+    },
+    {
+     "preis": 6699,
+     "name": "glenalba",
+     "alt": 9999
+    }
+   ]
+  },
+  {
+   "haendler": "PENNY",
+   "seite": 15,
+   "angebote": [
+    {
+     "preis": 129,
+     "name": "fettuccine"
+    },
+    {
+     "preis": 199,
+     "name": "mezzelune"
+    },
+    {
+     "preis": 129,
+     "name": "gnocchi"
+    },
+    {
+     "preis": 229,
+     "name": "pasta-sauce"
+    },
+    {
+     "preis": 249,
+     "name": "pesto"
+    },
+    {
+     "preis": 139,
+     "name": "fond"
+    },
+    {
+     "preis": 129,
+     "name": "festtagssauce"
+    },
+    {
+     "preis": 584,
+     "name": "schweinefilet"
+    },
+    {
+     "preis": 229,
+     "name": "wintergemüse"
+    },
+    {
+     "preis": 299,
+     "name": "pilzpfanne"
+    }
+   ]
+  },
+  {
+   "haendler": "PENNY",
+   "seite": 22,
+   "angebote": [
+    {
+     "preis": 119,
+     "name": "meßmer"
+    },
+    {
+     "preis": 149,
+     "name": "meßmer",
+     "alt": 239
+    },
+    {
+     "preis": 999,
+     "name": "jacobs",
+     "app": 599
+    },
+    {
+     "preis": 222,
+     "name": "senseo",
+     "alt": 399
+    },
+    {
+     "preis": 549,
+     "name": "honig"
+    },
+    {
+     "preis": 399,
+     "name": "nutella"
+    },
+    {
+     "preis": 179,
+     "name": "corny",
+     "alt": 239
+    },
+    {
+     "preis": 129,
+     "name": "seelen",
+     "app": 79
+    },
+    {
+     "preis": 279,
+     "name": "taste of christmas",
+     "alt": 399
+    },
+    {
+     "preis": 149,
+     "name": "waffeln"
+    }
+   ]
+  },
+  {
+   "haendler": "PENNY",
+   "seite": 27,
+   "angebote": [
+    {
+     "preis": 159,
+     "name": "blend-a-med"
+    },
+    {
+     "preis": 888,
+     "name": "head"
+    },
+    {
+     "preis": 699,
+     "name": "old spice"
+    },
+    {
+     "preis": 399,
+     "name": "bodyspray"
+    },
+    {
+     "preis": 499,
+     "name": "febreze",
+     "alt": 749
+    },
+    {
+     "preis": 1999,
+     "name": "ariel",
+     "alt": 2599
+    },
+    {
+     "preis": 499,
+     "name": "lenor waschmittel",
+     "alt": 549
+    },
+    {
+     "preis": 399,
+     "name": "lenor weichspüler"
+    }
+   ]
+  },
+  {
+   "haendler": "REWE",
+   "seite": 12,
+   "angebote": [
+    {
+     "preis": 1000,
+     "name": "adventgruß"
+    },
+    {
+     "preis": 1500,
+     "name": "adventfreude"
+    },
+    {
+     "preis": 799,
+     "name": "amaryllis xl"
+    },
+    {
+     "preis": 299,
+     "name": "amaryllis 4"
+    },
+    {
+     "preis": 269,
+     "name": "nordmann"
+    }
+   ]
+  },
+  {
+   "haendler": "REWE",
+   "seite": 29,
+   "angebote": [
+    {
+     "preis": 2999,
+     "name": "click bottle 800",
+     "alt": 3499
+    },
+    {
+     "preis": 2499,
+     "name": "click bottle 600",
+     "alt": 2999
+    },
+    {
+     "preis": 2999,
+     "name": "twist pro",
+     "alt": 3499
+    },
+    {
+     "preis": 499,
+     "name": "pods",
+     "alt": 599
+    },
+    {
+     "preis": 1000,
+     "name": "ipuro",
+     "alt": 1299
+    },
+    {
+     "preis": 1999,
+     "name": "werkzeugkoffer"
+    },
+    {
+     "preis": 1000,
+     "name": "yankee",
+     "alt": 1790
+    },
+    {
+     "preis": 1499,
+     "name": "vileda",
+     "alt": 4729
+    }
+   ]
+  }
+ ]
+}

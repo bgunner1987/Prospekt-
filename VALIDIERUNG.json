@@ -1,9 +1,9 @@
 {
   "software": "Angebotsfinder",
-  "version": "0.8.4",
+  "version": "0.8.5",
   "date": "2026-11-26",
   "validation": "automated_checks_required_before_delivery",
-  "test_count": 245,
+  "test_count": 249,
   "tests_command": "python3 -W ignore::DeprecationWarning -B -m unittest discover -s tests -q",
   "previous_version_tests_passing": true,
   "recorded_real_pages_anchor_oracle": "35/35 (sechs echte Altseiten PENNY/REWE/EDEKA)",
@@ -29,7 +29,8 @@
     "0.8.1: Fehler der ersten Pi-Tabelle allgemein behoben; ALDI Nord und Kaufland (Lüneburg) einbezogen.",
     "0.8.2: bestätigt nur noch mit Rechenprobe; Lage allein ergibt \"wahrscheinlich\".",
     "0.8.3: App-Hinweis-Sicherung; Messung auf unbekannten Seiten: 1,7 % falsch bestätigt (0.8.2).",
-    "0.8.4: vierte Pi-Tabelle 0/91 falsch bestätigt; Korrekturen der unsicheren Fehlzeilen."
+    "0.8.4: vierte Pi-Tabelle 0/91 falsch bestätigt; Korrekturen der unsicheren Fehlzeilen.",
+    "0.8.5: Spaltentrennung, Datumsformen, App-Rabatt-Normalpreis; 7 Referenzsätze ohne falsch bestätigte Zeile."
   ],
   "datenstand": "0.6.0",
   "pdf_textebene_messung": {
@@ -58,7 +59,8 @@
       "pruefstand/pdf_referenz_pi_kw48.json",
       "pruefstand/pdf_referenz_pi_kw48_2.json",
       "pruefstand/pdf_referenz_pi_kw48_3.json",
-      "pruefstand/pdf_referenz_pi_kw48_4.json"
+      "pruefstand/pdf_referenz_pi_kw48_4.json",
+      "pruefstand/pdf_referenz_pi_kw48_5.json"
     ],
     "pi_kw48_erste_tabelle_080": {
       "angebote": 70,
@@ -130,6 +132,11 @@
         "paket": "0.8.3",
         "richtig": "142/149",
         "bestaetigt_falsch": "0/91"
+      },
+      {
+        "paket": "0.8.4",
+        "richtig": "119/131",
+        "bestaetigt_falsch": "2/93"
       }
     ],
     "pi_kw48_4_erste_tabelle_083": {
@@ -141,6 +148,14 @@
       "falsch_wahrscheinlich": 0,
       "falsch_unsicher": 6,
       "fehlend_grafik": 1
+    },
+    "pi_kw48_5_erste_tabelle_084": {
+      "angebote": 131,
+      "richtig": 119,
+      "bestaetigt_gesamt": 93,
+      "stille_fehler": 2,
+      "name_unvollstaendig": 1,
+      "fehlend_app_normalpreis": 5
     }
   }
 }

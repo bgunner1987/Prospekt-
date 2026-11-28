@@ -327,3 +327,45 @@ class FundeAusDerViertenPiTabelle(unittest.TestCase):
                         height=780)
         (o,) = offers(doc)
         self.assertTrue(o['name'].startswith('COMET'), o['name'])
+
+
+@unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+class FundeAusDerFuenftenPiTabelle(unittest.TestCase):
+    """Fehlerbilder aus der Pi-Tabelle 0.8.4 (KW48, 16 neue Seiten)."""
+
+    def test_two_columns_in_one_text_block_are_separated(self):
+        # ALDI: "Gänsekeule" (rechts) und "Wildlachsfilet" (links) stehen in einem PDF-Textblock verzahnt
+        doc = fitz.open()
+        page = doc.new_page(width=480, height=800)
+        text = [(255, 340, 'Gänsekeule', 13), (255, 356, 'Hafermast; HKL A;', 8), (29, 365, 'Wild', 13), (255, 366, '2 Stück; versch.', 8),
+                (255, 376, 'Gewichte; z. B. 800 g', 8), (29, 380, 'lachsfilet', 13), (255, 386, '(kg = 24.99)', 8),
+                (29, 396, 'in Blätterteig', 13), (29, 410, 'Mit Dillsauce oder', 8), (29, 420, 'Blattspinat; je', 8),
+                (29, 430, '2 Stück; 300-g-', 8), (29, 440, 'Packung (kg = 9.97)', 8)]
+        tw = fitz.TextWriter(page.rect)
+        font = fitz.Font('helv')
+        for x, y, t, size in text:
+            tw.append((x, y), t, font=font, fontsize=size)
+        tw.write_text(page)  # ein einziger Textblock wie im Original
+        page.insert_text((150, 420), '2.99', fontsize=40)
+        page.insert_text((360, 420), '19.99', fontsize=40)
+        got = {o['preis_cent']: o['name'] + ' ' + o['beschreibung'] for o in offers(doc)}
+        self.assertIn('Wild', got[299])
+        self.assertNotIn('Gänsekeule', got[299])
+        self.assertIn('Gänsekeule', got[1999])
+
+    def test_date_without_trailing_dot_is_no_old_price(self):
+        doc = page_with([(30, 100, 'DELUXE', 8, True), (30, 110, 'Macadamia', 8, True), (30, 120, 'Je 120/130 g', 7, False),
+                         (30, 130, '1 kg = 24.92/23.00', 7, False), (100, 150, '2.99', 30, True), (175, 150, 'Ab So. 15.11', 7, False)])
+        (o,) = offers(doc)
+        self.assertEqual((o['preis_cent'], o['streichpreis_cent']), (299, None))
+
+    def test_app_only_price_with_rebate_gives_normal_price(self):
+        # EDEKA: "APP-PREIS 0,40 € Rabatt 0.99" ohne gedruckten Normalpreis -> 1.39
+        doc = page_with([(30, 100, 'Arla', 9, True), (30, 112, 'Kærgården', 9, True), (30, 124, 'versch. Sorten', 8, False), (30, 136, '200 g', 8, False),
+                         (30, 170, 'APP-PREIS', 12, True), (30, 184, '0,40 EUR Rabatt', 8, True), (40, 220, '0.99', 30, True), (40, 240, '1 kg = 4,95', 6, False)])
+        (o,) = offers(doc)
+        self.assertEqual((o['preis_cent'], o['app_preis_cent']), (139, 99))
+        self.assertIn('normalpreis_aus_app_rabatt', o['pruefungen'])
+
+    def test_date_with_unicode_minus(self):
+        self.assertEqual(L.amount_roles({'text': 'Aktionszeitraum vom 9.11.−14.11.2026', 'box': [0, 0, 1, 1]}, []), [])

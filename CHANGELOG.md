@@ -1,3 +1,29 @@
+# Änderungen 0.8.4 → 0.8.5
+
+Fünfte echte Pi-Tabelle (0.8.4, KW48) am Seitenbild geprüft: 16 neue Seiten plus Seite 2 des kleinen EDEKA-Prospekts,
+131 Angebote. Von 93 bestätigten Zeilen waren 2 falsch (2,2 %): ALDI „Gänsekeule 2.99“ (Preis und Grundpreis des
+Wildlachsfilets daneben) und Lidl Macadamia mit Streichpreis „15.11“ (Datum „Ab So. 15.11“). Bei ALDI Edelbitter fehlte
+„85 %/90 %“ im Namen. Über die letzten beiden Pi-Tabellen: 2 von 184 bestätigten Zeilen falsch (1,1 %).
+
+Verlauf auf jeweils unbekannten Seiten (Pi-Tabellen):
+
+| Paket | richtig gefunden | bestätigt, aber falsch |
+|---|---|---|
+| 0.8.0 | 54/70 (77 %) | 4/48 (8,3 %) |
+| 0.8.1 | 112/128 (87,5 %) | 5/96 (5,2 %) |
+| 0.8.2 | 94/98 (95,9 %) | 1/59 (1,7 %) |
+| 0.8.3 | 142/149 (95,3 %) | 0/91 (0 %) |
+| 0.8.4 | 119/131 (90,8 %) | 2/93 (2,2 %) |
+
+Korrekturen:
+* Zwei Spalten in einem PDF-Textblock (ALDI verzahnt „Gänsekeule“ rechts und „Wildlachsfilet“ links) werden getrennt.
+* Datumsangaben ohne Schlusspunkt („Ab So. 15.11“) und mit Minuszeichen („9.11.−14.11.“) sind keine Preise.
+* EDEKA-Kleinprospekt: nur App-Preis gedruckt („APP-PREIS 0,40 € Rabatt 0.99“) → Normalpreis = App-Preis + Rabatt
+  (1.39); vorher fehlte der Normalpreis bei allen fünf Angeboten.
+* Prozentzeilen ohne Minus („85 %/90 %“) gehören zum Produktnamen; „Bonus“ ist eine Plakette.
+* „ohne PENNY App 1.29“ links neben dem App-Preis wird auch mit etwas größerem Abstand zugeordnet.
+* Stand auf allen sieben Referenzsätzen (791 Angebote): 0 falsch bestätigt, 0 falsch wahrscheinlich.
+
 # Änderungen 0.8.3 → 0.8.4
 
 Vierte echte Pi-Tabelle (0.8.3, KW48) am Seitenbild geprüft: 18 neue Seiten, 149 Angebote. 142 richtig (95,3 %),

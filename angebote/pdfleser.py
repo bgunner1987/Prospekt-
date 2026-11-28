@@ -31,7 +31,7 @@ PERCENT = re.compile(r'^\s*[-–]?\s*\d{1,2}\s*%\s*$')
 QTY = re.compile(r'(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?\s*[- ]?\s*(kg|g|mg|l|ml|cl|L|Liter|Gramm)\b', re.I)
 MULTI = re.compile(r'(\d+)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*[- ]?\s*(kg|g|l|ml|cl|L)\b', re.I)
 UNIT = re.compile(r'(\d+(?:[.,]\d+)?)?\s*(kg|g|l|L|ml|m|m²|St(?:ück|k)?\.?|WL|Stück|Paar|Rolle|Blatt)\s*=\s*$', re.I)
-BADGE_WORDS = re.compile(r'^\s*(aktion|ab|je|bis zu|uvp|statt|nur|super|preis|knaller|tiefpreis|app-preis|neu|'
+BADGE_WORDS = re.compile(r'^\s*(aktion|ab|je|bis zu|uvp|statt|nur|super|preis|knaller|tiefpreis|app-preis|neu|bonus|'
                          r'mit|ohne|aktivieren|coupon|gratis|\*|kg|l)\s*[:.!]?\s*$', re.I)
 LEGAL = re.compile(r'haushaltsüblich|irrtum|druckfehler|vorrat reicht|abbildung(en)? ähnlich|teilnahme|datenschutz|'
                    r'gleichzeitig niedrigster|niedrigster (gesamt)?preis|registrierte|nutzungsbedingungen|'
@@ -311,9 +311,11 @@ def amount_roles(line, segs):
             continue  # Menge, Maß oder Teil einer längeren Zahl
         if re.search(r'(\d{1,2}\.\d{1,2}\.?\s*[-–]\s*)$', before) or re.match(r'\s*\.\d{2,4}', after):
             continue  # Datum
-        if re.match(r'\.(\s|$|[-–])', after) and (re.search(r'(tag|mo|di|mi|do|fr|sa|so|ab|bis|vom|zum|am)\W*$', before, re.I)
-                                                  or (cents // 100 <= 31 and 1 <= cents % 100 <= 12)):
+        date_like = cents // 100 <= 31 and 1 <= cents % 100 <= 12
+        if re.match(r'\.(\s|$|[-–−])', after) and (re.search(r'(tag|mo|di|mi|do|fr|sa|so|ab|bis|vom|zum|am)\W*$', before, re.I) or date_like):
             continue  # Datum "Ab Mo. 23.11."
+        if date_like and re.search(r'\b(mo|di|mi|do|fr|sa|so|ab|bis|vom|zum)\.?\s*$', before, re.I) and not re.match(r'\s*(€|eur)', after, re.I):
+            continue  # Datum ohne Schlusspunkt ("Ab So. 15.11")
         role = 'betrag'
         prev = line.get('prev_text', '')
         if UNIT.search(before) or re.search(r'=\s*[\d.,]+\s*[-–]\s*$', before) or re.search(r'=\s*(?:[-–]?[\d.,]+\s*/\s*)+$', before) or \
@@ -386,8 +388,26 @@ def build_blocks(lines, body, page_h, page_w=None):
         if re.fullmatch(r'[\d\s.,\-–*%€]+', line['text']):
             continue
         by_block.setdefault(line['block'], []).append(line)
-    blocks = []
+    for line in lines:
+        # Kakaoanteil o. Ä. als eigene Zeile ("85 %/90 %"): kein Rabatt (ohne Minus), gehört zum Namen
+        if re.fullmatch(r'\s*\d{1,3}(?:[.,]\d)?\s*%(?:\s*/\s*\d{1,3}(?:[.,]\d)?\s*%)*\s*', line['text']) and line['block'] in by_block:
+            by_block[line['block']].append(line)
+    # Ein PyMuPDF-Block kann zwei Spalten enthalten (ALDI: "Gänsekeule" rechts, "Wildlachsfilet" links verzahnt).
+    columns = {}
     for bid, ls in by_block.items():
+        groups = []
+        for line in sorted(ls, key=lambda l: l['box'][0]):
+            for g in groups:
+                gx = (min(l['box'][0] for l in g), max(l['box'][2] for l in g))
+                if line['box'][0] <= gx[1] + body * .5 and line['box'][2] >= gx[0] - body * .5:
+                    g.append(line)
+                    break
+            else:
+                groups.append([line])
+        for k, g in enumerate(groups):
+            columns[(bid, k)] = g
+    blocks = []
+    for bid, ls in columns.items():
         ls.sort(key=lambda l: (l['box'][1], l['box'][0]))
         current = [ls[0]]
         for line in ls[1:]:
@@ -1062,7 +1082,7 @@ def offers_from(page, prior):
             h_p = p['box'][3] - p['box'][1]
             nearest = lambda a: min(page['groups'], key=lambda q: gap(a['line']['box'], q['price']['box'])) is g
             without = [a['cents'] for a in page['amounts'] if a['role'] == 'preis_ohne_app' and
-                       (any(a['line'] is l for l in lines) or (gap(a['line']['box'], p['box']) <= h_p * 1.5 and nearest(a)))]
+                       (any(a['line'] is l for l in lines) or (gap(a['line']['box'], p['box']) <= h_p * 2.5 and nearest(a)))]
             if without and without[0] > p['cents']:
                 app_price, price = p['cents'], without[0]
             elif re.search(r'\bxtra\b|\bapp\b|kartenpreis', text, re.I) and g.get('old') and g.get('old_basis') == 'neben_preis':
@@ -1144,6 +1164,15 @@ def offers_from(page, prior):
                      and gap(a['line']['box'], p['box']) <= h * 4]
             if stray:
                 offer['gruende'].append('app_hinweis_nicht_zugeordnet')
+        if price is None and app_price:
+            h_p = p['box'][3] - p['box'][1]
+            discounts = [a for a in page['amounts'] if a['role'] == 'rabatt' and re.match(r'\s*(€|eur)?\W{0,2}\s*rabatt', a['text'][a['span'][1]:], re.I)
+                         and gap(a['line']['box'], p['box']) <= h_p * 2
+                         and min(page['groups'], key=lambda q: gap(a['line']['box'], q['price']['box'])) is g]
+            if len(discounts) == 1:
+                price = app_price + discounts[0]['cents']  # EDEKA "APP-PREIS 0,40 € Rabatt 0.99" -> Normalpreis 1.39
+                offer['preis_cent'] = price
+                offer['pruefungen'].append('normalpreis_aus_app_rabatt')
         if price is None:
             offer['gruende'].append('normalpreis_fehlt')  # nur App-/Kartenpreis lesbar ("Mit Lidl Plus 4 für 2.-")
         offer['status'] = freigabe(offer['pruefungen'], offer['gruende'])

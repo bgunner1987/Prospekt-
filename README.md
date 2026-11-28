@@ -1,4 +1,4 @@
-# Angebotsfinder 0.8.4 – Angebotstabelle direkt aus den Prospekt-PDFs
+# Angebotsfinder 0.8.5 – Angebotstabelle direkt aus den Prospekt-PDFs
 
 Der Server-Pi ruft die aktuellen Prospekte selbst ab (örtliche Zeitungsbeilagen), archiviert sie und wählt je Händler
 3 Angebotsseiten aus. Die Angebote werden **direkt aus der Textebene der Original-PDFs** gelesen: Preise, Namen, Mengen
@@ -23,7 +23,7 @@ Preis, App-/Kartenpreis, Streichpreis/UVP, Rabatt, Grundpreis, Gültigkeit, Stat
 * **offen für die Bildprüfung**: Preise, die im PDF nur als Grafik gesetzt sind (z. B. große Aktionspfeile), und
   Seiten ohne Textebene.
 
-Gemessen an echten Seiten der KW48 (REWE, PENNY, EDEKA, Kaufland, Lidl, ALDI Nord; 660 Angebote, von Hand am
+Gemessen an echten Seiten der KW48 (REWE, PENNY, EDEKA, Kaufland, Lidl, ALDI Nord; 791 Angebote, von Hand am
 Seitenbild geprüft) und zwei echten Pi-Tabellen; Zahlen in CHANGELOG und VALIDIERUNG.json.
 
 Seitenauswahl: Standard 3 Angebotsseiten je Händler (über den Prospekt verteilt). Alle Seiten:
@@ -31,8 +31,8 @@ Seitenauswahl: Standard 3 Angebotsseiten je Händler (über den Prospekt verteil
 
 ## Versionen
 
-Jedes ausgelieferte Paket hat eine eigene Versionsnummer: `Angebotsfinder_0.8.4.zip`, danach 0.8.5 usw.
-Startseite, Webansicht und Terminal zeigen Version und Paketkennung (z. B. „0.8.4 · Paket 1a2b3c4d“), daran ist
+Jedes ausgelieferte Paket hat eine eigene Versionsnummer: `Angebotsfinder_0.8.5.zip`, danach 0.8.6 usw.
+Startseite, Webansicht und Terminal zeigen Version und Paketkennung (z. B. „0.8.5 · Paket 1a2b3c4d“), daran ist
 erkennbar, welches Paket gerade läuft. Jedes Paket wird in einen eigenen Ordner
 `~/angebotsfinder-mehrseiten-060/<Version>-<Prüfsumme>` entpackt; `~/angebotsfinder-mehrseiten-060/aktuell` zeigt
 immer auf das zuletzt gestartete Paket.
