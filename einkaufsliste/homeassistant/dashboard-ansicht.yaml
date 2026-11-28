@@ -1,0 +1,60 @@
+# Home Assistant: Ansicht "Einkauf" für ein Dashboard
+#
+# Einfügen: Dashboard öffnen → Stift (Bearbeiten) → ⋮ → "Raw-Konfigurationseditor" → unter "views:" diesen
+# Block (ab "- title:") einfügen → Speichern. Alternativ jede Karte einzeln über "Karte hinzufügen → Manuell".
+#
+# Voraussetzung: einkauf.py läuft auf dem Pi (Zeitplan) und setzt den Sensor sensor.einkaufsliste_angebote.
+# Der Name der Liste (todo.einkaufsliste) muss zu eurer To-do-Liste passen (siehe "einkauf.py status").
+#
+# Hinweis: Der Sensor wird über die REST-API gesetzt. Nach einem Neustart von Home Assistant fehlt er kurz,
+# bis der nächste Lauf ihn neu setzt (spätestens nach 15 Minuten).
+
+- title: Einkauf
+  path: einkauf
+  icon: mdi:cart-outline
+  type: sections
+  max_columns: 2
+  sections:
+    - type: grid
+      cards:
+        - type: heading
+          heading: Einkaufsliste
+          heading_style: title
+        - type: todo-list
+          entity: todo.einkaufsliste
+          hide_completed: true
+
+    - type: grid
+      cards:
+        - type: heading
+          heading: Angebote zur Liste
+          heading_style: title
+          badges:
+            - type: entity
+              entity: sensor.einkaufsliste_angebote
+              show_state: true
+              show_icon: true
+        - type: markdown
+          content: |
+            {%- set s = states.sensor.einkaufsliste_angebote -%}
+            {%- if s is none or s.state in ['unknown', 'unavailable'] %}
+            Noch keine Angebotsdaten. Läuft die Einkaufsliste auf dem Pi? (`einkauf.py status`)
+            {%- else %}
+            {%- set eintraege = s.attributes.eintraege or [] %}
+            {%- if eintraege | count == 0 %}
+            Für die offenen Einträge gibt es diese Woche keine passenden Angebote.
+            {%- endif %}
+            {%- for e in eintraege %}
+
+            **{{ e.eintrag }}**
+            {%- for v in e.vorschlaege %}
+            - {{ v.haendler }} **{{ v.preis }} €**{% if v.app_preis %} (App {{ v.app_preis }} €){% endif %} – {{ v.artikel }}{% if v.grundpreis %} · {{ v.grundpreis }}{% endif %}{% if v.gueltig_von and v.gueltig_von > now().date() | string %} · ab {{ as_timestamp(v.gueltig_von) | timestamp_custom('%d.%m.') }}{% elif v.gueltig_bis %} · bis {{ as_timestamp(v.gueltig_bis) | timestamp_custom('%d.%m.') }}{% endif %}
+            {%- endfor %}
+            {%- endfor %}
+            {%- if s.attributes.ohne_angebot %}
+
+            _Ohne Angebot: {{ s.attributes.ohne_angebot | join(', ') }}_
+            {%- endif %}
+
+            _{{ s.attributes.stand or '' }} · {{ s.attributes.angebote_aktuell }} gültige Angebote · aktualisiert {{ as_timestamp(s.attributes.aktualisiert) | timestamp_custom('%d.%m. %H:%M') }}_
+            {%- endif %}

@@ -1,0 +1,25 @@
+# Optional: Benachrichtigung aufs Handy, wenn für mehr Einträge der Einkaufsliste Angebote gefunden werden
+#
+# Einfügen: Einstellungen → Automatisierungen → Automatisierung erstellen → ⋮ → "In YAML bearbeiten" → ersetzen.
+# "notify.mobile_app_handy" durch den eigenen Benachrichtigungsdienst ersetzen (Entwicklerwerkzeuge → Aktionen → "notify.").
+
+alias: Einkaufsliste – neue Angebote
+description: Meldet, wenn die Einkaufsliste neue passende Prospektangebote bekommt.
+mode: single
+triggers:
+  - trigger: state
+    entity_id: sensor.einkaufsliste_angebote
+conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.from_state is not none
+         and trigger.from_state.state not in ['unknown', 'unavailable']
+         and trigger.to_state.state | int(0) > trigger.from_state.state | int(0) }}
+actions:
+  - action: notify.mobile_app_handy
+    data:
+      title: Angebote für die Einkaufsliste
+      message: |-
+        {%- for e in state_attr('sensor.einkaufsliste_angebote', 'eintraege') or [] %}
+        {{ e.text }}
+        {%- endfor %}

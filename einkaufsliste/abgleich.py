@@ -1,0 +1,659 @@
+"""Abgleich Einkaufslisten-Eintrag <-> Angebote.
+
+Ablauf je Eintrag:
+  1. Eintrag zerlegen: Mengen ("2x", "500 g") und Notizen in Klammern weg, Kernbegriff und Zusatzwörter bestimmen.
+  2. Kernbegriff im Wörterbuch nachschlagen (begriffe.json):
+       gleichbedeutend  Klopapier      -> Toilettenpapier, WC-Papier, Klopapier
+       Unterart         Spaghetti      -> nur Spaghetti (nicht andere Nudeln)
+       zusammengesetzt  Rinderhack     -> Hack-Begriffe + Bestimmungswort "Rind"
+       unbekannt        Spekulatius    -> das Wort selbst (+ Antworten des Jetson, sobald vorhanden)
+  3. Angebote prüfen. Deutsche Komposita: der Begriff am Wortende passt (Süßrahmbutter, Rinderhack), am Wortanfang
+     nicht (Buttermilch, Butterkekse). Ausnahmen je Begriff ("nicht": Erdnussbutter …).
+     Treffer im Artikelnamen sind stark, nur in der Beschreibung schwach.
+  4. Rangfolge: Urteil des Jetson (falls vorhanden) > Stärke > Grundpreis bzw. Preis; je Kurzname nur das günstigste.
+"""
+from __future__ import annotations
+
+import datetime
+import fnmatch
+import functools
+import json
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from pathlib import Path
+
+HIER = Path(__file__).resolve().parent
+
+# Endungen, die das Produkt nicht ändern: Hähnchenbrust -> Hähnchenbrustfilet, Lachs -> Lachsfilet
+NEUTRALE_KOEPFE = ('filet', 'filets', 'fleisch', 'stuecke', 'stueckchen', 'scheiben', 'streifen', 'wuerfel')
+MENGEN_EINHEITEN = (r'kg|g|gr|gramm|mg|l|ltr|liter|ml|cl|stk|st|stueck|pck|pkg|pckg|packung(?:en)?|pack|packs|'
+                    r'dosen?|flaschen?|becher|glas|glaeser|beutel|tueten?|kisten?|kasten|kaesten|bund|netze?|rollen?|'
+                    r'tafeln?|schalen?|x|mal')
+BEHAELTER = {'packung', 'packungen', 'pack', 'packs', 'dose', 'dosen', 'flasche', 'flaschen', 'becher', 'glas', 'glaeser',
+             'beutel', 'tuete', 'tueten', 'kiste', 'kisten', 'kasten', 'bund', 'netz', 'stueck', 'stk', 'rolle', 'rollen',
+             'tafel', 'tafeln', 'schale', 'schalen', 'pkg', 'pck', 'pckg', 'kg', 'g', 'l', 'ml', 'liter'}
+FUELLWOERTER = {'die', 'der', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einen', 'einem', 'und', 'oder', 'mit', 'fuer',
+                'von', 'vom', 'zum', 'zur', 'fuers', 'noch', 'mal', 'bitte', 'evtl', 'eventuell', 'vielleicht', 'gute',
+                'guten', 'gutes', 'normale', 'normal', 'normalen', 'viel', 'wenig', 'paar', 'etwas', 'neue', 'neu', 'zb',
+                'ca', 'je', 'auch', 'wieder', 'leer', 'alle', 'aus', 'im', 'in', 'am', 'an', 'fuer', 'mehr', 'nochmal'}
+# Wörter, die im Kurznamen nichts aussagen
+KURZ_WEG = {'original', 'originale', 'classic', 'klassik', 'klassisch', 'klassische', 'feine', 'feiner', 'fein', 'frische',
+            'frischer', 'frisches', 'deutsche', 'deutscher', 'deutsches', 'je', 'versch', 'verschiedene', 'sorten', 'sorte',
+            'packung', 'neu', 'nur', 'aktion', 'xxl', 'family', 'familienpackung', 'vorteilspack', 'vorteilspackung',
+            'beste', 'bester', 'premium', 'qualitaet', 'ca', 'oder', 'und', 'mit', 'aus', 'vom', 'von', 'der', 'die',
+            'das', 'den', 'dem', 'in', 'im', 'zum', 'zur', 'gramm', 'stueck', 'el', 'ml', 'kg', 'g', 'l', 'pack', 'ab'}
+UNTERSCHEIDER = {'gemischt', 'gemischtes', 'rind', 'rinder', 'schwein', 'schweine', 'haehnchen', 'pute', 'puten',
+                 'gefluegel', 'bio', 'vegan', 'vegane', 'veganes', 'vegetarisch', 'vegetarische', 'fettarm', 'fettarme',
+                 'laktosefrei', 'laktosefreie', 'mild', 'gesalzen', 'ungesalzen', 'zartbitter', 'vollmilch', 'light',
+                 'zero', 'natur', 'still', 'medium', 'spritzig', 'gemahlen', 'ganze', 'bohne', 'tk'}
+
+
+def norm(text):
+    """Kleinschreibung, ß->ss, ä->ae …, Akzente weg."""
+    t = (text or '').casefold().replace('ß', 'ss').replace('ä', 'ae').replace('ö', 'oe').replace('ü', 'ue')
+    t = unicodedata.normalize('NFKD', t)
+    return ''.join(c for c in t if not unicodedata.combining(c))
+
+
+def flach(text):
+    """Nur Buchstaben und Ziffern (für Wortgruppen und Ausschlussmuster mit Leerzeichen/Bindestrich)."""
+    return re.sub(r'[^a-z0-9]', '', norm(text))
+
+
+_WORT = re.compile(r'[a-z0-9]+(?:[-&+][a-z0-9]+)*')
+
+
+def zerlegen(text):
+    """Liste (wort, kopffaehig). Bindestrich-Wörter zählen zusammengeschrieben und mit ihrem letzten Teil
+    (Grundwort) als kopffähig, die vorderen Teile nur als Bestimmungswörter (Weizen-Toast ist kein Weizen)."""
+    out = []
+    for w in _WORT.findall(norm(text)):
+        teile = [t for t in re.split(r'[-&+]', w) if t]
+        if len(teile) > 1:
+            out.append((''.join(teile), True))
+            out += [(t, False) for t in teile[:-1]]
+            out.append((teile[-1], True))
+        else:
+            out.append((w, True))
+    return out
+
+
+@functools.lru_cache(maxsize=200000)
+def stamm(w):
+    """Sehr leichte Plural-/Beugungsangleichung (Tomaten/Tomate, Zwiebeln/Zwiebel). Kein 'er' (Butter ≠ Butt)."""
+    for s in ('en', 'n', 'e', 's'):
+        if w.endswith(s) and len(w) - len(s) >= 4:
+            return w[:-len(s)]
+    return w
+
+
+def wort_treffer(term, wort, kopf=True, min_kopf=4):
+    """3 = gleich, 2 = Kompositum mit term als Grundwort / neutrale Endung, 0 = kein Treffer."""
+    if wort == term:
+        return 3
+    st, sw = stamm(term), stamm(wort)
+    if len(term) >= 4 and st == sw:
+        return 3
+    if kopf and len(term) >= min_kopf:
+        if wort.endswith(term) and len(wort) - len(term) >= 3:
+            return 2
+        if len(st) >= min_kopf and len(st) >= 3 and sw.endswith(st) and len(sw) - len(st) >= 3:
+            return 2
+    for basis in {term, st}:
+        if len(basis) >= 4 and wort.startswith(basis) and wort[len(basis):] in NEUTRALE_KOEPFE:
+            return 2
+    return 0
+
+
+class Muster:
+    """Ausschlussmuster: ein Wort (mit *) prüft einzelne Wörter, eine Wortgruppe prüft den flachen Text."""
+
+    def __init__(self, roh):
+        self.roh = roh
+        n = norm(roh).strip()
+        self.wort = None
+        self.text = None
+        if re.fullmatch(r'[a-z0-9*]+', n):
+            self.wort = n
+        else:
+            core = re.sub(r'[^a-z0-9*]', '', n)
+            self.text = '*' + core.strip('*') + '*'
+        # einmal übersetzen statt bei jedem Wort neu (fnmatch ist sonst der größte Zeitfresser)
+        self._re = re.compile(fnmatch.translate(self.wort or self.text))
+
+    def wort_passt(self, wort):
+        return self.wort is not None and self._re.match(wort) is not None
+
+    def text_passt(self, flacher_text):
+        return self.text is not None and self._re.match(flacher_text) is not None
+
+
+@dataclass
+class Begriff:
+    name: str
+    woerter: list
+    unterarten: list
+    nicht: list
+    kopf: bool = True
+    min_kopf: int = 4
+
+
+def _terme(liste):
+    """Begriffe normalisieren: Wortgruppen mit Leerzeichen bleiben Gruppen, Bindestrich-Wörter werden zusammengezogen."""
+    out = []
+    for w in liste:
+        n = norm(w).strip()
+        if ' ' in n:
+            out.append(' '.join(flach(x) for x in n.split()))
+        else:
+            out.append(flach(n))
+    return [t for t in dict.fromkeys(out) if t]
+
+
+class Woerterbuch:
+    def __init__(self, daten_liste):
+        self.begriffe = []
+        self.ignorieren = []
+        self.index = {}       # stamm(wort) -> (begriff, art, wort)
+        self.gruppen = []     # (wortgruppe, begriff, art)
+        for daten in daten_liste:
+            self.ignorieren += [Muster(m) for m in daten.get('ignorieren', [])]
+            for b in daten.get('begriffe', []):
+                self.hinzufuegen(b)
+
+    def hinzufuegen(self, b):
+        name = b['name']
+        vorhanden = next((x for x in self.begriffe if x.name.casefold() == name.casefold()), None)
+        if vorhanden:  # eigene Ergänzungen erweitern einen mitgelieferten Begriff
+            vorhanden.woerter += [t for t in _terme(b.get('woerter', [])) if t not in vorhanden.woerter]
+            vorhanden.unterarten += [t for t in _terme(b.get('unterarten', [])) if t not in vorhanden.unterarten]
+            vorhanden.nicht += [Muster(m) for m in b.get('nicht', [])]
+            begriff = vorhanden
+        else:
+            begriff = Begriff(name=name, woerter=_terme([name] + b.get('woerter', [])), unterarten=_terme(b.get('unterarten', [])),
+                              nicht=[Muster(m) for m in b.get('nicht', [])], kopf=b.get('kopf', True), min_kopf=int(b.get('min_kopf', 4)))
+            self.begriffe.append(begriff)
+        for art, liste in (('wort', begriff.woerter), ('unterart', begriff.unterarten)):
+            for t in liste:
+                if ' ' in t:
+                    self.gruppen.append((t, begriff, art))
+                    continue
+                key = stamm(t)
+                alt = self.index.get(key)
+                if alt is None or (alt[1] == 'unterart' and art == 'wort'):
+                    self.index[key] = (begriff, art, t)
+
+    @classmethod
+    def laden(cls, eigene=None):
+        daten = [json.loads((HIER / 'begriffe.json').read_text(encoding='utf-8'))]
+        if eigene and Path(eigene).is_file():
+            daten.append(json.loads(Path(eigene).read_text(encoding='utf-8')))
+        return cls(daten)
+
+    def nachschlagen(self, wort):
+        return self.index.get(stamm(wort))
+
+    def gruppe_im_text(self, text_flach_mit_leer):
+        """Längste bekannte Wortgruppe im Eintrag (z. B. 'passierte tomaten')."""
+        best = None
+        for gruppe, begriff, art in self.gruppen:
+            if re.search(r'(?:^| )' + re.escape(gruppe) + r'(?: |$)', text_flach_mit_leer):
+                if best is None or len(gruppe) > len(best[0]):
+                    best = (gruppe, begriff, art)
+        return best
+
+    def ignoriert(self, wort):
+        cache = self.__dict__.setdefault('_ignoriert', {})
+        if wort not in cache:
+            cache[wort] = any(m.wort_passt(wort) for m in self.ignorieren)
+        return cache[wort]
+
+
+@dataclass
+class Suche:
+    """Was zu einem Listeneintrag gesucht wird."""
+    eintrag: str                    # bereinigter Eintrag, z. B. 'Butter'
+    schluessel: str                 # normalisiert, für Zwischenspeicher/KI
+    terme: list                     # gleichwertige Suchbegriffe (normalisiert)
+    begriff: str | None = None
+    art: str = 'unbekannt'          # wort | unterart | kompositum | unbekannt
+    kopf: bool = True
+    min_kopf: int = 4
+    modifikatoren: list = field(default_factory=list)   # Bestimmungswort-Varianten (rinder, rind)
+    modifikator_terme: list = field(default_factory=list)
+    extras: list = field(default_factory=list)
+    nicht: list = field(default_factory=list)
+    ki_begriffe: list = field(default_factory=list)      # Oberbegriffe für KI-Einordnung
+    basis: list = field(default_factory=list)            # gleichbedeutende Wörter (Treffer darauf = keine Sorte)
+    nutzer: list = field(default_factory=list)           # Wörter des Eintrags
+
+    @property
+    def unbekannt(self):
+        return self.art == 'unbekannt'
+
+
+def bereinigen(text):
+    """'2x Butter (die gute)' -> 'Butter'; '500 g Hack' -> 'Hack'; 'Milch 3 Liter' -> 'Milch'."""
+    t = re.sub(r'\([^)]*\)|\[[^\]]*\]', ' ', text or '')
+    t = re.sub(r'\s+', ' ', t).strip()
+    einheit = MENGEN_EINHEITEN
+    t = re.sub(rf'^\s*\d+(?:[.,]\d+)?\s*(?:{einheit})?\.?\s*(?:x|×)?\s+', '', t, flags=re.I)
+    t = re.sub(rf'^\s*\d+\s*(?:x|×)\s*', '', t, flags=re.I)
+    t = re.sub(rf'\s+\d+(?:[.,]\d+)?\s*(?:{einheit})\.?\s*$', '', t, flags=re.I)
+    t = re.sub(r'\s+(?:x|×)?\s*\d+\s*(?:x|×)?\s*$', '', t, flags=re.I)
+    t = re.sub(r'^(?:x|×)\s*', '', t)
+    return t.strip(' ,;:-') or (text or '').strip()
+
+
+def _modifikator_varianten(m):
+    out = [m]
+    if m.endswith('er') and len(m) - 2 >= 3:
+        out.append(m[:-2])
+    if m.endswith('en') and len(m) - 2 >= 3:
+        out.append(m[:-2])
+    if m[-1:] in ('e', 's', 'n') and len(m) - 1 >= 3:
+        out.append(m[:-1])
+    return list(dict.fromkeys(out))
+
+
+def _kompositum_lookup(wb, wort):
+    """Längstes bekanntes Grundwort am Wortende: 'rinderhack' -> ('rinder', Hackfleisch, 'wort', 'hack')."""
+    best = None
+    for i in range(3, len(wort) - 2):
+        kopf = wort[i:]
+        hit = wb.nachschlagen(kopf)
+        if hit and len(kopf) >= 3 and (best is None or len(kopf) > len(best[3])):
+            best = (wort[:i], hit[0], hit[1], hit[2])
+    return best
+
+
+def suche_bauen(eintrag, wb, ki_begriff=None):
+    """Listeneintrag -> Suche. ki_begriff: gespeicherte Jetson-Antwort für unbekannte Begriffe."""
+    s = _suche_bauen(eintrag, wb, ki_begriff)
+    woerter = s.schluessel.split()
+    s.nutzer = woerter + ([''.join(woerter)] if len(woerter) > 1 else [])
+    return s
+
+
+def _suche_bauen(eintrag, wb, ki_begriff=None):
+    rein = bereinigen(eintrag)
+    woerter = []
+    ohne = False
+    for w, kopffaehig in zerlegen(rein):
+        if not kopffaehig:
+            continue
+        if ohne:  # "ohne Zucker": beide Wörter sind keine Suchbedingung
+            ohne = False
+            continue
+        if w == 'ohne':
+            ohne = True
+            continue
+        if w in FUELLWOERTER or w in BEHAELTER or re.fullmatch(r'\d+[a-z]{0,3}', w):
+            continue
+        woerter.append(w)
+    schluessel = ' '.join(woerter) or flach(rein)
+    nutzer = woerter + ([''.join(woerter)] if len(woerter) > 1 else [])
+    if not woerter:
+        return Suche(eintrag=rein, schluessel=schluessel, terme=[])
+    # 1. bekannte Wortgruppe ("passierte tomaten") hat Vorrang
+    gruppe = wb.gruppe_im_text(' '.join(woerter))
+    if gruppe:
+        g, begriff, art = gruppe
+        rest = [w for w in woerter if w not in g.split()]
+        return _suche_aus_begriff(rein, schluessel, begriff, art, g, rest, nutzer)
+    # 2. Einzelwörter: letztes bekanntes Wort ist der Kern (deutsch: "Kerrygold Butter", "passierte Tomaten")
+    treffer = [(i, wb.nachschlagen(w)) for i, w in enumerate(woerter)]
+    bekannt = [(i, h) for i, h in treffer if h]
+    if bekannt:
+        i, (begriff, art, term) = bekannt[-1]
+        rest = woerter[:i] + woerter[i + 1:]
+        return _suche_aus_begriff(rein, schluessel, begriff, art, term, rest, nutzer)
+    # 3. zusammengeschrieben ("Butter Kekse" -> butterkekse) oder Kompositum mit bekanntem Grundwort
+    if len(woerter) > 1:
+        zusammen = ''.join(woerter)
+        hit = wb.nachschlagen(zusammen)
+        if hit:
+            return _suche_aus_begriff(rein, schluessel, hit[0], hit[1], hit[2], [], nutzer)
+    for i in range(len(woerter) - 1, -1, -1):
+        komp = _kompositum_lookup(wb, woerter[i])
+        if komp:
+            modifikator, begriff, art, kopfwort = komp
+            rest = woerter[:i] + woerter[i + 1:]
+            basis = begriff.woerter if art == 'wort' else [kopfwort]
+            varianten = _modifikator_varianten(modifikator)
+            terme = list(dict.fromkeys([woerter[i]] + [v + b for v in varianten for b in basis if ' ' not in b]))
+            nicht = [m for m in begriff.nicht if not m.wort_passt(woerter[i]) and not m.text_passt(woerter[i])]
+            return Suche(eintrag=rein, schluessel=schluessel, terme=terme, begriff=begriff.name, art='kompositum',
+                         kopf=True, min_kopf=4, modifikatoren=varianten, modifikator_terme=basis, extras=rest,
+                         nicht=nicht, ki_begriffe=[woerter[i]], basis=nutzer + terme)
+    # 4. unbekannt: das Wort selbst (längstes/letztes Wort als Kern), ggf. erweitert um die Jetson-Antwort
+    kern = woerter[-1]
+    rest = woerter[:-1]
+    terme = [kern]
+    nicht = []
+    if ki_begriff:
+        terme += [t for t in _terme(ki_begriff.get('suchwoerter', [])) if t and t not in terme]
+        nicht = [Muster(m) for m in ki_begriff.get('nicht', [])]
+    return Suche(eintrag=rein, schluessel=schluessel, terme=terme, art='unbekannt', extras=rest, nicht=nicht,
+                 ki_begriffe=[kern] + ([norm(ki_begriff['oberbegriff'])] if ki_begriff and ki_begriff.get('oberbegriff') else []),
+                 basis=nutzer + [t for t in terme if ' ' not in t])
+
+
+def _suche_aus_begriff(rein, schluessel, begriff, art, term, rest, nutzer):
+    if art == 'wort':
+        terme = begriff.woerter + begriff.unterarten
+    else:  # Unterart: nur diese (Spaghetti ≠ Penne)
+        terme = [term]
+    nicht = [m for m in begriff.nicht if not (m.wort_passt(term.replace(' ', '')) or m.text_passt(term.replace(' ', '')))]
+    return Suche(eintrag=rein, schluessel=schluessel, terme=terme, begriff=begriff.name, art=art, kopf=begriff.kopf,
+                 min_kopf=begriff.min_kopf, extras=rest, nicht=nicht,
+                 ki_begriffe=[norm(begriff.name)] + [w for w in begriff.woerter if ' ' not in w],
+                 basis=nutzer + [term.replace(' ', '')] + [w.replace(' ', '') for w in begriff.woerter])
+
+
+@dataclass
+class Treffer:
+    angebot: object
+    staerke: int          # 2 = im Artikelnamen (oder Jetson), 1 = nur in der Beschreibung
+    guete: int            # 3 = gleiches Wort, 2 = zusammengesetzt
+    wort: str             # getroffenes Wort (normalisiert)
+    quelle: str = 'text'  # text | einordnung
+    ki: bool | None = None
+    ki_kurz: str | None = None
+
+
+class _Text:
+    """Vorbereiteter Angebotstext (je Angebot einmal)."""
+    __slots__ = ('name_woerter', 'name_alle', 'name_flach', 'alle_woerter', 'alle_flach')
+
+    def __init__(self, a):
+        name = a.artikel + ' ' + (a.variante or '')
+        z = zerlegen(name)
+        self.name_woerter = [w for w, k in z if k]
+        self.name_alle = [w for w, _ in z]
+        self.name_flach = flach(name)
+        zb = zerlegen(a.beschreibung or '')
+        self.alle_woerter = self.name_alle + [w for w, _ in zb]
+        self.alle_flach = self.name_flach + ' ' + flach(a.beschreibung or '')
+
+
+def _text(a, cache):
+    t = cache.get(id(a))
+    if t is None:
+        t = cache[id(a)] = _Text(a)
+    return t
+
+
+def _gesperrt(suche, wb, w):
+    cache = suche.__dict__.setdefault('_gesperrt', {})
+    if w not in cache:
+        cache[w] = wb.ignoriert(w) or any(m.wort_passt(w) for m in suche.nicht)
+    return cache[w]
+
+
+def _bester_treffer(terme, woerter, flach_text, suche, wb):
+    best = (0, None)
+    erlaubt = None
+    for term in terme:
+        if ' ' in term:
+            if term.replace(' ', '') in flach_text:
+                best = max(best, (3, term.replace(' ', '')), key=lambda x: x[0])
+            continue
+        # Vorfilter: jeder Treffer (gleich, Plural, Kompositum, neutrale Endung) enthält den Wortstamm
+        if stamm(term) not in flach_text:
+            continue
+        if erlaubt is None:
+            erlaubt = [w for w in woerter if not _gesperrt(suche, wb, w)]
+        for w in erlaubt:
+            g = wort_treffer(term, w, suche.kopf, suche.min_kopf)
+            if g > best[0]:
+                best = (g, w)
+                if g == 3:
+                    return best
+    return best
+
+
+ENDUNGEN = ('e', 'n', 's', 'en', 'er', 'es', 'em')
+
+
+def _extra_passt(extra, woerter):
+    """Zusatzwort des Eintrags (Marke, Eigenschaft) im Angebotstext: gleich, gebeugt (fettarm/fettarme),
+    als Wortanfang (butter -> Butterkekse) oder Wortende (rind -> Jungrind). 'fettarm' passt nicht auf 'Fett'."""
+    for w in woerter:
+        if w == extra or (len(extra) >= 4 and stamm(w) == stamm(extra)):
+            return True
+        if w.startswith(extra) and (w[len(extra):] in ENDUNGEN or len(extra) >= 5):
+            return True
+        if len(extra) >= 4 and w.endswith(extra):
+            return True
+        if len(w) >= 4 and extra.startswith(w) and extra[len(w):] in ENDUNGEN:
+            return True
+    return False
+
+
+def angebot_pruefen(suche, angebot, wb, cache, einordnung=None):
+    """Treffer oder None. einordnung: Jetson-Oberbegriffe dieses Angebots (Liste) oder None."""
+    if not suche.terme:
+        return None
+    t = _text(angebot, cache)
+    if any(m.text_passt(t.name_flach) for m in suche.nicht):
+        return None
+    g, wort = _bester_treffer(suche.terme, t.name_woerter, t.name_flach, suche, wb)
+    staerke, quelle = (2, 'text') if g else (0, 'text')
+    if not g and suche.modifikatoren:
+        # "Hackfleisch vom Rind" für "Rinderhack": Grundbegriff + Bestimmungswort im Namen
+        g2, w2 = _bester_treffer(suche.modifikator_terme, t.name_woerter, t.name_flach, suche, wb)
+        if g2 and any(w.startswith(v) for v in suche.modifikatoren for w in t.name_alle if len(v) >= 3):
+            g, wort, staerke = g2, w2, 2
+    if not g:
+        g, wort = _bester_treffer(suche.terme, t.alle_woerter, t.alle_flach, suche, wb)
+        if g:
+            staerke = 1
+            if any(m.text_passt(t.alle_flach) for m in suche.nicht if m.text):
+                return None
+    if not g and einordnung:
+        ziel = {stamm(flach(x)) for x in suche.ki_begriffe + suche.terme if x and ' ' not in x}
+        if any(stamm(flach(e)) in ziel for e in einordnung):
+            g, wort, staerke, quelle = 2, flach(einordnung[0]), 2, 'einordnung'
+    if not g:
+        return None
+    if suche.art == 'kompositum' and staerke == 2 and quelle == 'text':
+        # Bestimmungswort muss im Namen stehen (Schweinehack ist kein Rinderhack)
+        if not any(w.startswith(v) for v in suche.modifikatoren for w in t.name_alle if len(v) >= 3):
+            return None
+    for extra in suche.extras:
+        if not _extra_passt(extra, t.alle_woerter):
+            return None
+    return Treffer(angebot=angebot, staerke=staerke, guete=g, wort=wort or '', quelle=quelle)
+
+
+def treffer_finden(suche, angebote, wb, cache=None, wissen=None):
+    """Alle Treffer zu einer Suche; Urteile des Jetson (wissen) werden eingerechnet."""
+    cache = {} if cache is None else cache
+    out = []
+    for a in angebote:
+        einordnung = wissen.einordnung(a) if wissen else None
+        tr = angebot_pruefen(suche, a, wb, cache, einordnung)
+        if tr is None:
+            continue
+        if wissen:
+            urteil = wissen.urteil(suche, a)
+            if urteil is not None:
+                tr.ki, tr.ki_kurz = urteil.get('passt'), urteil.get('kurz')
+                if tr.ki is False:
+                    continue
+                if tr.ki is True:
+                    tr.staerke = 2
+        out.append(tr)
+    return out
+
+
+# ---------------------------------------------------------------- Auswahl und Anzeige
+
+HAENDLER_NAMEN = {'PENNY': 'Penny', 'ALDI_NORD': 'Aldi', 'ALDI_SUED': 'Aldi Süd', 'ALDI': 'Aldi', 'REWE': 'Rewe',
+                  'EDEKA': 'Edeka', 'NETTO': 'Netto', 'NETTO_MD': 'Netto', 'LIDL': 'Lidl', 'KAUFLAND': 'Kaufland',
+                  'NORMA': 'Norma', 'MARKTKAUF': 'Marktkauf', 'FAMILA': 'famila', 'ROSSMANN': 'Rossmann', 'DM': 'dm',
+                  'GLOBUS': 'Globus', 'REAL': 'real', 'COMBI': 'combi', 'JAWOLL': 'Jawoll', 'ACTION': 'Action'}
+WOCHENTAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
+
+
+def haendler_name(roh, eigene=None):
+    eigene = eigene or {}
+    if roh in eigene:
+        return eigene[roh]
+    key = re.sub(r'[^A-Z0-9]+', '_', roh.upper()).strip('_')
+    if key in eigene:
+        return eigene[key]
+    return HAENDLER_NAMEN.get(key) or (roh if not roh.isupper() else roh.replace('_', ' ').title())
+
+
+def euro(cents):
+    return f'{cents / 100:.2f}'.replace('.', ',')
+
+
+def _wort_original(artikel, wort_norm):
+    for ow in re.findall(r'[\wÄÖÜäöüß]+(?:[-&][\wÄÖÜäöüß]+)*', artikel):
+        if flach(ow) == wort_norm:
+            return ow
+    return None
+
+
+def _schoen(w):
+    if len(w) >= 3 and w.isupper() and not re.search(r'\d', w):
+        return w.capitalize()
+    return w
+
+
+def kurzname(treffer, suche):
+    """Kurzer Name für die Liste.
+
+    * Sorte, wenn das getroffene Wort spezieller ist als der Eintrag: 'Rinderhackfleisch', 'Weidemilch', 'Penne'
+      (mit Marke davor, wenn der Artikelname mit ihr beginnt: 'Barilla Spaghetti', 'Krombacher Pils')
+    * sonst die Marke: 'Kerrygold', 'Hakle', 'Pril'
+    * Unterscheider wie 'gemischt', 'Bio', 'fettarm' werden angehängt: 'Hackfleisch gemischt'
+    """
+    if treffer.ki_kurz:
+        return treffer.ki_kurz.strip()[:28]
+    a = treffer.angebot
+    artikel = re.split(r'\s+[–—]\s+', a.artikel)[-1] if (' – ' in a.artikel or ' — ' in a.artikel) else a.artikel
+    worte = re.findall(r"[\wÄÖÜäöüß]+(?:[-&'][\wÄÖÜäöüß]+)*", artikel)
+    generisch = {stamm(t) for t in suche.basis + suche.nutzer if t and t not in suche.extras}
+    marke_weg = {stamm(w) for w in suche.nutzer if w not in suche.extras} | {stamm(flach(suche.begriff or ''))}
+    getroffen = _wort_original(artikel, treffer.wort) if treffer.wort else None
+    ist_sorte = bool(getroffen) and stamm(treffer.wort) not in generisch
+    erste = next((w for w in worte if flach(w)), '')
+    m = re.match(r"\s*([\wÄÖÜäöüß]+\s*&\s*[\wÄÖÜäöüß]+)", artikel)
+    marke = None
+    for i, w in enumerate(worte[:2]):  # Marken stehen vorn im Artikelnamen
+        f = flach(w)
+        if (not f or re.search(r'\d', w) or f in KURZ_WEG or f in UNTERSCHEIDER or len(f) < 2 or stamm(f) in marke_weg
+                or f == treffer.wort or (getroffen and f == flach(getroffen))):
+            continue
+        marke = m.group(1) if (m and i == 0) else w
+        break
+    zusatz = next((w for w in worte if flach(w) in UNTERSCHEIDER and flach(w) not in suche.extras), None)
+    if ist_sorte:
+        name = _schoen(getroffen)
+        if marke and erste and flach(marke).startswith(flach(erste)) and len(marke) + len(name) < 24:
+            name = _schoen(marke) + ' ' + name
+    elif marke:
+        name = _schoen(marke)
+    else:
+        name = _schoen(getroffen or suche.eintrag)
+    if zusatz and flach(zusatz) not in flach(name) and len(name) + len(zusatz) < 28:
+        name += ' ' + (zusatz.lower() if not zusatz.isupper() else zusatz)
+    return name[:28]
+
+
+@dataclass
+class Vorschlag:
+    kurz: str
+    haendler: str
+    preis_cent: int
+    app_preis_cent: int | None
+    grundpreis: str | None
+    artikel: str
+    gueltig_von: datetime.date | None
+    gueltig_bis: datetime.date | None
+    status: str
+    ki: bool | None
+    angebot_schluessel: str
+
+    def text(self, heute, app_preis=True):
+        s = f'{self.kurz} {self.haendler} {euro(self.preis_cent)}'
+        if app_preis and self.app_preis_cent and self.app_preis_cent < self.preis_cent:
+            s += f' (App {euro(self.app_preis_cent)})'
+        if self.gueltig_von and self.gueltig_von > heute:
+            tage = (self.gueltig_von - heute).days
+            s += f' ab {WOCHENTAGE[self.gueltig_von.weekday()]}' if tage < 7 else f' ab {self.gueltig_von:%d.%m.}'
+        return s
+
+    def zeile(self, heute):
+        teile = [f'{self.artikel} – {self.haendler} {euro(self.preis_cent)} €']
+        if self.app_preis_cent and self.app_preis_cent < self.preis_cent:
+            teile.append(f'mit App {euro(self.app_preis_cent)} €')
+        if self.grundpreis:
+            teile.append(self.grundpreis)
+        if self.gueltig_von and self.gueltig_von > heute:
+            teile.append(f'ab {WOCHENTAGE[self.gueltig_von.weekday()]} {self.gueltig_von:%d.%m.}')
+        if self.gueltig_bis:
+            teile.append(f'bis {WOCHENTAGE[self.gueltig_bis.weekday()]} {self.gueltig_bis:%d.%m.}')
+        return ', '.join(teile)
+
+    def als_dict(self, heute):
+        return {'kurz': self.kurz, 'haendler': self.haendler, 'preis': euro(self.preis_cent),
+                'app_preis': euro(self.app_preis_cent) if self.app_preis_cent else None, 'grundpreis': self.grundpreis,
+                'artikel': self.artikel, 'gueltig_von': self.gueltig_von.isoformat() if self.gueltig_von else None,
+                'gueltig_bis': self.gueltig_bis.isoformat() if self.gueltig_bis else None, 'status': self.status,
+                'jetson': self.ki, 'text': self.text(heute)}
+
+
+STATUS_RANG = {'bestaetigt': 3, 'wahrscheinlich': 2, 'offen': 1, 'unsicher': 0}
+
+
+def auswaehlen(suche, treffer, haendler_namen=None, max_anzahl=3):
+    """Beste Vorschläge: starke Treffer vor schwachen, je Kurzname das günstigste, günstigster Grundpreis zuerst."""
+    if not treffer:
+        return []
+    stark = [t for t in treffer if t.staerke >= 2]
+    kandidaten = stark or [t for t in treffer if t.staerke == 1][:2]
+    # Grundpreise sind nur innerhalb derselben Einheit vergleichbar; die häufigste Einheit zählt.
+    einheiten = [t.angebot.grundpreis_einheit for t in kandidaten if t.angebot.grundpreis_cent]
+    haupt = max(set(einheiten), key=einheiten.count) if len(einheiten) >= 2 else None
+
+    def rang(t):
+        a = t.angebot
+        vergleich = a.grundpreis_cent if haupt and a.grundpreis_einheit == haupt and a.grundpreis_cent else None
+        return (0 if t.ki else 1, 0 if vergleich is not None else 1, vergleich or a.preis_cent, a.preis_cent,
+                -STATUS_RANG.get(a.status, 0), -t.guete)
+
+    kandidaten.sort(key=rang)
+    gewaehlt, namen = [], set()
+    for t in kandidaten:
+        k = kurzname(t, suche)
+        key = flach(k)
+        if key in namen:
+            continue
+        namen.add(key)
+        a = t.angebot
+        gp = f'{euro(a.grundpreis_cent)} €/{a.grundpreis_einheit}' if a.grundpreis_cent and a.grundpreis_einheit else None
+        gewaehlt.append(Vorschlag(kurz=k, haendler=haendler_name(a.haendler, haendler_namen), preis_cent=a.preis_cent,
+                                  app_preis_cent=a.app_preis_cent, grundpreis=gp, artikel=a.artikel + (f' ({a.variante})' if a.variante else ''),
+                                  gueltig_von=a.gueltig_von, gueltig_bis=a.gueltig_bis, status=a.status, ki=t.ki,
+                                  angebot_schluessel=a.schluessel))
+        if len(gewaehlt) >= max_anzahl:
+            break
+    return gewaehlt
+
+
+def zusatztext(vorschlaege, heute, zwischen=' · ', max_zeichen=100, app_preis=True):
+    """'Kerrygold Penny 1,99 · Meggle Lidl 2,19' – so viele Vorschläge, wie in max_zeichen passen (mind. einer)."""
+    teile = []
+    for v in vorschlaege:
+        t = v.text(heute, app_preis)
+        kandidat = zwischen.join(teile + [t])
+        if teile and len(kandidat) > max_zeichen:
+            break
+        teile.append(t)
+    return zwischen.join(teile)
