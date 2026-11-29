@@ -1,0 +1,272 @@
+"""Rig-Messung: Suche im Heimnetz, Laden der Modelle, Fragen, Fortsetzen, Auswertung (simuliertes Ollama)."""
+import http.server
+import ipaddress
+import json
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / 'tests'))
+
+try:
+    import fitz  # PyMuPDF
+except ImportError:  # pragma: no cover
+    fitz = None
+
+from angebote import rig  # noqa: E402
+
+
+class FakeOllama:
+    """Kleines Ollama: /api/version, /api/tags, /api/pull (Strom), /api/chat, /api/ps, /api/generate, /api/delete."""
+
+    def __init__(self, models=(), no_think=(), full_disk=()):
+        self.models = {m: {'name': m, 'digest': 'sha256:' + m.replace(':', '') * 2, 'size': 5 * 10**9,
+                           'details': {'parameter_size': '27B', 'quantization_level': 'Q4_K_M'}} for m in models}
+        self.no_think, self.full_disk = set(no_think), set(full_disk)
+        self.chats, self.pulls, self.deleted = [], [], []
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def reply(self, code, data, lines=None):
+                body = b''.join(json.dumps(x).encode() + b'\n' for x in lines) if lines else json.dumps(data).encode()
+                self.send_response(code)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def body(self):
+                return json.loads(self.rfile.read(int(self.headers.get('Content-Length') or 0)) or b'{}')
+
+            def do_GET(self):
+                if self.path == '/api/version':
+                    return self.reply(200, {'version': '0.13.0'})
+                if self.path == '/api/tags':
+                    return self.reply(200, {'models': list(outer.models.values())})
+                if self.path == '/api/ps':
+                    return self.reply(200, {'models': [{'name': m, 'model': m, 'size': 6 * 10**9, 'size_vram': 6 * 10**9} for m in outer.models]})
+                self.reply(404, {'error': 'nicht gefunden'})
+
+            def do_DELETE(self):
+                name = self.body()['model']
+                outer.deleted.append(name)
+                outer.models.pop(name, None)
+                outer.full_disk.clear()
+                self.reply(200, {})
+
+            def do_POST(self):
+                data = self.body()
+                if self.path == '/api/pull':
+                    outer.pulls.append(data['model'])
+                    if data['model'] in outer.full_disk:
+                        return self.reply(200, None, lines=[{'status': 'pulling manifest'}, {'error': 'write: no space left on device'}])
+                    if data['model'].startswith('gibtsnicht'):
+                        return self.reply(200, None, lines=[{'error': 'pull model manifest: file does not exist'}])
+                    outer.models[data['model']] = {'name': data['model'], 'digest': 'sha256:' + 'ab' * 32, 'size': 7 * 10**9, 'details': {}}
+                    return self.reply(200, None, lines=[{'status': 'pulling manifest'}, {'status': 'pulling', 'total': 100, 'completed': 50},
+                                                        {'status': 'success'}])
+                if self.path == '/api/generate':
+                    return self.reply(200, {'done': True})
+                if self.path == '/api/chat':
+                    if data['model'] in outer.no_think and 'think' in data:
+                        return self.reply(400, {'error': f'"{data["model"]}" does not support thinking'})
+                    outer.chats.append(data)
+                    schema = data['format']
+                    if 'antwort' in schema['properties']:
+                        content = {'antwort': 'Bratpfanne Aluguss'}
+                    else:
+                        content = {'answer': schema['properties']['answer']['enum'][0]}
+                    return self.reply(200, {'message': {'role': 'assistant', 'content': json.dumps(content)}, 'total_duration': 2 * 10**9,
+                                            'load_duration': 0, 'prompt_eval_count': 900, 'eval_count': 6})
+                self.reply(404, {'error': 'nicht gefunden'})
+
+        self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.url = f'http://127.0.0.1:{self.server.server_address[1]}'
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class Verbindung(unittest.TestCase):
+    def setUp(self):
+        self.fake = FakeOllama(models=['qwen3.5:27b'], no_think=['mistral-small3.2:24b'])
+
+    def tearDown(self):
+        self.fake.close()
+
+    def test_normalize(self):
+        self.assertEqual(rig.normalize('192.168.178.50'), 'http://192.168.178.50:11434')
+        self.assertEqual(rig.normalize('http://rig:8080/'), 'http://rig:8080')
+
+    def test_discover_finds_ollama_in_own_network_except_jetson_and_self(self):
+        port = int(self.fake.url.rsplit(':', 1)[1])
+        nets = [('127.0.0.2', ipaddress.ip_network('127.0.0.0/30'))]
+        found = rig.discover(networks=nets, port=port)
+        self.assertEqual(found, [(self.fake.url, '0.13.0')])
+        self.assertEqual(rig.discover(exclude=('127.0.0.1',), networks=nets, port=port), [])
+
+    def test_find_rig_prefers_af_rig(self):
+        url, version, found = rig.find_rig({'AF_RIG': self.fake.url})
+        self.assertEqual((url, version), (self.fake.url, '0.13.0'))
+        self.assertEqual(rig.find_rig({'AF_RIG': 'http://127.0.0.1:1'})[0], None)
+
+    def test_chat_retries_without_think_for_models_without_thinking(self):
+        reply = rig.chat(self.fake.url, 'mistral-small3.2:24b', 's', 'u', b'\xff\xd8', {'type': 'object', 'properties': {'answer': {'enum': ['A']}}}, 8, 30)
+        self.assertEqual(json.loads(reply['message']['content']), {'answer': 'A'})
+        self.assertNotIn('think', self.fake.chats[-1])
+
+    def test_pull_streams_progress_and_reports_unknown_model(self):
+        said = []
+        rig.pull(self.fake.url, 'gemma4:31b', said.append)
+        self.assertIn('gemma4:31b', rig.tags(self.fake.url))
+        self.assertRaises(rig.PullError, rig.pull, self.fake.url, 'gibtsnicht:1b', said.append)
+
+    def test_upper_bound(self):
+        self.assertAlmostEqual(rig.upper_bound(0, 300), 1 - .05 ** (1 / 300), places=4)
+        self.assertLess(rig.upper_bound(1, 500), .01)
+        self.assertEqual(rig.upper_bound(0, 0), 1.0)
+
+
+@unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+class Messung(unittest.TestCase):
+    def setUp(self):
+        import hashlib
+        from test_bildpruefung import flyer
+        self.tmp = tempfile.TemporaryDirectory()
+        self.state = Path(self.tmp.name)
+        pdf = self.state / 'x.pdf'
+        flyer(pdf)
+        sha = hashlib.sha256(pdf.read_bytes()).hexdigest()
+        target = self.state / 'archiv' / '2026-KW49' / 'TEST' / (sha[:16] + '.pdf')
+        target.parent.mkdir(parents=True)
+        pdf.rename(target)
+        self.pages = [{'referenz': None, 'haendler': 'TEST', 'seite': 1, 'sha256': sha}]
+        self.fake = FakeOllama(models=['qwen3.5:27b'])
+        self.env = {'AF_RIG': self.fake.url, 'AF_RIG_MODELLE': 'qwen3.5:27b,gemma4:31b,gibtsnicht:1b'}
+
+    def tearDown(self):
+        self.fake.close()
+        self.tmp.cleanup()
+
+    def run_main(self):
+        orig = rig.plan
+        rig.plan = lambda state, f, pages=None, say=print: orig(state, f, pages=self.pages, say=say)
+        try:
+            return rig.main(self.state, lambda: fitz, env=self.env)
+        finally:
+            rig.plan = orig
+
+    def test_whole_measurement_resumes_without_asking_twice(self):
+        self.assertTrue(self.run_main())
+        job = json.loads((self.state / 'rig' / 'plan.json').read_text())
+        questions = sum(len(t['fragen']) for t in job['tasks'])
+        self.assertEqual(len(self.fake.chats), 2 * questions)  # zwei ladbare Modelle
+        self.assertEqual(self.fake.pulls, ['gemma4:31b', 'gibtsnicht:1b'])
+        arts = {q['art'] for t in job['tasks'] for q in t['fragen']}
+        self.assertEqual(arts, {'preis', 'name', 'lesen'})
+        self.assertTrue(all(c['options']['num_ctx'] == 4096 and len(c['messages'][1]['images']) == 1 for c in self.fake.chats))
+        states = json.loads((self.state / 'rig' / 'modelle.json').read_text())
+        self.assertEqual(states['qwen3.5:27b']['zustand'], 'fertig')
+        self.assertEqual(states['qwen3.5:27b']['im_grafikspeicher'], 1.0)
+        self.assertEqual(states['gibtsnicht:1b']['zustand'], 'nicht_geladen')
+        report = json.loads((self.state / 'rig' / 'auswertung.json').read_text())
+        self.assertEqual(set(report['modelle']), {'qwen3.5:27b', 'gemma4:31b'})
+        self.assertIn('qwen3.5:27b + gemma4:31b', report['paare'])
+        self.assertIn('Regel p1+p2+n1', (self.state / 'rig' / 'auswertung.txt').read_text())
+        status = json.loads((self.state / 'rig' / 'status.json').read_text())
+        self.assertEqual(status['zustand'], 'fertig')
+        # Neustart: Plan und Antworten bleiben, keine Frage wird erneut gestellt
+        before = len(self.fake.chats)
+        self.assertTrue(self.run_main())
+        self.assertEqual(len(self.fake.chats), before)
+
+    def test_interrupted_answers_file_resumes_where_it_stopped(self):
+        job = rig.plan(self.state, fitz, pages=self.pages, say=lambda t: None)
+        info = rig.measure_model(self.state, self.fake.url, 'qwen3.5:27b', job, lambda t: None)
+        self.assertEqual(info['zustand'], 'fertig')
+        path = rig._answers_path(self.state / 'rig', 'qwen3.5:27b')
+        lines = path.read_text().splitlines()
+        path.write_text('\n'.join(lines[:2]) + '\n{"key": "abgebro')  # Stromausfall mitten in der Zeile
+        states = json.loads((self.state / 'rig' / 'modelle.json').read_text())
+        states['qwen3.5:27b']['zustand'] = 'laeuft'
+        (self.state / 'rig' / 'modelle.json').write_text(json.dumps(states))
+        before = len(self.fake.chats)
+        rig.measure_model(self.state, self.fake.url, 'qwen3.5:27b', job, lambda t: None)
+        self.assertEqual(len(self.fake.chats) - before, len(lines) - 2)
+
+    def test_full_disk_removes_only_measured_models_this_tool_pulled(self):
+        d = rig.rig_dir(self.state)
+        job = rig.plan(self.state, fitz, pages=self.pages, say=lambda t: None)
+        rig.measure_model(self.state, self.fake.url, 'gemma4:31b', job, lambda t: None)   # selbst geladen und fertig
+        self.fake.full_disk.add('qwen2.5vl:72b')
+        rig.ensure_model(self.state, self.fake.url, 'qwen2.5vl:72b', lambda t: None)
+        self.assertEqual(self.fake.deleted, ['gemma4:31b'])                               # nie das vom Benutzer geladene qwen3.5
+        self.assertIn('qwen2.5vl:72b', json.loads((d / 'gezogen.json').read_text()))
+
+
+class Suche(unittest.TestCase):
+    def test_keeps_searching_until_rig_is_up_and_gives_up_after_deadline(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            calls = []
+
+            def find(env):
+                calls.append(1)
+                return (None, None, []) if len(calls) < 3 else ('http://rig:11434', '0.13.0', [])
+            with patch.object(rig, 'find_rig', find), patch.object(rig, 'plan', lambda *a, **k: {'tasks': [], 'fehlende_seiten': []}):
+                self.assertFalse(rig.main(Path(tmp), lambda: None, env={'AF_RIG_SUCHPAUSE': '0'}))
+            self.assertEqual(len(calls), 3)
+            self.assertIn('Referenzseiten', json.loads((Path(tmp) / 'rig' / 'status.json').read_text())['text'])
+            with patch.object(rig, 'find_rig', lambda env: (None, None, [])):
+                self.assertFalse(rig.main(Path(tmp), lambda: None, env={'AF_RIG_WARTEN_STUNDEN': '0'}))
+            self.assertIn('Kein Rig gefunden', json.loads((Path(tmp) / 'rig' / 'status.json').read_text())['text'])
+
+
+class Auswertung(unittest.TestCase):
+    def test_truth_and_judge(self):
+        offers = [{'name': 'Bratpfanne', 'preis': 1999}, {'name': 'Kochtopf', 'preis': 2499}]
+        info = {'artikel': 'Kochtopf', 'beschreibung': 'Edelstahl', 'preis_cent': 1999, 'app_preis_cent': None,
+                'kandidaten': ['Kochtopf Edelstahl', 'Bratpfanne Aluguss'], 'eigener_kandidat': 0}
+        own_ok, alt, prices = rig.truth(info, offers)
+        self.assertEqual((own_ok, alt, prices), (False, [False, True], {2499}))
+        q = {'art': 'preis', 'kandidat': {'A': 1, 'B': 0}, 'erwartet': 'B'}
+        self.assertEqual(rig.judge(q, 'A', info, alt, prices), 'richtig')
+        self.assertEqual(rig.judge(q, 'B', info, alt, prices), 'falsch')
+        self.assertEqual(rig.judge(q, 'X', info, alt, prices), 'falsch')
+        n = {'art': 'name', 'preis': {'A': 1999, 'B': 2499}, 'erwartet': 'A'}
+        self.assertEqual(rig.judge(n, 'B', info, alt, prices), 'richtig')
+        self.assertEqual(rig.judge({'art': 'lesen'}, 'Bratpfanne aus Aluguss', info, alt, prices), 'richtig')
+        self.assertEqual(rig.judge({'art': 'lesen'}, 'Weihnachtsmann', info, alt, prices), 'unklar')
+
+
+class Einbindung(unittest.TestCase):
+    def test_status_page_shows_rig_progress_and_run_change_keeps_it(self):
+        import laufwechsel
+        from autonomy.activity import snapshot
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            rig.status(state, 'messen', 'qwen3.5:27b: 10 von 100 Fragen')
+            (state / 'status.json').write_text(json.dumps({'state': 'running', 'text': 'Wochenlauf'}))
+            self.assertIn('Rig-Messung: qwen3.5:27b: 10 von 100 Fragen', snapshot(state)['text'])
+            (state / 'complete.json').write_text('{}')
+            laufwechsel.archive_run(state, force=True)
+            self.assertTrue((state / 'rig' / 'status.json').is_file())
+            self.assertFalse((state / 'complete.json').exists())
+
+    def test_client_starts_rig_only_on_request(self):
+        source = (ROOT / 'client.py').read_text()
+        self.assertIn("os.environ.get('AF_RIG_MESSUNG')!='1'", source)
+        self.assertIn("elif sys.argv[1:]==['rig']:rig_measurement()", source)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -234,7 +234,7 @@ def finish_image_check(jobid):
 
 
 def launch(kind):
-    file=ROOT/'client.py' if kind=='collect' else ROOT/'autonomy/controller.py'
+    file=ROOT/'client.py' if kind in ('collect','rig') else ROOT/'autonomy/controller.py'
     with (STATE/(kind+'.log')).open('ab',buffering=0) as log:
         child=subprocess.Popen([sys.executable,'-I','-B','-u',str(file),kind],stdin=subprocess.DEVNULL,
                                stdout=log,stderr=log,start_new_session=True,close_fds=True)
@@ -298,6 +298,31 @@ def collect():
             time.sleep(8)
 
 
+def rig_measurement():
+    """Messung der großen Bildmodelle auf dem Rig (angebote/rig.py), unabhängig vom Wochenlauf und vom Terminal."""
+    with (STATE/'rig.lock').open('a') as lock:
+        try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:return  # läuft schon
+        register(STATE,'rig')
+        from angebote import rig
+        from quellen import _fitz
+        try:rig.main(STATE,lambda:_fitz(ROOT,STATE,lambda text,**k:rig.status(STATE,'vorbereiten',str(text))))
+        except Exception as exc:
+            rig.status(STATE,'fehler','Rig-Messung angehalten: '+str(exc)[:300]+' ('+type(exc).__name__+'). Startblock erneut ausführen setzt fort.')
+            raise
+
+
+def start_rig():
+    if os.environ.get('AF_RIG_MESSUNG')!='1':return
+    from autonomy.activity import process_identity
+    info=read(STATE/'process-rig.json',{})
+    if info.get('start') and process_identity(info.get('pid'))==info['start']:
+        print('RIG-MESSUNG LÄUFT BEREITS im Hintergrund (Stand auf der Fortschrittsseite).',flush=True);return
+    launch('rig')
+    print('RIG-MESSUNG GESTARTET: Der Pi sucht das Rig im Heimnetz, lädt die Bildmodelle dort und misst sie an den von Hand '
+          'geprüften Seiten. Läuft im Hintergrund weiter (auch bei geschlossenem Terminal); Stand auf der Fortschrittsseite.',flush=True)
+
+
 def week_table(url):
     """Angebotstabelle direkt aus der PDF-Textebene (Sekunden). True: alle Seiten haben Text, Lauf ist fertig."""
     try:
@@ -353,6 +378,8 @@ def main():
     url=preview()
     print('\nANGEBOTSFINDER '+RELEASE+' · Paket '+code[:8]+' · AUTOMATISCHE SELBSTPRÜFUNG',flush=True)
     print('FORTSCHRITT UND ERGEBNIS: '+url,flush=True)
+    try:start_rig()
+    except Exception as exc:print('Rig-Messung nicht gestartet: '+str(exc)[:200],flush=True)
     try:
         # Wiederkehrender Prospektabruf (Mo–Sa, morgens und abends) ohne sudo.
         from beschaffung import zeitplan
@@ -440,6 +467,7 @@ if __name__=='__main__':
     STATE.mkdir(mode=0o700,parents=True,exist_ok=True)
     try:
         if sys.argv[1:]==['collect']:collect()
+        elif sys.argv[1:]==['rig']:rig_measurement()
         else:
             with (STATE/'client.lock').open('a') as lock:
                 try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)

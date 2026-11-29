@@ -1,3 +1,31 @@
+# Änderungen 0.9.3 → 0.9.4
+
+**Rig-Messung der großen Bildmodelle.** Die beiden kleinen Modelle auf dem Jetson treffen 68–79 %; für die
+Zielrichtung 99 % braucht es Modelle der 30- bis 70-Milliarden-Klasse. Dafür steht jetzt ein Rechner mit sechs
+Grafikkarten bereit (2 × RTX 3060 12 GB, 3 × RTX 3070 8 GB, RTX 2070 Super 8 GB = 56 GB Grafikspeicher), auf dem Ollama
+die Schichten eines Modells über alle Karten verteilt. Mit `AF_RIG_MESSUNG=1` im Startblock:
+
+* Der Pi **findet das Rig selbst** (Port 11434 im eigenen Heimnetz, ohne den Jetson; oder `AF_RIG=<IP>`) und sucht
+  alle 2 Minuten weiter, falls das Rig noch nicht läuft.
+* **Aufgaben aus allen von Hand geprüften Referenzseiten** im Prospektarchiv des Pi (`pruefstand/rig_referenz.json`,
+  146 Seiten; lokal ergeben sie 600 Angebote, davon 417 offene Zeilen): Preisfrage in zwei Reihenfolgen (p1, p2),
+  Gegenfrage (n1) und freies Lesen des Produktnamens (l1), Ausschnitte mit 896 Bildpunkten. Von den durch die
+  Rechenprobe bestätigten Zeilen jede vierte zur Kalibrierung. 2034 Fragen je Modell.
+* **Modelle laden sich selbst auf das Rig** (einmaliger, kostenloser Download aus dem Ollama-Verzeichnis, danach alles
+  lokal): qwen3.5:27b, qwen3-vl:32b-instruct, gemma4:31b, qwen2.5vl:72b, mistral-small3.2:24b (`AF_RIG_MODELLE`
+  ändert die Liste). Reicht der Speicherplatz nicht, entfernt die Messung nur Modelle, die sie selbst geladen und schon
+  gemessen hat. Ein Modell, das zu mehr als der Hälfte auf der CPU liegt oder über 3 Minuten je Antwort braucht, wird
+  übersprungen.
+* Jede Antwort wird sofort gespeichert; ein Neustart (oder ein Neustart des Rigs) setzt fort. Die Messung läuft als
+  eigener Hintergrundprozess und übersteht Laufwechsel; Stand auf der Fortschrittsseite („Rig-Messung: …“).
+* **Auswertung gegen die Referenz** (`rig/auswertung.txt`, auch in der Kurzdiagnose): Treffer je Frage, Regeln wie
+  „p1, p2 und n1 bestätigen“ mit Fehlerquote und 95-%-Obergrenze, Paare von Modellen, Korrekturvorschläge und die
+  Schätzung, wie oft ein Modell eine falsche Zuordnung bestätigen würde.
+* Die Fragen liegen jetzt in `jetson/fragen.py`; Jetson und Rig fragen wortgleich.
+
+An der Wochentabelle ändert die Messung nichts. Erst wenn ein Modell (oder ein Paar) auf den Referenzseiten die 99 %
+sicher erreicht, übernimmt das Rig die Bildprüfung im Wochenlauf.
+
 # Änderungen 0.9.2 → 0.9.3
 
 Achte Pi-Tabelle (0.9.2, 16 Seiten mit Text, 171 Angebote, am Seitenbild geprüft) mit der **ersten echten Bildprüfung**

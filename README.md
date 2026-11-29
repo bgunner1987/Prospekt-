@@ -1,4 +1,4 @@
-# Angebotsfinder 0.9.3 – Angebotstabelle aus den Prospekt-PDFs, Bildprüfung auf dem Jetson
+# Angebotsfinder 0.9.4 – Angebotstabelle aus den Prospekt-PDFs, Bildprüfung auf dem Jetson, Messung großer Bildmodelle auf dem Rig
 
 Der Server-Pi ruft die aktuellen Prospekte selbst ab (örtliche Zeitungsbeilagen), archiviert sie und wählt je Händler
 3 Angebotsseiten aus. Die Angebote werden **direkt aus der Textebene der Original-PDFs** gelesen: Preise, Namen, Mengen
@@ -62,6 +62,20 @@ werden bei der Auswahl übersprungen, solange der Prospekt sonst eine Textebene 
 Messlauf der Bildmodelle: Startblock mit `AF_MESSLAUF=1` davor. Statt der Bildprüfung beantworten Qwen und Gemma
 dann auf 16 von Hand geprüften Seiten (`pruefstand/messlauf.json`, Seiten aus dem Archiv des Pi) drei Fragearten;
 Auswertung mit `python3 pruefstand/messlauf_auswertung.py messlauf-plan.json vision-evidence/bericht.json`.
+
+## Große Bildmodelle auf dem Rig (ab 0.9.4)
+
+Ein Rechner mit mehreren Grafikkarten im Heimnetz („Rig“, hier 56 GB Grafikspeicher) kann Bildmodelle der 30- bis
+70-Milliarden-Klasse rechnen, die auf dem Jetson nicht laufen. Auf dem Rig nur: aktueller NVIDIA-Treiber, Ollama,
+in Ollama „Expose Ollama to the network“ (bzw. Umgebungsvariable `OLLAMA_HOST=0.0.0.0`), Port 11434 in der Firewall
+für das private Netz frei, Energiesparen aus. Alles Weitere macht der Pi.
+
+Messung: Startblock mit `AF_RIG_MESSUNG=1` davor. Der Pi sucht das Rig (Port 11434 im eigenen Netz; `AF_RIG=<IP>`
+legt es fest), baut aus allen Referenzseiten seines Archivs (`pruefstand/rig_referenz.json`) die Fragen der
+Bildprüfung mit 896er-Ausschnitten, lädt die Modelle auf das Rig (`AF_RIG_MODELLE=a,b,c`, Standard in
+`angebote/rig.py`) und misst eins nach dem anderen. Läuft im Hintergrund, setzt nach Unterbrechungen fort, Stand auf
+der Fortschrittsseite. Ergebnis `zustand/rig/auswertung.txt` (auch in der Kurzdiagnose): Treffer je Frage und für
+Regeln wie „p1, p2 und n1 bestätigen“ die Fehlerquote mit 95-%-Obergrenze. Die Wochentabelle bleibt unverändert.
 
 Messen: `python3 pruefstand/csv_messung.py angebotstabelle.csv pruefstand/pdf_referenz_….json --fehler` zählt eine
 Pi-Tabelle gegen eine von Hand geprüfte Referenz, einschließlich richtiger und falscher Hochstufungen.

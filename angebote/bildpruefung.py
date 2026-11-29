@@ -22,7 +22,7 @@ import json
 import time
 from pathlib import Path
 
-VERSION = '0.9.3'
+VERSION = '0.9.4'
 # Längste Bildkante. Der Jetson rechnet den Bildteil der Modelle auf der CPU (aus dem Ausgangsstand übernommen);
 # gemessen 275 s für ein 896er-Bild. Die Rechenzeit wächst mit der Bildpunktzahl stärker als linear, 576 Bildpunkte
 # halten 7,5-pt-Schrift noch lesbar.
@@ -83,18 +83,20 @@ def region(mark, others, page_w, page_h):
     return [max(0.0, x0), max(0.0, y0), min(page_w, x1), min(page_h, y1)]
 
 
-def crop(fitz, page, clip, mark):
+def crop(fitz, page, clip, mark, edge=None, frame=None):
     """JPEG des Ausschnitts mit magentafarbenem Rahmen (schwarz umrandet) um 'mark'. Magenta kommt auf
-    Preisschildern (rot, gelb, blau, grün) praktisch nicht vor; gezeichnet direkt in den Bildpunkten, ohne PIL."""
+    Preisschildern (rot, gelb, blau, grün) praktisch nicht vor; gezeichnet direkt in den Bildpunkten, ohne PIL.
+    edge/frame: längste Kante und Rahmenstärke (Standard: Jetson-Werte EDGE, FRAME; das Rig rechnet mit 896)."""
+    edge, frame = edge or EDGE, frame or FRAME
     w, h = clip[2] - clip[0], clip[3] - clip[1]
-    zoom = min(4.0, EDGE / max(w, h))
+    zoom = min(4.0, edge / max(w, h))
     pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), clip=fitz.Rect(*clip), alpha=False)
     ox, oy = pix.x, pix.y  # Bildpunkte einer Ausschnittsgrafik beginnen bei (x, y), nicht bei (0, 0)
-    out = 3 + FRAME + 2  # Rahmen ganz außerhalb des Textes: verdeckt keine Buchstaben
+    out = 3 + frame + 2  # Rahmen ganz außerhalb des Textes: verdeckt keine Buchstaben
     m = [(mark[0] - clip[0]) * zoom - out, (mark[1] - clip[1]) * zoom - out, (mark[2] - clip[0]) * zoom + out, (mark[3] - clip[1]) * zoom + out]
     x0, y0 = max(0, int(m[0])), max(0, int(m[1]))
     x1, y1 = min(pix.width - 1, int(m[2])), min(pix.height - 1, int(m[3]))
-    for t, color in ((FRAME + 2, (0, 0, 0)), (FRAME, MAGENTA)):
+    for t, color in ((frame + 2, (0, 0, 0)), (frame, MAGENTA)):
         for r in ((x0, y0, x1, y0 + t), (x0, y1 - t, x1, y1), (x0, y0, x0 + t, y1), (x1 - t, y0, x1, y1)):
             pix.set_rect(fitz.IRect(r[0] + ox, r[1] + oy, r[2] + ox, r[3] + oy), color)
     return pix.tobytes('jpeg', jpg_quality=88)

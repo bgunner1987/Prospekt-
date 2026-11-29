@@ -21,6 +21,15 @@ def register(state,role,pid=None):
 
 
 def snapshot(state,now=None):
+    result=_snapshot(state,now)
+    rig=read(Path(state)/'rig'/'status.json',{})
+    if rig.get('text'):
+        result['rig']=rig
+        result['text']=(result.get('text') or '')+' · Rig-Messung: '+rig['text']
+    return result
+
+
+def _snapshot(state,now=None):
     now=time.time() if now is None else now
     state=Path(state);saved=read(state/'status.json',{})
     result=dict(saved,version=VERSION,checked=now)

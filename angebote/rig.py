@@ -1,0 +1,801 @@
+"""Bildmodelle auf einem Rechner mit mehreren Grafikkarten im Heimnetz ("Rig"), über die HTTP-Schnittstelle von Ollama.
+
+Warum: Die Modelle auf dem Jetson (8 GB, Bildteil auf der CPU) treffen nur 70–80 % der Zuordnungen; für die
+Zielrichtung 99 % braucht es Modelle der 30- bis 70-Milliarden-Klasse. Das Rig hat 56 GB Grafikspeicher
+(2 × 12 + 4 × 8 GB). Ollama verteilt die Schichten eines großen Modells auf alle Karten; über die PCIe-x1-Riser gehen
+dabei nur kleine Zwischenergebnisse, nur das einmalige Laden des Modells dauert länger.
+
+Messung (Startblock mit AF_RIG_MESSUNG=1), ohne Handarbeit:
+  1. Rig suchen: AF_RIG=<IP oder URL>, sonst Port 11434 im eigenen Heimnetz (/24), ohne den Jetson.
+  2. Aufgaben aus allen von Hand geprüften Referenzseiten (pruefstand/rig_referenz.json), die im Prospektarchiv des Pi
+     liegen: je Angebot die Auswahlfragen der Bildprüfung (p1, p2, n1) mit 896er-Ausschnitten, bei offenen Zeilen
+     zusätzlich freies Lesen des Produktnamens (l1). Von den durch die Rechenprobe bestätigten Zeilen nur jede vierte
+     (zur Kalibrierung), mit p1 und n1.
+  3. Je Modell (AF_RIG_MODELLE, sonst MODELS): bei Bedarf auf dem Rig laden (/api/pull, kostenlos aus dem
+     Ollama-Verzeichnis; danach läuft alles lokal), Fragen stellen, jede Antwort sofort speichern (ein Neustart setzt fort).
+  4. Auswertung gegen die Referenz: Treffer je Frage, Regeln ("p1, p2 und n1 bestätigen"), Fehlerquote mit
+     95-%-Obergrenze, Paare von Modellen, Korrekturvorschläge. STATE/rig/auswertung.txt und .json (auch in der
+     Kurzdiagnose).
+An der Wochentabelle ändert die Messung nichts.
+"""
+import concurrent.futures
+import hashlib
+import importlib.util
+import ipaddress
+import json
+import math
+import os
+import re
+import socket
+import subprocess
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from . import bildpruefung as B
+
+ROOT = Path(__file__).resolve().parents[1]
+VERSION = '0.9.4'
+PORT = 11434
+REFERENCE = ROOT / 'pruefstand' / 'rig_referenz.json'
+# Reihenfolge: zuerst die vielversprechenden Modelle, die sicher in 56 GB passen; das 72B-Modell (48,7 GB) danach, weil
+# es knapp wird. Größen laut Ollama-Verzeichnis (29.11.2026): qwen3.5:27b 17,4 GB · qwen3-vl:32b-instruct 20,9 GB ·
+# gemma4:31b 19,9 GB · qwen2.5vl:72b 48,7 GB · mistral-small3.2:24b 15,2 GB.
+MODELS = ('qwen3.5:27b', 'qwen3-vl:32b-instruct', 'gemma4:31b', 'qwen2.5vl:72b', 'mistral-small3.2:24b')
+EDGE = 896                # längste Bildkante (auf der Grafikkarte kein Engpass, kleine Schrift bleibt lesbar)
+FRAME = 6                 # Rahmenstärke passend zur größeren Kante
+CONFIRMED_SAMPLE = 4      # von den durch die Rechenprobe bestätigten Zeilen jede vierte
+TOO_SLOW = 180            # Sekunden je Antwort (Median der ersten zehn): Modell liegt teils auf der CPU -> überspringen
+JETSON = '192.168.178.210'
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # Heimnetz: nie über einen Proxy
+
+
+class PullError(RuntimeError):
+    """Modell lässt sich nicht auf das Rig laden (Name unbekannt, Speicherplatz, …)."""
+
+
+class ModelFailure(RuntimeError):
+    """Das Rig beantwortet Anfragen an dieses Modell nicht (zu wenig Speicher, Zeitüberschreitung, …)."""
+
+
+class RigGone(RuntimeError):
+    """Rig seit längerer Zeit nicht erreichbar."""
+
+
+def _read(path, default=None):
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return default
+
+
+def _write(path, data):
+    B._atomic(path, json.dumps(data, ensure_ascii=False, indent=1))
+
+
+def _sha(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def rig_dir(state):
+    d = Path(state) / 'rig'
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def status(state, zustand, text, **extra):
+    record = dict(_read(rig_dir(state) / 'status.json', {}) or {}, zustand=zustand, text=text, zeit=time.time(), **extra)
+    _write(rig_dir(state) / 'status.json', record)
+    print(time.strftime('%H:%M:%S'), text, flush=True)
+
+
+# ---------------------------------------------------------------- Verbindung zum Rig
+
+def normalize(value):
+    value = value.strip().rstrip('/')
+    if not re.match(r'^https?://', value):
+        value = 'http://' + value
+    if not re.search(r':\d+$', value.split('://', 1)[1]):
+        value += f':{PORT}'
+    return value
+
+
+def call(url, path, body=None, timeout=30, method=None):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(url + path, data=data, method=method or ('GET' if data is None else 'POST'),
+                                 headers={'Content-Type': 'application/json'})
+    with _OPENER.open(req, timeout=timeout) as r:
+        raw = r.read()
+    return json.loads(raw) if raw.strip() else {}
+
+
+def probe(url, timeout=1.5):
+    try:
+        v = call(url, '/api/version', timeout=timeout)
+    except Exception:
+        return None
+    return v.get('version') if isinstance(v, dict) else None
+
+
+def own_networks():
+    """Eigene private IPv4-Netze, höchstens /24 um die eigene Adresse (Heimnetz, schnell abgesucht)."""
+    try:
+        out = subprocess.run(['ip', '-4', '-o', 'addr', 'show', 'scope', 'global'], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        out = ''
+    nets = []
+    for ip, prefix in re.findall(r'inet (\d+\.\d+\.\d+\.\d+)/(\d+)', out):
+        addr = ipaddress.ip_address(ip)
+        if addr.is_private and not addr.is_loopback:
+            nets.append((ip, ipaddress.ip_network(f'{ip}/{max(24, int(prefix))}', strict=False)))
+    return nets
+
+
+def discover(exclude=(JETSON,), networks=None, port=PORT, workers=64, timeout=.8):
+    networks = own_networks() if networks is None else networks
+    own = {ip for ip, _ in networks}
+    hosts = sorted({str(h) for _, net in networks for h in net.hosts()} - own - set(exclude), key=ipaddress.ip_address)
+
+    def check(host):
+        try:
+            with socket.create_connection((host, port), timeout=timeout):
+                pass
+        except OSError:
+            return None
+        url = f'http://{host}:{port}'
+        version = probe(url, timeout=3)
+        return (url, version) if version else None
+    with concurrent.futures.ThreadPoolExecutor(workers) as pool:
+        return [r for r in pool.map(check, hosts) if r]
+
+
+def find_rig(env=None):
+    """(url, ollama-version, alle_funde). AF_RIG hat Vorrang; sonst Suche im Heimnetz."""
+    env = os.environ if env is None else env
+    if env.get('AF_RIG'):
+        url = normalize(env['AF_RIG'])
+        version = probe(url, timeout=5)
+        return (url, version, [(url, version)]) if version else (None, None, [])
+    found = discover()
+    return (found[0][0], found[0][1], found) if found else (None, None, [])
+
+
+# ---------------------------------------------------------------- Modelle auf dem Rig
+
+def full_name(name):
+    return name if ':' in name else name + ':latest'
+
+
+def tags(url):
+    return {m['name']: m for m in call(url, '/api/tags', timeout=60).get('models', [])}
+
+
+def pull(url, model, say, attempts=6, pause=60):
+    """Lädt ein Modell auf das Rig (Ollama setzt abgebrochene Downloads fort)."""
+    for attempt in range(attempts):
+        try:
+            req = urllib.request.Request(url + '/api/pull', data=json.dumps({'model': model, 'stream': True}).encode(),
+                                         headers={'Content-Type': 'application/json'})
+            last = 0.0
+            with _OPENER.open(req, timeout=1800) as r:
+                for raw in r:
+                    if not raw.strip():
+                        continue
+                    msg = json.loads(raw)
+                    if msg.get('error'):
+                        raise PullError(str(msg['error'])[:500])
+                    if msg.get('status') == 'success':
+                        return
+                    if msg.get('total') and time.monotonic() - last > 20:
+                        last = time.monotonic()
+                        say(f"{model} wird auf das Rig geladen (einmalig, kostenlos): "
+                            f"{(msg.get('completed') or 0) / 1e9:.1f} von {msg['total'] / 1e9:.1f} GB")
+            raise ConnectionError('Download ohne Abschluss beendet')
+        except PullError:
+            raise
+        except urllib.error.HTTPError as exc:
+            raise PullError(f'HTTP {exc.code}: ' + exc.read().decode('utf-8', 'replace')[:400]) from None
+        except (OSError, ConnectionError, ValueError) as exc:
+            if attempt == attempts - 1:
+                raise PullError('Download mehrfach unterbrochen: ' + str(exc)[:200]) from None
+            say(f'{model}: Download unterbrochen ({str(exc)[:80]}), neuer Versuch in {pause} s')
+            time.sleep(pause)
+
+
+def residency(url, model):
+    """Anteil des geladenen Modells im Grafikspeicher (1.0 = ganz auf den Grafikkarten) und Größe in Byte."""
+    try:
+        for m in call(url, '/api/ps', timeout=30).get('models', []):
+            if full_name(model) in (m.get('name'), m.get('model')):
+                return round(m.get('size_vram', 0) / max(1, m.get('size') or 1), 3), m.get('size')
+    except Exception:
+        pass
+    return None, None
+
+
+def unload(url, model):
+    try:
+        call(url, '/api/generate', {'model': model, 'keep_alive': 0}, timeout=120)
+    except Exception:
+        pass
+
+
+def chat(url, model, system, user, image, fmt, num_predict, timeout):
+    import base64
+    body = {'model': model, 'stream': False, 'think': False, 'keep_alive': '30m', 'format': fmt,
+            'messages': [{'role': 'system', 'content': system},
+                         {'role': 'user', 'content': user, 'images': [base64.b64encode(image).decode()]}],
+            'options': {'num_ctx': 4096, 'num_predict': num_predict, 'temperature': 0, 'top_p': .9, 'seed': 7}}
+    for _ in range(2):
+        try:
+            return call(url, '/api/chat', body, timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            text = exc.read().decode('utf-8', 'replace')[:500]
+            if exc.code == 400 and 'think' in text and 'think' in body:  # Modell ohne Denkmodus
+                body.pop('think')
+                continue
+            raise ModelFailure(f'HTTP {exc.code}: {text}') from None
+    raise ModelFailure('Anfrage abgelehnt')
+
+
+def ask(url, model, system, user, image, fmt, num_predict, timeout, say, pause=60, give_up=7200):
+    """Eine Frage; wartet bei fehlender Verbindung (Rig startet neu, WLAN, …) bis zu zwei Stunden."""
+    waited = timeouts = 0
+    while True:
+        try:
+            return chat(url, model, system, user, image, fmt, num_predict, timeout)
+        except (socket.timeout, TimeoutError):
+            timeouts += 1
+            if timeouts >= 3:
+                raise ModelFailure('Dreimal keine Antwort innerhalb der Zeitgrenze') from None
+        except urllib.error.URLError as exc:
+            if isinstance(getattr(exc, 'reason', None), (socket.timeout, TimeoutError)):
+                timeouts += 1
+                if timeouts >= 3:
+                    raise ModelFailure('Dreimal keine Antwort innerhalb der Zeitgrenze') from None
+                continue
+            if waited >= give_up:
+                raise RigGone(str(exc)[:200]) from None
+            say(f'Rig nicht erreichbar ({str(exc)[:80]}), neuer Versuch in {pause} s')
+            time.sleep(pause)
+            waited += pause
+        except OSError as exc:
+            if waited >= give_up:
+                raise RigGone(str(exc)[:200]) from None
+            say(f'Rig nicht erreichbar ({str(exc)[:80]}), neuer Versuch in {pause} s')
+            time.sleep(pause)
+            waited += pause
+
+
+def _fragen():
+    """Fragen wie auf dem Jetson (jetson/fragen.py), damit beide Wege exakt dasselbe fragen."""
+    spec = importlib.util.spec_from_file_location('af_fragen', ROOT / 'jetson' / 'fragen.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# ---------------------------------------------------------------- Aufgaben aus den Referenzseiten
+
+def _code_ident():
+    return _sha(b''.join((ROOT / 'angebote' / n).read_bytes() for n in ('pdfleser.py', 'bildpruefung.py', 'rig.py'))
+                + (ROOT / 'jetson' / 'fragen.py').read_bytes())
+
+
+def plan(state, fitz, pages=None, say=print):
+    """Aufgaben und Ausschnitte (STATE/rig/plan.json, STATE/rig/bilder/). Wird nur bei geändertem Programm neu gebaut."""
+    from .pdfleser import read_document
+    from .messlauf import find_pdf
+    d = rig_dir(state)
+    pages = pages if pages is not None else _read(REFERENCE)['seiten']
+    ident = _sha(json.dumps([VERSION, EDGE, FRAME, CONFIRMED_SAMPLE, pages, _code_ident()], sort_keys=True).encode())
+    saved = _read(d / 'plan.json')
+    if saved and saved.get('kennung') == ident and all((d / 'bilder' / f).is_file() for f in saved.get('dateien', [])):
+        return saved
+    images = d / 'bilder'
+    images.mkdir(exist_ok=True)
+    for old in images.glob('r*-*.jpg'):
+        old.unlink()
+    tasks, index, missing, names = [], {}, [], []
+    confirmed_seen = 0
+    by_pdf = {}
+    for ref in pages:
+        by_pdf.setdefault(ref['sha256'], []).append(ref)
+    for n, (sha, refs) in enumerate(by_pdf.items()):
+        path = find_pdf(state, sha)
+        if path is None:
+            missing.extend(refs)
+            continue
+        say(f'Aufgaben aus den Referenzseiten vorbereiten: Prospekt {n + 1} von {len(by_pdf)}')
+        with fitz.open(path) as doc:
+            for ref in refs:
+                if not 1 <= ref['seite'] <= len(doc):
+                    missing.append(ref)
+                    continue
+                result = read_document(doc, [ref['seite']], ref['haendler'])
+                page = doc[ref['seite'] - 1]
+                pw, ph = page.rect.width, page.rect.height
+                for offer in result['seiten'][0]['angebote']:
+                    if offer.get('varianten') or not offer.get('text_box') or not offer.get('kandidaten') \
+                            or 'preis_und_name_in_einer_zeile' in offer['pruefungen']:
+                        continue
+                    confirmed = offer['status'] == 'bestaetigt'
+                    if confirmed:
+                        confirmed_seen += 1
+                        if confirmed_seen % CONFIRMED_SAMPLE:
+                            continue
+                    tid = f'r{len(tasks):04d}'
+                    seed = f"{ref['haendler']}|{ref['seite']}|{offer['preis_cent']}|{offer['name']}"
+                    which = {id(c): i for i, c in enumerate(offer['kandidaten'])}
+                    texts = B._order(offer['kandidaten'], seed)
+                    prices = B._order(offer.get('preis_kandidaten') or [{'cents': offer['preis_cent'], 'box': offer['preis_box'], 'eigen': True}], seed)
+                    p_img = B.crop(fitz, page, B.region(offer['preis_box'], [c['box'] for c in offer['kandidaten']], pw, ph), offer['preis_box'],
+                                   edge=EDGE, frame=FRAME)
+                    n_img = B.crop(fitz, page, B.region(offer['text_box'], [c['box'] for c in prices], pw, ph), offer['text_box'],
+                                   edge=EDGE, frame=FRAME)
+                    (images / (tid + '-p.jpg')).write_bytes(p_img)
+                    (images / (tid + '-n.jpg')).write_bytes(n_img)
+                    names += [tid + '-p.jpg', tid + '-n.jpg']
+
+                    def choice(qid, order):
+                        opts = B._options(order, lambda x: x['text'])
+                        return {'id': qid, 'art': 'preis', 'bild': tid + '-p.jpg', 'sha256': _sha(p_img), 'runde': 0,
+                                'optionen': [{'key': o['key'], 'text': o['text']} for o in opts],
+                                'erwartet': next(o['key'] for o in opts if o['eigen']),
+                                'kandidat': {B.LETTERS[i]: which[id(x)] for i, x in enumerate(order)}}
+                    questions = [choice('p1', texts)]
+                    if len(texts) > 1 and not confirmed:
+                        questions.append(choice('p2', texts[1:] + texts[:1]))
+                    by_price = B._options(prices, lambda x: B.euro(x['cents']))
+                    questions.append({'id': 'n1', 'art': 'name', 'bild': tid + '-n.jpg', 'sha256': _sha(n_img), 'runde': 0,
+                                      'optionen': [{'key': o['key'], 'text': o['text']} for o in by_price],
+                                      'erwartet': next(o['key'] for o in by_price if o['eigen']),
+                                      'preis': {B.LETTERS[i]: x['cents'] for i, x in enumerate(prices)}})
+                    if not confirmed:
+                        questions.append({'id': 'l1', 'art': 'lesen', 'bild': tid + '-p.jpg', 'sha256': _sha(p_img), 'runde': 0,
+                                          'optionen': [], 'erwartet': None})
+                    tasks.append({'id': tid, 'weiter': 'nie', 'fragen': questions})
+                    index[tid] = {'referenz': ref.get('referenz'), 'haendler': ref['haendler'], 'seite': ref['seite'], 'sha256': sha,
+                                  'preis_cent': offer['preis_cent'], 'app_preis_cent': offer.get('app_preis_cent'),
+                                  'artikel': offer['name'], 'beschreibung': offer.get('beschreibung') or '',
+                                  'status': offer['status'], 'gruende': offer.get('gruende', []),
+                                  'kandidaten': [c['text'] for c in offer['kandidaten']],
+                                  'eigener_kandidat': next(i for i, c in enumerate(offer['kandidaten']) if c['eigen'])}
+    # Offene Zeilen zuerst (sie entscheiden über die Regel), die bestätigte Stichprobe danach
+    tasks.sort(key=lambda t: index[t['id']]['status'] == 'bestaetigt')
+    job = {'version': VERSION, 'kennung': ident, 'edge': EDGE, 'erstellt': time.time(), 'tasks': tasks, 'index': index,
+           'fehlende_seiten': missing, 'dateien': names}
+    _write(d / 'plan.json', job)
+    return job
+
+
+# ---------------------------------------------------------------- Messung
+
+def _answers_path(d, model):
+    return d / 'antworten' / (re.sub(r'[^A-Za-z0-9._-]', '_', model) + '.jsonl')
+
+
+def load_answers(d, model):
+    out = {}
+    path = _answers_path(d, model)
+    if path.is_file():
+        for line in path.read_text(encoding='utf-8').splitlines():
+            try:
+                a = json.loads(line)
+                out[a['key']] = a
+            except (ValueError, KeyError, TypeError):
+                continue  # abgebrochene letzte Zeile
+    return out
+
+
+def key_of(digest, task, q, system, user):
+    return _sha(json.dumps([VERSION, digest, task['id'], q['id'], q['sha256'], system, user], sort_keys=True).encode())
+
+
+def ensure_model(state, url, model, say):
+    """Modell vorhanden oder laden. Reicht der Speicherplatz des Rigs nicht, werden fertig gemessene Modelle, die diese
+    Messung selbst geladen hat, wieder entfernt (nie vom Benutzer geladene)."""
+    d = rig_dir(state)
+    have = tags(url)
+    if full_name(model) in have:
+        return have[full_name(model)]
+    try:
+        pull(url, model, say)
+    except PullError as exc:
+        if not re.search(r'space|disk|speicher', str(exc), re.I):
+            raise
+        states = _read(d / 'modelle.json', {}) or {}
+        victims = [m for m in (_read(d / 'gezogen.json', []) or []) if m != model and states.get(m, {}).get('zustand') in ('fertig', 'abgebrochen')]
+        if not victims:
+            raise
+        for m in victims:
+            say(f'Speicherplatz auf dem Rig knapp: entferne das bereits gemessene Modell {m}')
+            try:
+                call(url, '/api/delete', {'model': m}, method='DELETE', timeout=120)
+            except Exception:
+                pass
+            states.setdefault(m, {})['entfernt'] = time.time()
+        _write(d / 'modelle.json', states)
+        pull(url, model, say)
+    pulled = _read(d / 'gezogen.json', []) or []
+    if model not in pulled:
+        _write(d / 'gezogen.json', pulled + [model])
+    have = tags(url)
+    if full_name(model) not in have:
+        raise PullError('Modell nach dem Laden nicht in der Liste des Rigs')
+    return have[full_name(model)]
+
+
+def measure_model(state, url, model, job, say, evaluate_every=100):
+    """Stellt alle Fragen an ein Modell. Liefert die Kennzahlen (Grafikspeicher, Sekunden je Antwort, Zustand)."""
+    F = _fragen()
+    d = rig_dir(state)
+    states = _read(d / 'modelle.json', {}) or {}
+    info = states.get(model, {})
+    if info.get('zustand') in ('fertig', 'abgebrochen') and info.get('plan') == job['kennung']:
+        return info
+    meta = ensure_model(state, url, model, say)
+    digest = meta.get('digest', '')
+    info = {'zustand': 'laeuft', 'plan': job['kennung'], 'digest': digest, 'groesse_gb': round((meta.get('size') or 0) / 1e9, 1),
+            'parameter': (meta.get('details') or {}).get('parameter_size'), 'quantisierung': (meta.get('details') or {}).get('quantization_level')}
+    states[model] = info
+    _write(d / 'modelle.json', states)
+    done = load_answers(d, model)
+    todo = [(t, q) for t in job['tasks'] for q in t['fragen']]
+    total = len(todo)
+    path = _answers_path(d, model)
+    path.parent.mkdir(exist_ok=True)
+    times, failures, new, last_say = [], 0, 0, 0.0
+    with path.open('a', encoding='utf-8') as out:
+        for n, (t, q) in enumerate(todo):
+            system, user = F.SYSTEM[q['art']], F.question(q)
+            key = key_of(digest, t, q, system, user)
+            if key in done:
+                continue
+            image = (d / 'bilder' / q['bild']).read_bytes()
+            first = new == 0
+            started = time.monotonic()
+            record = {'key': key, 'aufgabe': t['id'], 'frage': q['id'], 'modell': model, 'digest': digest}
+            try:
+                reply = ask(url, model, system, user, image, F.schema(q), 80 if q['art'] in F.FREE else 24, 3600 if first else 900, say)
+                failures = 0
+            except ModelFailure as exc:
+                failures += 1
+                if failures >= 5 or first:
+                    info.update(zustand='abgebrochen', grund=str(exc)[:400])
+                    break
+                reply = None
+                record.update(status='invalid_reply', antwort=None, fehler=str(exc)[:300])
+            seconds = time.monotonic() - started
+            if reply is not None:
+                content = (reply.get('message') or {}).get('content', '')
+                record['stats'] = {k: reply.get(k) for k in ('total_duration', 'load_duration', 'prompt_eval_count', 'eval_count')}
+                try:
+                    record.update(status='observed', antwort=F.parse(content, q))
+                except (ValueError, TypeError, KeyError) as exc:
+                    record.update(status='invalid_reply', antwort=None, fehler=str(exc)[:200], roh=content[:300])
+            record['sekunden'] = round(seconds, 1)
+            out.write(json.dumps(record, ensure_ascii=False) + '\n')
+            out.flush()
+            done[key] = record
+            new += 1
+            if first:
+                info['erste_antwort_sekunden'] = round(seconds)
+                info['im_grafikspeicher'], size = residency(url, model)
+                if size:
+                    info['geladen_gb'] = round(size / 1e9, 1)
+                if info['im_grafikspeicher'] is not None and info['im_grafikspeicher'] < .5:
+                    # Mehr als die Hälfte auf der CPU: mit 8 GB RAM und schwacher CPU sinnlos langsam (Treiber? zu groß?)
+                    info.update(zustand='abgebrochen', grund=f"nur {round(100 * info['im_grafikspeicher'])} % im Grafikspeicher "
+                                                              '(Rest auf der CPU) – Grafiktreiber prüfen oder Modell zu groß')
+                    break
+            else:
+                times.append(seconds)
+                info['sekunden_je_antwort'] = round(sorted(times)[len(times) // 2], 1)
+            if len(times) == 10 and info['sekunden_je_antwort'] > TOO_SLOW:
+                info.update(zustand='abgebrochen', grund=f"zu langsam ({info['sekunden_je_antwort']:.0f} s je Antwort; "
+                                                          f"Anteil im Grafikspeicher {info.get('im_grafikspeicher')})")
+                break
+            if time.monotonic() - last_say > 10:
+                last_say = time.monotonic()
+                pace = info.get('sekunden_je_antwort') or round(seconds)
+                status(state, 'messen', f'{model}: {n + 1} von {total} Fragen beantwortet · {pace} s je Antwort · '
+                                        f'noch etwa {(total - n - 1) * pace / 3600:.1f} h für dieses Modell',
+                       modell=model, fortschritt={'done': n + 1, 'total': total})
+            if new % evaluate_every == 0:
+                states[model] = info
+                _write(d / 'modelle.json', states)
+                evaluate(state)
+    if info['zustand'] == 'laeuft':
+        info['zustand'] = 'fertig'
+    info['antworten'] = sum(1 for a in done.values() if a.get('status') == 'observed')
+    states = _read(d / 'modelle.json', {}) or {}
+    states[model] = info
+    _write(d / 'modelle.json', states)
+    return info
+
+
+def models_from(env):
+    return [m.strip() for m in (env.get('AF_RIG_MODELLE') or ','.join(MODELS)).split(',') if m.strip()]
+
+
+def main(state, load_fitz, env=None):
+    """Ganze Messung; True, wenn alle Modelle durch sind. Bricht nie die Wochentabelle ab."""
+    env = os.environ if env is None else env
+    d = rig_dir(state)
+    say = lambda text: status(state, 'messen', text)  # noqa: E731
+    status(state, 'suche', 'Rig im Heimnetz suchen (Ollama, Port 11434)')
+    deadline = time.monotonic() + float(env.get('AF_RIG_WARTEN_STUNDEN') or 24) * 3600
+    while True:
+        url, version, found = find_rig(env)
+        if url:
+            break
+        if time.monotonic() >= deadline:
+            status(state, 'fehler', 'Kein Rig gefunden. Startblock erneut ausführen, sobald das Rig läuft.', rig=None, gefunden=[])
+            return False
+        # Der Pi darf vor dem Rig gestartet werden: weiter suchen, bis es erreichbar ist.
+        status(state, 'suche', 'Rig noch nicht erreichbar – suche alle 2 Minuten weiter. Auf dem Rig: Ollama gestartet, '
+                               '„Expose Ollama to the network“ bzw. OLLAMA_HOST=0.0.0.0, Port 11434 in der Windows-Firewall frei?')
+        time.sleep(float(env.get('AF_RIG_SUCHPAUSE') or 120))
+    status(state, 'gefunden', f'Rig gefunden: {url} (Ollama {version})', rig=url, ollama=version, gefunden=found)
+    job = plan(state, load_fitz(), say=lambda text: status(state, 'vorbereiten', text))
+    if not job['tasks']:
+        status(state, 'fehler', 'Keine der Referenzseiten liegt im Prospektarchiv des Pi.')
+        return False
+    questions = sum(len(t['fragen']) for t in job['tasks'])
+    status(state, 'vorbereitet', f"{len(job['tasks'])} Angebote, {questions} Fragen je Modell "
+                                 f"({len(job['fehlende_seiten'])} Referenzseiten fehlen im Archiv)")
+    models = models_from(env)
+    for model in models:
+        try:
+            info = measure_model(state, url, model, job, say)
+            if info.get('zustand') == 'abgebrochen':
+                say(f"{model}: abgebrochen – {info.get('grund')}")
+        except PullError as exc:
+            states = _read(d / 'modelle.json', {}) or {}
+            states[model] = {'zustand': 'nicht_geladen', 'grund': str(exc)[:400], 'plan': job['kennung']}
+            _write(d / 'modelle.json', states)
+            say(f'{model}: nicht geladen – {str(exc)[:160]}')
+        except RigGone as exc:
+            evaluate(state)
+            status(state, 'pausiert', f'Rig seit zwei Stunden nicht erreichbar ({str(exc)[:100]}). Startblock erneut ausführen '
+                                      'setzt die Messung fort; gespeicherte Antworten bleiben erhalten.')
+            return False
+        finally:
+            unload(url, model)
+        evaluate(state)
+    result = evaluate(state)
+    status(state, 'fertig', 'Messung fertig. ' + (result or {}).get('kurz', '') + ' Bitte die Kurzdiagnose schicken.')
+    return True
+
+
+# ---------------------------------------------------------------- Auswertung gegen die Referenz
+
+STOP = {'je', 'oder', 'und', 'versch', 'sorten', 'mit', 'der', 'die', 'das', 'den', 'für', 'aus', 'von', 'vom', 'im', 'in', 'ca', 'stück',
+        'packung', 'pckg', 'kg', 'ml', 'fl', 'st', 'ein', 'eine', 'auf', 'zum', 'zur', 'bzw', 'z', 'b'}
+
+
+def norm(text):  # wie pruefstand/pdf_messung.norm
+    return re.sub(r'\s+', ' ', re.sub(r'[*¹²³“„»«"]', '', text.casefold().replace('\xad', ''))).replace('- ', '-')
+
+
+def _tokens(text):
+    return [t for t in re.findall(r'[a-zäöüß0-9]+', norm(text)) if len(t) >= 3 and t not in STOP]
+
+
+def pick(answer, candidates, minimum=.34, margin=.15):
+    """Welche Beschreibung hat das Modell frei gelesen? (wie pruefstand/messlauf_auswertung.pick)"""
+    def score(c):
+        a, cn = _tokens(answer), norm(c)
+        ct = [t for t in _tokens(c) if len(t) >= 4]
+        return sum(1 for t in a if t in cn or any(x in t for x in ct)) / len(a) if a else 0.0
+    s = sorted(((score(c), i) for i, c in enumerate(candidates)), reverse=True)
+    if not s or s[0][0] < minimum or (len(s) > 1 and s[0][0] - s[1][0] < margin):
+        return None
+    return s[0][1]
+
+
+def upper_bound(k, n, conf=.95):
+    """Einseitige obere Grenze der Fehlerquote (Clopper-Pearson) bei k Fehlern in n Fällen."""
+    if n <= 0 or k >= n:
+        return 1.0
+
+    def cdf(p):
+        return sum(math.exp(math.lgamma(n + 1) - math.lgamma(i + 1) - math.lgamma(n - i + 1) + i * math.log(p) + (n - i) * math.log1p(-p))
+                   for i in range(k + 1))
+    lo, hi = k / n, 1.0
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        if cdf(mid) > 1 - conf:
+            lo = mid
+        else:
+            hi = mid
+    return hi
+
+
+def _reference_offers(index):
+    refs, out = {}, {}
+    for info in index.values():
+        name = info.get('referenz')
+        if name and name not in refs:
+            refs[name] = _read(ROOT / 'pruefstand' / name, {}) or {}
+    for name, data in refs.items():
+        for page in data.get('seiten', []):
+            out.setdefault((name, page['haendler'], page['seite']), []).extend(o for o in page['angebote'] if not o.get('sammel'))
+    return out
+
+
+def truth(info, offers):
+    """Richtigkeit der eigenen Zuordnung, jeder Alternative (gleicher Preis) und die richtigen Preise der eigenen Beschreibung."""
+    def matches(text):
+        t = norm(text)
+        return [o for o in offers if all(w in t for w in norm(o['name']).split())]
+    prices = (info['preis_cent'], info.get('app_preis_cent'))
+    own = matches(info['artikel'] + ' ' + info['beschreibung'])
+    own_ok = any(o['preis'] in prices for o in own)
+    alt = [own_ok if i == info['eigener_kandidat'] else any(o['preis'] in prices for o in matches(c)) for i, c in enumerate(info['kandidaten'])]
+    right_prices = {o['preis'] for o in own} | {o['app'] for o in own if o.get('app')}
+    return own_ok, alt, right_prices
+
+
+def judge(q, answer, info, alt, right_prices):
+    """'richtig' / 'falsch' / 'unklar' (freie Antwort keiner Beschreibung zuzuordnen) / 'ungueltig'."""
+    if answer is None:
+        return 'ungueltig'
+    own = info['eigener_kandidat']
+    if q['art'] == 'preis':
+        if answer == 'X':
+            return 'falsch' if any(alt) else 'richtig'
+        if alt[own]:  # Zuordnung der Textebene richtig: ein Nachbar mit zufällig gleichem Preis zählt nicht als Treffer
+            return 'richtig' if q['kandidat'][answer] == own else 'falsch'
+        return 'richtig' if alt[q['kandidat'][answer]] else 'falsch'
+    if q['art'] == 'name':
+        if answer == 'X':
+            return 'falsch' if set(q['preis'].values()) & right_prices else 'richtig'
+        if q['preis'][q['erwartet']] in right_prices:
+            return 'richtig' if answer == q['erwartet'] else 'falsch'
+        return 'richtig' if q['preis'][answer] in right_prices else 'falsch'
+    p = pick(answer, info['kandidaten'])
+    return 'unklar' if p is None else ('richtig' if alt[p] else 'falsch')
+
+
+def _own(q, answer, info):
+    if answer is None:
+        return False
+    if q['art'] == 'lesen':
+        return pick(answer, info['kandidaten']) == info['eigener_kandidat']
+    return answer == q['erwartet']
+
+
+def evaluate(state):
+    d = rig_dir(state)
+    job = _read(d / 'plan.json')
+    if not job:
+        return None
+    index, tasks = job['index'], {t['id']: t for t in job['tasks']}
+    offers = _reference_offers(index)
+    facts = {}
+    for tid, info in index.items():
+        own_ok, alt, right_prices = truth(info, offers.get((info.get('referenz'), info['haendler'], info['seite']), []))
+        facts[tid] = (own_ok, alt, right_prices)
+    open_ids = [tid for tid in index if index[tid]['status'] != 'bestaetigt']
+    open_right = sum(1 for tid in open_ids if facts[tid][0])
+    states = _read(d / 'modelle.json', {}) or {}
+    answered = {}
+    for model in list(states) + [m for m in MODELS if m not in states]:
+        got = load_answers(d, model)
+        if got:
+            answered[model] = {(a['aufgabe'], a['frage']): a for a in got.values()}
+    report = {'stand': time.time(), 'aufgaben': len(index), 'offen': len(open_ids), 'offen_richtig': open_right,
+              'offen_falsch': len(open_ids) - open_right, 'fehlende_seiten': len(job.get('fehlende_seiten', [])), 'modelle': {}, 'paare': {}}
+    lines = [f"Rig-Messung · {len(index)} Angebote auf {len({(i['sha256'], i['seite']) for i in index.values()})} Referenzseiten"
+             f" ({report['fehlende_seiten']} Seiten fehlen im Archiv des Pi)",
+             f"Offene Zeilen (ohne Rechenprobe): {len(open_ids)}, davon laut Referenz richtig zugeordnet {open_right}, falsch {len(open_ids) - open_right}",
+             '']
+
+    def answer_of(model, tid, qid):
+        a = answered[model].get((tid, qid))
+        return None if not a or a.get('status') != 'observed' else a.get('antwort')
+
+    def rule_ok(model, tid, qids):
+        task = tasks[tid]
+        need = [q for q in task['fragen'] if q['id'] in qids]
+        return bool(need) and all(_own(q, answer_of(model, tid, q['id']), index[tid]) for q in need)
+
+    def complete(model, tid):
+        return all((tid, q['id']) in answered[model] for q in tasks[tid]['fragen'])
+
+    best = None
+    for model, got in answered.items():
+        info = states.get(model, {})
+        per_q = {}
+        for tid, task in tasks.items():
+            group = 'offen' if index[tid]['status'] != 'bestaetigt' else 'bestaetigt'
+            for q in task['fragen']:
+                if (tid, q['id']) not in got:
+                    continue
+                v = judge(q, answer_of(model, tid, q['id']), index[tid], facts[tid][1], facts[tid][2])
+                per_q.setdefault(f"{q['id']}_{group}", {}).setdefault(v, 0)
+                per_q[f"{q['id']}_{group}"][v] += 1
+        rules = {}
+        done_open = [tid for tid in open_ids if complete(model, tid)]
+        for name, qids in (('p1+p2+n1', ('p1', 'p2', 'n1')), ('p1+p2+n1+l1', ('p1', 'p2', 'n1', 'l1')), ('p1+p2', ('p1', 'p2'))):
+            ok = sum(1 for tid in done_open if facts[tid][0] and rule_ok(model, tid, qids))
+            bad = sum(1 for tid in done_open if not facts[tid][0] and rule_ok(model, tid, qids))
+            right = sum(1 for tid in done_open if facts[tid][0])
+            rules[name] = {'bestaetigt_richtig': ok, 'richtige_zeilen': right, 'bestaetigt_falsch': bad,
+                           'falsche_zeilen': len(done_open) - right, 'fehlerquote': round(bad / max(1, ok + bad), 4),
+                           'fehlerquote_obergrenze_95': round(upper_bound(bad, ok + bad), 4)}
+        # Korrekturvorschläge: p1 und p2 wählen übereinstimmend dieselbe andere Beschreibung. Auf einer richtigen Zeile
+        # ist jeder Vorschlag schädlich (die richtige Zeile ginge verloren), auch wenn der Nachbar zufällig gleich viel kostet.
+        fix_ok = fix_bad = fix_harm = 0
+        for tid in done_open:
+            qs = {q['id']: q for q in tasks[tid]['fragen']}
+            if 'p2' not in qs:
+                continue
+            a1, a2 = answer_of(model, tid, 'p1'), answer_of(model, tid, 'p2')
+            if a1 in (None, 'X') or a2 in (None, 'X'):
+                continue
+            j1, j2 = qs['p1']['kandidat'][a1], qs['p2']['kandidat'][a2]
+            if j1 == j2 != index[tid]['eigener_kandidat']:
+                if facts[tid][0]:
+                    fix_harm += 1
+                elif facts[tid][1][j1]:
+                    fix_ok += 1
+                else:
+                    fix_bad += 1
+        # Ausblenden wahrscheinlicher Zeilen bei Widerspruch (p1 oder p2 wählt etwas anderes)
+        hide_right = hide_wrong = 0
+        for tid in done_open:
+            if index[tid]['status'] != 'wahrscheinlich':
+                continue
+            if any(answer_of(model, tid, qid) not in (None, q['erwartet']) for q in tasks[tid]['fragen'] for qid in (q['id'],) if q['art'] == 'preis'):
+                if facts[tid][0]:
+                    hide_right += 1
+                else:
+                    hide_wrong += 1
+        report['modelle'][model] = {'zustand': info.get('zustand'), 'grund': info.get('grund'), 'antworten': len(got),
+                                    'offene_zeilen_fertig': len(done_open), 'sekunden_je_antwort': info.get('sekunden_je_antwort'),
+                                    'im_grafikspeicher': info.get('im_grafikspeicher'), 'geladen_gb': info.get('geladen_gb'),
+                                    'fragen': per_q, 'regeln': rules,
+                                    'korrektur': {'richtig': fix_ok, 'falsch': fix_bad, 'auf_richtiger_zeile': fix_harm},
+                                    'ausblenden_wahrscheinlich': {'richtige_zeilen_verloren': hide_right, 'falsche_zeilen_ausgeblendet': hide_wrong}}
+        r = rules['p1+p2+n1']
+        acc = lambda k: (lambda c: f"{100 * c.get('richtig', 0) / max(1, sum(c.values())):.1f} %" if c else '–')(per_q.get(k, {}))  # noqa: E731
+        lines += [f"{model}  [{info.get('zustand') or '?'}{' – ' + info['grund'] if info.get('grund') else ''}]",
+                  f"  {len(got)} Antworten · {'?' if info.get('sekunden_je_antwort') is None else info['sekunden_je_antwort']} s je Antwort"
+                  f" (erste mit Laden {info.get('erste_antwort_sekunden', '?')} s) · im Grafikspeicher: "
+                  f"{'?' if info.get('im_grafikspeicher') is None else str(round(100 * info['im_grafikspeicher'])) + ' %'}",
+                  f"  Treffer offene Zeilen: p1 {acc('p1_offen')} · p2 {acc('p2_offen')} · n1 {acc('n1_offen')} · l1 {acc('l1_offen')}"
+                  f" · bestätigte Stichprobe: p1 {acc('p1_bestaetigt')} · n1 {acc('n1_bestaetigt')}"]
+        for name, x in rules.items():
+            lines.append(f"  Regel {name:12} bestätigt {x['bestaetigt_richtig']} von {x['richtige_zeilen']} richtigen offenen Zeilen, "
+                         f"fälschlich {x['bestaetigt_falsch']} von {x['falsche_zeilen']} falschen · Fehlerquote {100 * x['fehlerquote']:.2f} % "
+                         f"(95-%-Obergrenze {100 * x['fehlerquote_obergrenze_95']:.1f} %)")
+        lines += [f"  Korrekturvorschläge (p1 und p2 einig auf andere Beschreibung): auf falschen Zeilen {fix_ok} richtig, {fix_bad} falsch;"
+                  f" auf richtigen Zeilen {fix_harm} (schädlich; zugleich Schätzung, wie oft p1+p2 eine falsche Zuordnung"
+                  f" bestätigen würden: {100 * fix_harm / max(1, len([t for t in done_open if facts[t][0]])):.1f} %)",
+                  f"  Wahrscheinliche Zeilen mit Widerspruch: {hide_wrong} falsche zu Recht ausgeblendet, {hide_right} richtige verloren", '']
+        if len(done_open) >= .9 * len(open_ids) and (best is None or (r['fehlerquote_obergrenze_95'], -r['bestaetigt_richtig']) < best[1]):
+            best = (model, (r['fehlerquote_obergrenze_95'], -r['bestaetigt_richtig']))
+    names = list(answered)
+    for i, m1 in enumerate(names):
+        for m2 in names[i + 1:]:
+            both = [tid for tid in open_ids if complete(m1, tid) and complete(m2, tid)]
+            if not both:
+                continue
+            ok = sum(1 for tid in both if facts[tid][0] and rule_ok(m1, tid, ('p1', 'p2', 'n1')) and rule_ok(m2, tid, ('p1', 'p2', 'n1')))
+            bad = sum(1 for tid in both if not facts[tid][0] and rule_ok(m1, tid, ('p1', 'p2', 'n1')) and rule_ok(m2, tid, ('p1', 'p2', 'n1')))
+            right = sum(1 for tid in both if facts[tid][0])
+            report['paare'][f'{m1} + {m2}'] = {'bestaetigt_richtig': ok, 'richtige_zeilen': right, 'bestaetigt_falsch': bad,
+                                               'falsche_zeilen': len(both) - right, 'fehlerquote_obergrenze_95': round(upper_bound(bad, ok + bad), 4)}
+            lines.append(f"Paar {m1} + {m2}: bestätigt {ok} von {right} richtigen, fälschlich {bad} von {len(both) - right} falschen "
+                         f"(95-%-Obergrenze {100 * upper_bound(bad, ok + bad):.1f} %)")
+    if best:
+        r = report['modelle'][best[0]]['regeln']['p1+p2+n1']
+        report['kurz'] = (f"Bestes Einzelmodell {best[0]}: {r['bestaetigt_richtig']} von {r['richtige_zeilen']} richtigen offenen Zeilen bestätigt, "
+                          f"{r['bestaetigt_falsch']} falsch bestätigt.")
+    _write(d / 'auswertung.json', report)
+    B._atomic(d / 'auswertung.txt', '\n'.join(lines) + '\n')
+    return report

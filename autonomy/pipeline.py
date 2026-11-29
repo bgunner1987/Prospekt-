@@ -270,12 +270,15 @@ def bundle(state,root=None,code_root=None,full=False):
                   'verwendete-seiten.json','archiv/letzter-abruf.json','archiv/abrufprotokoll.json','archiv/index.json',
                   'angebote.csv','angebotsdichte.json','prospektart.json','quellen-eigene.json',
                   'angebotstabelle.csv','angebotstabelle-alle.csv','angebotstabelle.json','messlauf-plan.json','angebotstabelle-fehler.json','bildpruefung-plan.json','bildpruefung-fehler.json',
-                  'auftrag-id.json','vision-evidence/bericht.json'):
+                  'auftrag-id.json','vision-evidence/bericht.json','rig/status.json','rig/auswertung.txt','rig/auswertung.json',
+                  'rig/modelle.json','rig/gezogen.json','rig/plan.json'):
             p=state/n
             if p.is_file():add(p,n)
         for p in sorted(state.glob('*.log'))+sorted((state/'archiv').glob('*.log')):
             if p.is_file() and not p.is_symlink():tail(p,'protokolle/'+str(p.relative_to(state)))
         for p in sorted((state/'fruehere-laeufe').glob('*/archivierung.json')):add(p,str(p.relative_to(state)))
+        for p in sorted((state/'rig'/'antworten').glob('*.jsonl')):
+            if p.is_file() and not p.is_symlink():add(p,str(p.relative_to(state)))
         images=0
         for p in sorted((state/'input').glob('*.jpg'),key=lambda q:(len(q.name),q.name)):
             # Seitenbilder bis zum Budget (kleine Läufe vollständig); alle übrigen nur in der Vollversion.

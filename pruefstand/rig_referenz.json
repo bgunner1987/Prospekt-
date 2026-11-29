@@ -1,0 +1,1173 @@
+{
+ "beschreibung": "Alle von Hand geprüften Referenzseiten (pruefstand/pdf_referenz*.json) mit SHA-256 des Original-PDFs; der Pi sucht sie in seinem Prospektarchiv. Für die Rig-Messung der Bildmodelle.",
+ "seiten": [
+  {
+   "referenz": "pdf_referenz.json",
+   "haendler": "Kaufland",
+   "seite": 21,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 10
+  },
+  {
+   "referenz": "pdf_referenz.json",
+   "haendler": "Kaufland",
+   "seite": 11,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 11
+  },
+  {
+   "referenz": "pdf_referenz.json",
+   "haendler": "Kaufland",
+   "seite": 42,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 12
+  },
+  {
+   "referenz": "pdf_referenz.json",
+   "haendler": "EDEKA",
+   "seite": 15,
+   "sha256": "11f8b031973201f01f46fc1d39cb0e9328e39cbead49529ab4d566b1ba083d80",
+   "datei": "EDEKA-29.pdf",
+   "angebote": 7
+  },
+  {
+   "referenz": "pdf_referenz.json",
+   "haendler": "EDEKA",
+   "seite": 22,
+   "sha256": "11f8b031973201f01f46fc1d39cb0e9328e39cbead49529ab4d566b1ba083d80",
+   "datei": "EDEKA-29.pdf",
+   "angebote": 3
+  },
+  {
+   "referenz": "pdf_referenz.json",
+   "haendler": "EDEKA",
+   "seite": 4,
+   "sha256": "11f8b031973201f01f46fc1d39cb0e9328e39cbead49529ab4d566b1ba083d80",
+   "datei": "EDEKA-29.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz.json",
+   "haendler": "REWE",
+   "seite": 18,
+   "sha256": "5634a4e63346d4816e5d9494712349873bdc10d5c599ff513e1d24d58048b3b5",
+   "datei": "REWE-34.pdf",
+   "angebote": 17
+  },
+  {
+   "referenz": "pdf_referenz.json",
+   "haendler": "REWE",
+   "seite": 9,
+   "sha256": "5634a4e63346d4816e5d9494712349873bdc10d5c599ff513e1d24d58048b3b5",
+   "datei": "REWE-34.pdf",
+   "angebote": 13
+  },
+  {
+   "referenz": "pdf_referenz.json",
+   "haendler": "REWE",
+   "seite": 5,
+   "sha256": "5634a4e63346d4816e5d9494712349873bdc10d5c599ff513e1d24d58048b3b5",
+   "datei": "REWE-34.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz.json",
+   "haendler": "PENNY",
+   "seite": 13,
+   "sha256": "ecbd8ad3096b878fa043d16b358c715cf4353a134f4430692519f19fc56021cc",
+   "datei": "PENNY-50.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz.json",
+   "haendler": "PENNY",
+   "seite": 38,
+   "sha256": "ecbd8ad3096b878fa043d16b358c715cf4353a134f4430692519f19fc56021cc",
+   "datei": "PENNY-50.pdf",
+   "angebote": 13
+  },
+  {
+   "referenz": "pdf_referenz.json",
+   "haendler": "PENNY",
+   "seite": 19,
+   "sha256": "ecbd8ad3096b878fa043d16b358c715cf4353a134f4430692519f19fc56021cc",
+   "datei": "PENNY-50.pdf",
+   "angebote": 10
+  },
+  {
+   "referenz": "pdf_referenz.json",
+   "haendler": "Lidl",
+   "seite": 22,
+   "sha256": "d0068818764abbb0113a51a26c6be4a687761117e688edccb7c754c5823de4f0",
+   "datei": "Lidl-43.pdf",
+   "angebote": 3
+  },
+  {
+   "referenz": "pdf_referenz.json",
+   "haendler": "Lidl",
+   "seite": 11,
+   "sha256": "d0068818764abbb0113a51a26c6be4a687761117e688edccb7c754c5823de4f0",
+   "datei": "Lidl-43.pdf",
+   "angebote": 6
+  },
+  {
+   "referenz": "pdf_referenz.json",
+   "haendler": "Lidl",
+   "seite": 33,
+   "sha256": "d0068818764abbb0113a51a26c6be4a687761117e688edccb7c754c5823de4f0",
+   "datei": "Lidl-43.pdf",
+   "angebote": 4
+  },
+  {
+   "referenz": "pdf_referenz_zurueckgehalten.json",
+   "haendler": "REWE",
+   "seite": 22,
+   "sha256": "5634a4e63346d4816e5d9494712349873bdc10d5c599ff513e1d24d58048b3b5",
+   "datei": "REWE-34.pdf",
+   "angebote": 12
+  },
+  {
+   "referenz": "pdf_referenz_zurueckgehalten.json",
+   "haendler": "REWE",
+   "seite": 30,
+   "sha256": "5634a4e63346d4816e5d9494712349873bdc10d5c599ff513e1d24d58048b3b5",
+   "datei": "REWE-34.pdf",
+   "angebote": 4
+  },
+  {
+   "referenz": "pdf_referenz_zurueckgehalten.json",
+   "haendler": "PENNY",
+   "seite": 44,
+   "sha256": "ecbd8ad3096b878fa043d16b358c715cf4353a134f4430692519f19fc56021cc",
+   "datei": "PENNY-50.pdf",
+   "angebote": 6
+  },
+  {
+   "referenz": "pdf_referenz_zurueckgehalten.json",
+   "haendler": "PENNY",
+   "seite": 4,
+   "sha256": "ecbd8ad3096b878fa043d16b358c715cf4353a134f4430692519f19fc56021cc",
+   "datei": "PENNY-50.pdf",
+   "angebote": 7
+  },
+  {
+   "referenz": "pdf_referenz_zurueckgehalten.json",
+   "haendler": "EDEKA",
+   "seite": 11,
+   "sha256": "11f8b031973201f01f46fc1d39cb0e9328e39cbead49529ab4d566b1ba083d80",
+   "datei": "EDEKA-29.pdf",
+   "angebote": 10
+  },
+  {
+   "referenz": "pdf_referenz_zurueckgehalten.json",
+   "haendler": "EDEKA",
+   "seite": 19,
+   "sha256": "11f8b031973201f01f46fc1d39cb0e9328e39cbead49529ab4d566b1ba083d80",
+   "datei": "EDEKA-29.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_zurueckgehalten.json",
+   "haendler": "Kaufland",
+   "seite": 31,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 12
+  },
+  {
+   "referenz": "pdf_referenz_zurueckgehalten.json",
+   "haendler": "Kaufland",
+   "seite": 52,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 6
+  },
+  {
+   "referenz": "pdf_referenz_zurueckgehalten.json",
+   "haendler": "Lidl",
+   "seite": 6,
+   "sha256": "d0068818764abbb0113a51a26c6be4a687761117e688edccb7c754c5823de4f0",
+   "datei": "Lidl-43.pdf",
+   "angebote": 6
+  },
+  {
+   "referenz": "pdf_referenz_zurueckgehalten.json",
+   "haendler": "Lidl",
+   "seite": 17,
+   "sha256": "d0068818764abbb0113a51a26c6be4a687761117e688edccb7c754c5823de4f0",
+   "datei": "Lidl-43.pdf",
+   "angebote": 7
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48.json",
+   "haendler": "ALDI_NORD",
+   "seite": 12,
+   "sha256": "1bf507a54ae0c5e74c0884abf76613df70299f2e07d7494458592613d4ceee81",
+   "datei": "ALDI-48.pdf",
+   "angebote": 10
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48.json",
+   "haendler": "ALDI_NORD",
+   "seite": 24,
+   "sha256": "1bf507a54ae0c5e74c0884abf76613df70299f2e07d7494458592613d4ceee81",
+   "datei": "ALDI-48.pdf",
+   "angebote": 6
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48.json",
+   "haendler": "ALDI_NORD",
+   "seite": 17,
+   "sha256": "fa3dc53f725520ce1b0a162d16dc95d520f86ce463cfe19bce16d81b5a304947",
+   "datei": "ALDI-49.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48.json",
+   "haendler": "EDEKA",
+   "seite": 10,
+   "sha256": "11f8b031973201f01f46fc1d39cb0e9328e39cbead49529ab4d566b1ba083d80",
+   "datei": "EDEKA-29.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48.json",
+   "haendler": "EDEKA",
+   "seite": 28,
+   "sha256": "11f8b031973201f01f46fc1d39cb0e9328e39cbead49529ab4d566b1ba083d80",
+   "datei": "EDEKA-29.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48.json",
+   "haendler": "LIDL",
+   "seite": 4,
+   "sha256": "d0068818764abbb0113a51a26c6be4a687761117e688edccb7c754c5823de4f0",
+   "datei": "Lidl-43.pdf",
+   "angebote": 6
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48.json",
+   "haendler": "LIDL",
+   "seite": 20,
+   "sha256": "b72dc9972379ce6b1536eedb2d29caeef0a0a3b781b3e4ca343c98b8c7cc2070",
+   "datei": "Lidl-36.pdf",
+   "angebote": 4
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48.json",
+   "haendler": "LIDL",
+   "seite": 44,
+   "sha256": "80c3e5f885b07093f73ed43e8e9159171a14d1c606d060c0c24089a9a23db22d",
+   "datei": "Lidl-78.pdf",
+   "angebote": 5
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48.json",
+   "haendler": "PENNY",
+   "seite": 5,
+   "sha256": "ecbd8ad3096b878fa043d16b358c715cf4353a134f4430692519f19fc56021cc",
+   "datei": "PENNY-50.pdf",
+   "angebote": 5
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48.json",
+   "haendler": "PENNY",
+   "seite": 12,
+   "sha256": "ecbd8ad3096b878fa043d16b358c715cf4353a134f4430692519f19fc56021cc",
+   "datei": "PENNY-50.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_2.json",
+   "haendler": "ALDI_NORD",
+   "seite": 15,
+   "sha256": "1bf507a54ae0c5e74c0884abf76613df70299f2e07d7494458592613d4ceee81",
+   "datei": "ALDI-48.pdf",
+   "angebote": 10
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_2.json",
+   "haendler": "ALDI_NORD",
+   "seite": 29,
+   "sha256": "1bf507a54ae0c5e74c0884abf76613df70299f2e07d7494458592613d4ceee81",
+   "datei": "ALDI-48.pdf",
+   "angebote": 6
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_2.json",
+   "haendler": "ALDI_NORD",
+   "seite": 42,
+   "sha256": "1bf507a54ae0c5e74c0884abf76613df70299f2e07d7494458592613d4ceee81",
+   "datei": "ALDI-48.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_2.json",
+   "haendler": "EDEKA",
+   "seite": 9,
+   "sha256": "11f8b031973201f01f46fc1d39cb0e9328e39cbead49529ab4d566b1ba083d80",
+   "datei": "EDEKA-29.pdf",
+   "angebote": 6
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_2.json",
+   "haendler": "EDEKA",
+   "seite": 18,
+   "sha256": "11f8b031973201f01f46fc1d39cb0e9328e39cbead49529ab4d566b1ba083d80",
+   "datei": "EDEKA-29.pdf",
+   "angebote": 2
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_2.json",
+   "haendler": "EDEKA",
+   "seite": 27,
+   "sha256": "11f8b031973201f01f46fc1d39cb0e9328e39cbead49529ab4d566b1ba083d80",
+   "datei": "EDEKA-29.pdf",
+   "angebote": 10
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_2.json",
+   "haendler": "LIDL",
+   "seite": 3,
+   "sha256": "d0068818764abbb0113a51a26c6be4a687761117e688edccb7c754c5823de4f0",
+   "datei": "Lidl-43.pdf",
+   "angebote": 5
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_2.json",
+   "haendler": "LIDL",
+   "seite": 11,
+   "sha256": "b72dc9972379ce6b1536eedb2d29caeef0a0a3b781b3e4ca343c98b8c7cc2070",
+   "datei": "Lidl-36.pdf",
+   "angebote": 12
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_2.json",
+   "haendler": "LIDL",
+   "seite": 22,
+   "sha256": "b72dc9972379ce6b1536eedb2d29caeef0a0a3b781b3e4ca343c98b8c7cc2070",
+   "datei": "Lidl-36.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_2.json",
+   "haendler": "PENNY",
+   "seite": 37,
+   "sha256": "ecbd8ad3096b878fa043d16b358c715cf4353a134f4430692519f19fc56021cc",
+   "datei": "PENNY-50.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_2.json",
+   "haendler": "REWE",
+   "seite": 10,
+   "sha256": "5634a4e63346d4816e5d9494712349873bdc10d5c599ff513e1d24d58048b3b5",
+   "datei": "REWE-34.pdf",
+   "angebote": 17
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_2.json",
+   "haendler": "REWE",
+   "seite": 19,
+   "sha256": "5634a4e63346d4816e5d9494712349873bdc10d5c599ff513e1d24d58048b3b5",
+   "datei": "REWE-34.pdf",
+   "angebote": 16
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_2.json",
+   "haendler": "REWE",
+   "seite": 27,
+   "sha256": "5634a4e63346d4816e5d9494712349873bdc10d5c599ff513e1d24d58048b3b5",
+   "datei": "REWE-34.pdf",
+   "angebote": 18
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_3.json",
+   "haendler": "ALDI_NORD",
+   "seite": 7,
+   "sha256": "1bf507a54ae0c5e74c0884abf76613df70299f2e07d7494458592613d4ceee81",
+   "datei": "ALDI-48.pdf",
+   "angebote": 3
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_3.json",
+   "haendler": "ALDI_NORD",
+   "seite": 14,
+   "sha256": "1bf507a54ae0c5e74c0884abf76613df70299f2e07d7494458592613d4ceee81",
+   "datei": "ALDI-48.pdf",
+   "angebote": 10
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_3.json",
+   "haendler": "ALDI_NORD",
+   "seite": 30,
+   "sha256": "1bf507a54ae0c5e74c0884abf76613df70299f2e07d7494458592613d4ceee81",
+   "datei": "ALDI-48.pdf",
+   "angebote": 7
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_3.json",
+   "haendler": "EDEKA",
+   "seite": 20,
+   "sha256": "11f8b031973201f01f46fc1d39cb0e9328e39cbead49529ab4d566b1ba083d80",
+   "datei": "EDEKA-29.pdf",
+   "angebote": 6
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_3.json",
+   "haendler": "EDEKA",
+   "seite": 23,
+   "sha256": "11f8b031973201f01f46fc1d39cb0e9328e39cbead49529ab4d566b1ba083d80",
+   "datei": "EDEKA-29.pdf",
+   "angebote": 1
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_3.json",
+   "haendler": "KAUFLAND",
+   "seite": 20,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_3.json",
+   "haendler": "KAUFLAND",
+   "seite": 41,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 6
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_3.json",
+   "haendler": "KAUFLAND",
+   "seite": 63,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 3
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_3.json",
+   "haendler": "LIDL",
+   "seite": 5,
+   "sha256": "d0068818764abbb0113a51a26c6be4a687761117e688edccb7c754c5823de4f0",
+   "datei": "Lidl-43.pdf",
+   "angebote": 7
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_3.json",
+   "haendler": "LIDL",
+   "seite": 23,
+   "sha256": "b72dc9972379ce6b1536eedb2d29caeef0a0a3b781b3e4ca343c98b8c7cc2070",
+   "datei": "Lidl-36.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_3.json",
+   "haendler": "PENNY",
+   "seite": 11,
+   "sha256": "ecbd8ad3096b878fa043d16b358c715cf4353a134f4430692519f19fc56021cc",
+   "datei": "PENNY-50.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_3.json",
+   "haendler": "REWE",
+   "seite": 11,
+   "sha256": "5634a4e63346d4816e5d9494712349873bdc10d5c599ff513e1d24d58048b3b5",
+   "datei": "REWE-34.pdf",
+   "angebote": 7
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_3.json",
+   "haendler": "REWE",
+   "seite": 20,
+   "sha256": "5634a4e63346d4816e5d9494712349873bdc10d5c599ff513e1d24d58048b3b5",
+   "datei": "REWE-34.pdf",
+   "angebote": 17
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_3.json",
+   "haendler": "REWE",
+   "seite": 28,
+   "sha256": "5634a4e63346d4816e5d9494712349873bdc10d5c599ff513e1d24d58048b3b5",
+   "datei": "REWE-34.pdf",
+   "angebote": 6
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_4.json",
+   "haendler": "ALDI_NORD",
+   "seite": 16,
+   "sha256": "1bf507a54ae0c5e74c0884abf76613df70299f2e07d7494458592613d4ceee81",
+   "datei": "ALDI-48.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_4.json",
+   "haendler": "ALDI_NORD",
+   "seite": 22,
+   "sha256": "1bf507a54ae0c5e74c0884abf76613df70299f2e07d7494458592613d4ceee81",
+   "datei": "ALDI-48.pdf",
+   "angebote": 10
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_4.json",
+   "haendler": "ALDI_NORD",
+   "seite": 31,
+   "sha256": "1bf507a54ae0c5e74c0884abf76613df70299f2e07d7494458592613d4ceee81",
+   "datei": "ALDI-48.pdf",
+   "angebote": 7
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_4.json",
+   "haendler": "EDEKA",
+   "seite": 5,
+   "sha256": "11f8b031973201f01f46fc1d39cb0e9328e39cbead49529ab4d566b1ba083d80",
+   "datei": "EDEKA-29.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_4.json",
+   "haendler": "EDEKA",
+   "seite": 17,
+   "sha256": "11f8b031973201f01f46fc1d39cb0e9328e39cbead49529ab4d566b1ba083d80",
+   "datei": "EDEKA-29.pdf",
+   "angebote": 10
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_4.json",
+   "haendler": "EDEKA",
+   "seite": 24,
+   "sha256": "11f8b031973201f01f46fc1d39cb0e9328e39cbead49529ab4d566b1ba083d80",
+   "datei": "EDEKA-29.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_4.json",
+   "haendler": "KAUFLAND",
+   "seite": 22,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 7
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_4.json",
+   "haendler": "KAUFLAND",
+   "seite": 43,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_4.json",
+   "haendler": "KAUFLAND",
+   "seite": 64,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_4.json",
+   "haendler": "LIDL",
+   "seite": 7,
+   "sha256": "d0068818764abbb0113a51a26c6be4a687761117e688edccb7c754c5823de4f0",
+   "datei": "Lidl-43.pdf",
+   "angebote": 7
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_4.json",
+   "haendler": "LIDL",
+   "seite": 12,
+   "sha256": "b72dc9972379ce6b1536eedb2d29caeef0a0a3b781b3e4ca343c98b8c7cc2070",
+   "datei": "Lidl-36.pdf",
+   "angebote": 12
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_4.json",
+   "haendler": "LIDL",
+   "seite": 24,
+   "sha256": "b72dc9972379ce6b1536eedb2d29caeef0a0a3b781b3e4ca343c98b8c7cc2070",
+   "datei": "Lidl-36.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_4.json",
+   "haendler": "PENNY",
+   "seite": 14,
+   "sha256": "ecbd8ad3096b878fa043d16b358c715cf4353a134f4430692519f19fc56021cc",
+   "datei": "PENNY-50.pdf",
+   "angebote": 4
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_4.json",
+   "haendler": "PENNY",
+   "seite": 21,
+   "sha256": "ecbd8ad3096b878fa043d16b358c715cf4353a134f4430692519f19fc56021cc",
+   "datei": "PENNY-50.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_4.json",
+   "haendler": "PENNY",
+   "seite": 45,
+   "sha256": "ecbd8ad3096b878fa043d16b358c715cf4353a134f4430692519f19fc56021cc",
+   "datei": "PENNY-50.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_4.json",
+   "haendler": "REWE",
+   "seite": 4,
+   "sha256": "5634a4e63346d4816e5d9494712349873bdc10d5c599ff513e1d24d58048b3b5",
+   "datei": "REWE-34.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_4.json",
+   "haendler": "REWE",
+   "seite": 8,
+   "sha256": "5634a4e63346d4816e5d9494712349873bdc10d5c599ff513e1d24d58048b3b5",
+   "datei": "REWE-34.pdf",
+   "angebote": 11
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_4.json",
+   "haendler": "REWE",
+   "seite": 17,
+   "sha256": "5634a4e63346d4816e5d9494712349873bdc10d5c599ff513e1d24d58048b3b5",
+   "datei": "REWE-34.pdf",
+   "angebote": 7
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_5.json",
+   "haendler": "ALDI_NORD",
+   "seite": 17,
+   "sha256": "1bf507a54ae0c5e74c0884abf76613df70299f2e07d7494458592613d4ceee81",
+   "datei": "ALDI-48.pdf",
+   "angebote": 10
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_5.json",
+   "haendler": "ALDI_NORD",
+   "seite": 33,
+   "sha256": "1bf507a54ae0c5e74c0884abf76613df70299f2e07d7494458592613d4ceee81",
+   "datei": "ALDI-48.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_5.json",
+   "haendler": "ALDI_NORD",
+   "seite": 45,
+   "sha256": "1bf507a54ae0c5e74c0884abf76613df70299f2e07d7494458592613d4ceee81",
+   "datei": "ALDI-48.pdf",
+   "angebote": 10
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_5.json",
+   "haendler": "EDEKA",
+   "seite": 2,
+   "sha256": "c9f7472e7f7154783b5a607ed9695ee720e8335fc5e2f5ac35fdeed900bcf4a9",
+   "datei": "EDEKA-7.pdf",
+   "angebote": 5
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_5.json",
+   "haendler": "EDEKA",
+   "seite": 21,
+   "sha256": "11f8b031973201f01f46fc1d39cb0e9328e39cbead49529ab4d566b1ba083d80",
+   "datei": "EDEKA-29.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_5.json",
+   "haendler": "KAUFLAND",
+   "seite": 19,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 11
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_5.json",
+   "haendler": "KAUFLAND",
+   "seite": 40,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 5
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_5.json",
+   "haendler": "KAUFLAND",
+   "seite": 61,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_5.json",
+   "haendler": "LIDL",
+   "seite": 8,
+   "sha256": "d0068818764abbb0113a51a26c6be4a687761117e688edccb7c754c5823de4f0",
+   "datei": "Lidl-43.pdf",
+   "angebote": 4
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_5.json",
+   "haendler": "LIDL",
+   "seite": 9,
+   "sha256": "b72dc9972379ce6b1536eedb2d29caeef0a0a3b781b3e4ca343c98b8c7cc2070",
+   "datei": "Lidl-36.pdf",
+   "angebote": 11
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_5.json",
+   "haendler": "LIDL",
+   "seite": 25,
+   "sha256": "b72dc9972379ce6b1536eedb2d29caeef0a0a3b781b3e4ca343c98b8c7cc2070",
+   "datei": "Lidl-36.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_5.json",
+   "haendler": "PENNY",
+   "seite": 15,
+   "sha256": "ecbd8ad3096b878fa043d16b358c715cf4353a134f4430692519f19fc56021cc",
+   "datei": "PENNY-50.pdf",
+   "angebote": 10
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_5.json",
+   "haendler": "PENNY",
+   "seite": 22,
+   "sha256": "ecbd8ad3096b878fa043d16b358c715cf4353a134f4430692519f19fc56021cc",
+   "datei": "PENNY-50.pdf",
+   "angebote": 10
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_5.json",
+   "haendler": "PENNY",
+   "seite": 27,
+   "sha256": "ecbd8ad3096b878fa043d16b358c715cf4353a134f4430692519f19fc56021cc",
+   "datei": "PENNY-50.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_5.json",
+   "haendler": "REWE",
+   "seite": 12,
+   "sha256": "5634a4e63346d4816e5d9494712349873bdc10d5c599ff513e1d24d58048b3b5",
+   "datei": "REWE-34.pdf",
+   "angebote": 5
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_5.json",
+   "haendler": "REWE",
+   "seite": 29,
+   "sha256": "5634a4e63346d4816e5d9494712349873bdc10d5c599ff513e1d24d58048b3b5",
+   "datei": "REWE-34.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_6.json",
+   "haendler": "ALDI_NORD",
+   "seite": 13,
+   "sha256": "1bf507a54ae0c5e74c0884abf76613df70299f2e07d7494458592613d4ceee81",
+   "datei": "ALDI-48.pdf",
+   "angebote": 10
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_6.json",
+   "haendler": "ALDI_NORD",
+   "seite": 23,
+   "sha256": "1bf507a54ae0c5e74c0884abf76613df70299f2e07d7494458592613d4ceee81",
+   "datei": "ALDI-48.pdf",
+   "angebote": 3
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_6.json",
+   "haendler": "ALDI_NORD",
+   "seite": 38,
+   "sha256": "1bf507a54ae0c5e74c0884abf76613df70299f2e07d7494458592613d4ceee81",
+   "datei": "ALDI-48.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_6.json",
+   "haendler": "EDEKA",
+   "seite": 3,
+   "sha256": "11f8b031973201f01f46fc1d39cb0e9328e39cbead49529ab4d566b1ba083d80",
+   "datei": "EDEKA-29.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_6.json",
+   "haendler": "EDEKA",
+   "seite": 13,
+   "sha256": "11f8b031973201f01f46fc1d39cb0e9328e39cbead49529ab4d566b1ba083d80",
+   "datei": "EDEKA-29.pdf",
+   "angebote": 11
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_6.json",
+   "haendler": "EDEKA",
+   "seite": 16,
+   "sha256": "11f8b031973201f01f46fc1d39cb0e9328e39cbead49529ab4d566b1ba083d80",
+   "datei": "EDEKA-29.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_6.json",
+   "haendler": "KAUFLAND",
+   "seite": 9,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 11
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_6.json",
+   "haendler": "KAUFLAND",
+   "seite": 18,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 7
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_6.json",
+   "haendler": "KAUFLAND",
+   "seite": 44,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 13
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_6.json",
+   "haendler": "LIDL",
+   "seite": 10,
+   "sha256": "d0068818764abbb0113a51a26c6be4a687761117e688edccb7c754c5823de4f0",
+   "datei": "Lidl-43.pdf",
+   "angebote": 5
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_6.json",
+   "haendler": "LIDL",
+   "seite": 27,
+   "sha256": "d0068818764abbb0113a51a26c6be4a687761117e688edccb7c754c5823de4f0",
+   "datei": "Lidl-43.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_6.json",
+   "haendler": "LIDL",
+   "seite": 27,
+   "sha256": "b72dc9972379ce6b1536eedb2d29caeef0a0a3b781b3e4ca343c98b8c7cc2070",
+   "datei": "Lidl-36.pdf",
+   "angebote": 6
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_6.json",
+   "haendler": "PENNY",
+   "seite": 3,
+   "sha256": "ecbd8ad3096b878fa043d16b358c715cf4353a134f4430692519f19fc56021cc",
+   "datei": "PENNY-50.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_6.json",
+   "haendler": "PENNY",
+   "seite": 10,
+   "sha256": "ecbd8ad3096b878fa043d16b358c715cf4353a134f4430692519f19fc56021cc",
+   "datei": "PENNY-50.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_6.json",
+   "haendler": "PENNY",
+   "seite": 20,
+   "sha256": "ecbd8ad3096b878fa043d16b358c715cf4353a134f4430692519f19fc56021cc",
+   "datei": "PENNY-50.pdf",
+   "angebote": 7
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_6.json",
+   "haendler": "REWE",
+   "seite": 7,
+   "sha256": "5634a4e63346d4816e5d9494712349873bdc10d5c599ff513e1d24d58048b3b5",
+   "datei": "REWE-34.pdf",
+   "angebote": 7
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw48_6.json",
+   "haendler": "REWE",
+   "seite": 21,
+   "sha256": "5634a4e63346d4816e5d9494712349873bdc10d5c599ff513e1d24d58048b3b5",
+   "datei": "REWE-34.pdf",
+   "angebote": 16
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49.json",
+   "haendler": "ALDI_NORD",
+   "seite": 23,
+   "sha256": "fa3dc53f725520ce1b0a162d16dc95d520f86ce463cfe19bce16d81b5a304947",
+   "datei": "ALDI-49.pdf",
+   "angebote": 7
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49.json",
+   "haendler": "ALDI_NORD",
+   "seite": 3,
+   "sha256": "e616d0445dfb52babe0b7438e63367f75a7ae0b899ecddd4902000ded8346d79",
+   "datei": "ALDI_NORD-e616d0445dfb52ba.pdf",
+   "angebote": 7
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49.json",
+   "haendler": "ALDI_NORD",
+   "seite": 22,
+   "sha256": "e616d0445dfb52babe0b7438e63367f75a7ae0b899ecddd4902000ded8346d79",
+   "datei": "ALDI_NORD-e616d0445dfb52ba.pdf",
+   "angebote": 6
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49.json",
+   "haendler": "EDEKA",
+   "seite": 2,
+   "sha256": "6b8150845789deaec32e6ec1b531c25404eb54ce001b4ef4d7a4294ced8c73e1",
+   "datei": "EDEKA-5483622.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49.json",
+   "haendler": "EDEKA",
+   "seite": 12,
+   "sha256": "6b8150845789deaec32e6ec1b531c25404eb54ce001b4ef4d7a4294ced8c73e1",
+   "datei": "EDEKA-5483622.pdf",
+   "angebote": 7
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49.json",
+   "haendler": "EDEKA",
+   "seite": 21,
+   "sha256": "6b8150845789deaec32e6ec1b531c25404eb54ce001b4ef4d7a4294ced8c73e1",
+   "datei": "EDEKA-5483622.pdf",
+   "angebote": 7
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49.json",
+   "haendler": "KAUFLAND",
+   "seite": 10,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 7
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49.json",
+   "haendler": "KAUFLAND",
+   "seite": 23,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49.json",
+   "haendler": "KAUFLAND",
+   "seite": 45,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 11
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49.json",
+   "haendler": "LIDL",
+   "seite": 21,
+   "sha256": "e26e5e8981f56b55e072002c6fc00b4f8574415f96ff15f13fd9540e697d12fb",
+   "datei": "LIDL-5490003.pdf",
+   "angebote": 10
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49.json",
+   "haendler": "LIDL",
+   "seite": 41,
+   "sha256": "88558cfdd209ffe2081a3f6e5aed2a1a1ea2e7a2a7130a191c2c7793b8f49dc0",
+   "datei": "LIDL-5466939.pdf",
+   "angebote": 7
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49.json",
+   "haendler": "LIDL",
+   "seite": 60,
+   "sha256": "80c3e5f885b07093f73ed43e8e9159171a14d1c606d060c0c24089a9a23db22d",
+   "datei": "Lidl-78.pdf",
+   "angebote": 3
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49.json",
+   "haendler": "PENNY",
+   "seite": 14,
+   "sha256": "71eaf62904ff9af4257f8ce0360dc183b46b9ccb5a510637e3ca7dfa40a646b9",
+   "datei": "PENNY-5483694.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49.json",
+   "haendler": "PENNY",
+   "seite": 27,
+   "sha256": "71eaf62904ff9af4257f8ce0360dc183b46b9ccb5a510637e3ca7dfa40a646b9",
+   "datei": "PENNY-5483694.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49.json",
+   "haendler": "PENNY",
+   "seite": 40,
+   "sha256": "71eaf62904ff9af4257f8ce0360dc183b46b9ccb5a510637e3ca7dfa40a646b9",
+   "datei": "PENNY-5483694.pdf",
+   "angebote": 10
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49.json",
+   "haendler": "REWE",
+   "seite": 9,
+   "sha256": "a97bbcaa511ca8dc61089fa57fd5310a2b371a3eee2603ae3eed30c4a512890b",
+   "datei": "REWE-5476536.pdf",
+   "angebote": 12
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49.json",
+   "haendler": "REWE",
+   "seite": 17,
+   "sha256": "a97bbcaa511ca8dc61089fa57fd5310a2b371a3eee2603ae3eed30c4a512890b",
+   "datei": "REWE-5476536.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49.json",
+   "haendler": "REWE",
+   "seite": 25,
+   "sha256": "a97bbcaa511ca8dc61089fa57fd5310a2b371a3eee2603ae3eed30c4a512890b",
+   "datei": "REWE-5476536.pdf",
+   "angebote": 3
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49_2.json",
+   "haendler": "ALDI_NORD",
+   "seite": 12,
+   "sha256": "fa3dc53f725520ce1b0a162d16dc95d520f86ce463cfe19bce16d81b5a304947",
+   "datei": "ALDI-49.pdf",
+   "angebote": 10
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49_2.json",
+   "haendler": "ALDI_NORD",
+   "seite": 22,
+   "sha256": "fa3dc53f725520ce1b0a162d16dc95d520f86ce463cfe19bce16d81b5a304947",
+   "datei": "ALDI-49.pdf",
+   "angebote": 7
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49_2.json",
+   "haendler": "ALDI_NORD",
+   "seite": 32,
+   "sha256": "fa3dc53f725520ce1b0a162d16dc95d520f86ce463cfe19bce16d81b5a304947",
+   "datei": "ALDI-49.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49_2.json",
+   "haendler": "EDEKA",
+   "seite": 1,
+   "sha256": "6b8150845789deaec32e6ec1b531c25404eb54ce001b4ef4d7a4294ced8c73e1",
+   "datei": "EDEKA-5483622.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49_2.json",
+   "haendler": "EDEKA",
+   "seite": 11,
+   "sha256": "6b8150845789deaec32e6ec1b531c25404eb54ce001b4ef4d7a4294ced8c73e1",
+   "datei": "EDEKA-5483622.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49_2.json",
+   "haendler": "EDEKA",
+   "seite": 22,
+   "sha256": "6b8150845789deaec32e6ec1b531c25404eb54ce001b4ef4d7a4294ced8c73e1",
+   "datei": "EDEKA-5483622.pdf",
+   "angebote": 8
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49_2.json",
+   "haendler": "KAUFLAND",
+   "seite": 25,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49_2.json",
+   "haendler": "KAUFLAND",
+   "seite": 47,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf",
+   "angebote": 16
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49_2.json",
+   "haendler": "LIDL",
+   "seite": 40,
+   "sha256": "88558cfdd209ffe2081a3f6e5aed2a1a1ea2e7a2a7130a191c2c7793b8f49dc0",
+   "datei": "LIDL-5466939.pdf",
+   "angebote": 3
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49_2.json",
+   "haendler": "PENNY",
+   "seite": 13,
+   "sha256": "71eaf62904ff9af4257f8ce0360dc183b46b9ccb5a510637e3ca7dfa40a646b9",
+   "datei": "PENNY-5483694.pdf",
+   "angebote": 9
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49_2.json",
+   "haendler": "PENNY",
+   "seite": 20,
+   "sha256": "71eaf62904ff9af4257f8ce0360dc183b46b9ccb5a510637e3ca7dfa40a646b9",
+   "datei": "PENNY-5483694.pdf",
+   "angebote": 11
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49_2.json",
+   "haendler": "PENNY",
+   "seite": 41,
+   "sha256": "71eaf62904ff9af4257f8ce0360dc183b46b9ccb5a510637e3ca7dfa40a646b9",
+   "datei": "PENNY-5483694.pdf",
+   "angebote": 16
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49_2.json",
+   "haendler": "REWE",
+   "seite": 8,
+   "sha256": "a97bbcaa511ca8dc61089fa57fd5310a2b371a3eee2603ae3eed30c4a512890b",
+   "datei": "REWE-5476536.pdf",
+   "angebote": 11
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49_2.json",
+   "haendler": "REWE",
+   "seite": 16,
+   "sha256": "a97bbcaa511ca8dc61089fa57fd5310a2b371a3eee2603ae3eed30c4a512890b",
+   "datei": "REWE-5476536.pdf",
+   "angebote": 16
+  },
+  {
+   "referenz": "pdf_referenz_pi_kw49_2.json",
+   "haendler": "REWE",
+   "seite": 24,
+   "sha256": "a97bbcaa511ca8dc61089fa57fd5310a2b371a3eee2603ae3eed30c4a512890b",
+   "datei": "REWE-5476536.pdf",
+   "angebote": 17
+  }
+ ]
+}

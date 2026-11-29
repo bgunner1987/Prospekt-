@@ -93,12 +93,7 @@ def plan(state, fitz, pages=None):
                 prices = B._order(offer.get('preis_kandidaten') or [{'cents': offer['preis_cent'], 'box': offer['preis_box'], 'eigen': True}],
                                   tid)
                 by_price = B._options(prices, lambda x: B.euro(x['cents']))
-                old_edge = B.EDGE
-                B.EDGE = 896
-                try:
-                    n_img = B.crop(fitz, page, B.region(offer['text_box'], [c['box'] for c in prices], pw, ph), offer['text_box'])
-                finally:
-                    B.EDGE = old_edge
+                n_img = B.crop(fitz, page, B.region(offer['text_box'], [c['box'] for c in prices], pw, ph), offer['text_box'], edge=896)
                 for name, raw in ((tid + '-f.jpg', f_img), (tid + '-l.jpg', l_img), (tid + '-n.jpg', n_img)):
                     files[name] = raw
                 sha = lambda raw: hashlib.sha256(raw).hexdigest()
