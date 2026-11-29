@@ -1,3 +1,47 @@
+# Änderungen 0.9.1 → 0.9.2
+
+Befund aus dem 0.9.1-Lauf (Diagnose vom 29.11., 07:07): Tabelle in gut 4 Minuten fertig (137 Artikel, frische Seiten
+der Woche ab 30.11.), die Bildprüfung startete aber nicht – die SSH-Anmeldung am Jetson wartete gut 6 Minuten auf ein
+Passwort im Terminal und brach dann ab. Danach blieb die Webseite auf „Passwort eingeben“ stehen, und ein erneuter
+Start hätte die Bildprüfung nicht nachgeholt.
+
+* Unbeaufsichtigter Jetson-Start: Ist `AF_JETSON_PASSWORT` im Startblock gesetzt, meldet sich der Pi ohne Terminal an
+  (SSH über SSH_ASKPASS, `sudo -S` über die Standardeingabe). Das Passwort steht nur in der Umgebung des Laufs – in
+  keiner Datei des Pakets, keinem Protokoll, keiner Diagnose und nicht in Git.
+* Ohne Passwort: deutlicher Hinweis mit Signalton, bis zu drei Anmeldeversuche, der fehlgeschlagene Schritt steht auf
+  der Webseite. Den Startblock erneut auszuführen holt die Bildprüfung nach (die Tabelle bleibt).
+* Wochenwahl: von der Folgewoche nur die nächste, nicht schon die übernächste (ALDI und Lidl hatten Seiten aus
+  zwei Wochen gemischt).
+
+Textlesung (Fehlerbilder der siebten Pi-Tabelle, Prospekte ab 30.11.):
+* Ein Preis für zwei Artikel (ALDI Orangen 1 kg (kg = 1.99) und Clementinen 750 g (kg = 2.65), beide 1.99): der Text
+  ohne eigenen Preis bekommt ihn, wenn die Rechenprobe für beide Artikel aufgeht – sonst nicht (REWE: Milchschnitte
+  5 x 28 g x 14.21 ergab zufällig den Preis des Mandeldrinks daneben).
+* Plaketten sind keine Produktnamen: „Weitere / Varianten erhältlich“, „Farbvariante“, „Im Aufsteller … erhältlich“,
+  „Gutes für alle.“. Gleich lautende Beschreibungen („Multimedia-Zubehör / Versch. Modelle; Stück“) sind dagegen
+  keine wiederholten Plaketten.
+* Zweite Größe unter einem Preis mit gleich gebauter Größenangabe („Ca. 150–175 cm hoch“ / „Ca. 175–200 cm hoch“)
+  wird Variante desselben Artikels.
+* Zuordnung mit Ablehnungsoption: Ein Preis ohne passenden Text bleibt ohne Beschreibung, statt einen passenden Preis
+  von seinem Text zu verdrängen (PENNY: Grafik „ab 3.99“ schob „Knusperlen 2.99“ auf die Ritter-Tanne).
+* Text in eng anliegenden gefüllten Kästchen ist eine Bildbeschriftung („Hosen gewebt, Flanell“, „Im Alu-Rahmen-Koffer
+  59-teilig“) und keine Artikelbeschreibung.
+* ALDI-Hinweis „Aktionsartikel stehen nur in begrenzter Anzahl …“ und Copyright-Zeilen sind Rechtstexte.
+
+Siebte Pi-Tabelle (0.9.1, 18 frische Seiten der Woche ab 30.11., am Seitenbild geprüft, 139 Angebote): 132 richtig
+gefunden (95,0 %), **0 von 66 bestätigten Zeilen falsch**, 1 falsch „wahrscheinlich“ (ALDI Google-Play-Karte mit dem
+Namen „Im Aufsteller …“). Automatisch bestätigt 47,5 % (viele Non-Food-Seiten: Haushalt, Kleidung, Pflanzen).
+Mit 0.9.2 auf denselben Seiten: 136 gefunden, 67 bestätigt, 0 falsch bestätigt, 0 falsch wahrscheinlich.
+
+| Paket | richtig gefunden | bestätigt, aber falsch | automatisch bestätigt |
+|---|---|---|---|
+| 0.8.3 | 142/149 (95,3 %) | 0/91 (0 %) | |
+| 0.8.4 | 119/131 (90,8 %) | 2/93 (2,2 %) | |
+| 0.8.5 | 143/151 (94,7 %) | 0/94 (0 %) | 62,3 % |
+| 0.9.1 | 132/139 (95,0 %) | 0/66 (0 %) | 47,5 % |
+
+* Stand auf allen neun Referenzsätzen (1081 Angebote): 0 falsch bestätigt, 0 falsch wahrscheinlich.
+
 # Änderungen 0.9.0 → 0.9.1
 
 Befund aus dem ersten 0.9.0-Lauf (Diagnose vom 29.11.): Unter 18 gewählten Seiten war eine Lidl-Vollbildseite ohne

@@ -814,7 +814,7 @@ class PaketwechselTests(unittest.TestCase):
     def test_client_start_checks_package_before_resuming(self):
         source = (ROOT / 'client.py').read_text()
         main = source[source.index('def main():'):]
-        self.assertLess(main.index('foreign_run(STATE,RELEASE,code)'), main.index("read(STATE/'complete.json',{}).get('version')"),
+        self.assertLess(main.index('foreign_run(STATE,RELEASE,code)'), main.index("done=read(STATE/'complete.json',{})"),
                         'Paketprüfung vor der Fertig-Prüfung, sonst zeigt ein neues Paket das alte Ergebnis')
         self.assertLess(main.index('claim_run(STATE,RELEASE,code)'), main.index('prepare_weekly_sources(ROOT,STATE,progress)'))
 

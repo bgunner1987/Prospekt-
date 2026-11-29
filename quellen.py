@@ -824,12 +824,15 @@ def prefer_week(pages, today):
         if start <= today <= end:
             return 2 if end == today else 0
         return 1 if start > today else 3
-    best, latest = {}, {}
+    best, latest, nearest = {}, {}, {}
     for p in pages:
         best[p["retailer"]] = min(best.get(p["retailer"], 9), rank(p))
         if rank(p) == 3:
             latest[p["retailer"]] = max(latest.get(p["retailer"], ""), p.get("valid_to") or "")
-    return [p for p in pages if rank(p) == best[p["retailer"]] and (rank(p) != 3 or (p.get("valid_to") or "") == latest[p["retailer"]])]
+        if rank(p) == 1:  # Folgewoche: nur die nächste, nicht schon die übernächste (ALDI/Lidl veröffentlichen zwei Wochen)
+            nearest[p["retailer"]] = min(nearest.get(p["retailer"], "9999"), p.get("valid_from") or "")
+    return [p for p in pages if rank(p) == best[p["retailer"]] and (rank(p) != 3 or (p.get("valid_to") or "") == latest[p["retailer"]])
+            and (rank(p) != 1 or (p.get("valid_from") or "") == nearest[p["retailer"]])]
 
 
 def prepare_weekly_sources(code_root, state, progress=None, fetch=None, engine_factory=None):

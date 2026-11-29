@@ -140,6 +140,42 @@ class PruefplanUndAuswertung(unittest.TestCase):
             B.apply(self.state, {'antworten': []})
 
 
+class JetsonAnmeldung(unittest.TestCase):
+    """Unbeaufsichtigter Start: Passwort nur aus der Umgebung, nie in Befehlszeile oder Datei."""
+
+    def test_password_goes_via_askpass_and_sudo_stdin(self):
+        import os
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'AF060_STATE': tmp, 'AF_JETSON_PASSWORT': 'geheim-123'}):
+            import importlib
+            import util
+            importlib.reload(util)
+            import client
+            importlib.reload(client)
+            calls = []
+
+            def run(args, **kw):
+                calls.append((args, kw))
+                return subprocess.CompletedProcess(args, 0, 'ok', '')
+            admin = types.SimpleNamespace(options=['-o', 'BatchMode=yes', '-o', 'ControlPath=/tmp/x'])
+            zipf = Path(tmp) / 'auftrag.zip'
+            zipf.write_bytes(b'zip')
+            with patch.object(client.subprocess, 'run', side_effect=run), patch.object(client, 'launch'):
+                client.start_jetson(None, admin, zipf, 'a' * 64)
+            self.assertTrue(all('geheim-123' not in ' '.join(map(str, a)) for a, _ in calls))
+            self.assertTrue(all('BatchMode=yes' not in a for a, _ in calls))
+            self.assertTrue(all(kw['env']['SSH_ASKPASS_REQUIRE'] == 'force' for _, kw in calls))
+            sudo = [(a, kw) for a, kw in calls if any('sudo -S' in str(x) for x in a)]
+            self.assertEqual(len(sudo), 1)
+            self.assertEqual(sudo[0][1]['input'], 'geheim-123\n')
+            helper = Path(tmp) / '.jetson-askpass'
+            self.assertNotIn('geheim-123', helper.read_text())
+            out = subprocess.run([str(helper)], capture_output=True, text=True, env={'AF_JETSON_PASSWORT': 'geheim-123'}).stdout
+            self.assertEqual(out, 'geheim-123\n')
+        importlib.reload(util)  # Zustandspfad der übrigen Tests wiederherstellen
+        importlib.reload(client)
+
+
 class JetsonFragen(unittest.TestCase):
     """Fragelogik des Jetson-Teils mit simuliertem Modell (wie tests/test_jetson.py)."""
 
@@ -165,7 +201,9 @@ class JetsonFragen(unittest.TestCase):
         tasks = [{'id': 'z0000', 'weiter': 'einig', 'fragen': [q('p1', 0, 'preis', 'z0000-p.jpg', 'A'), q('p2', 1, 'preis', 'z0000-p.jpg', 'B'),
                                                                q('n1', 1, 'name', 'z0000-n.jpg', 'A')]},
                  {'id': 'z0001', 'weiter': 'uneinig', 'fragen': [q('p1', 0, 'preis', 'z0000-p.jpg', 'B'), q('p2', 1, 'preis', 'z0000-p.jpg', 'A'),
-                                                                 q('n1', 1, 'name', 'z0000-n.jpg', 'B')]}]
+                                                                 q('n1', 1, 'name', 'z0000-n.jpg', 'B')]},
+                 {'id': 'z0002', 'weiter': 'einig', 'fragen': [q('p1', 0, 'preis', 'z0000-p.jpg', 'B'), q('p2', 1, 'preis', 'z0000-p.jpg', 'A'),
+                                                               q('n1', 1, 'name', 'z0000-n.jpg', 'B')]}]
         atomic(self.app / 'vision-plan.json', {'art': 'zuordnung', 'tasks': tasks})
         self.statefile = self.var / 'report.json'
         atomic(self.statefile, {'id': 'job-1', 'restoration': {'needed': False}, 'status': 'queued'})
@@ -207,7 +245,11 @@ class JetsonFragen(unittest.TestCase):
         self.assertEqual(report['status'], 'done')
         asked = sorted((a['aufgabe'], a['frage'], a['modell'][:4]) for a in report['antworten'])
         # z0000 ('einig'): Runde 0 passt -> p2 und n1 folgen. z0001 ('uneinig'): Runde 0 widerspricht -> p2, n1 folgen auch.
-        self.assertEqual(len(asked), 12)
+        self.assertEqual(len(asked), 13)
+        # z0002 ('einig'): das erste Modell widerspricht -> das zweite wird nicht mehr gefragt, keine zweite Runde
+        self.assertEqual([a for a in asked if a[0] == 'z0002'], [('z0002', 'p1', sorted(m['name'] for m in self.models)[0][:4])]
+                         if self.models[0]['name'] < self.models[1]['name'] else [a for a in asked if a[0] == 'z0002'])
+        self.assertEqual(len([a for a in asked if a[0] == 'z0002']), 1)
         by = {(a['aufgabe'], a['frage'], a['modell'][:4]): a['antwort'] for a in report['antworten']}
         self.assertEqual(by[('z0000', 'p2', 'qwen')], 'B')  # dieselbe Pfanne an anderer Stelle
         prompts = [c['messages'][1]['content'] for c in self.calls if c['messages'][0]['content'] != self.z.lifecycle.CONTROL]

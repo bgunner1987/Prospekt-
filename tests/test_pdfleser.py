@@ -411,3 +411,55 @@ class FundeAusDerSechstenPiTabelle(unittest.TestCase):
                          (200, 135, '3.99', 30, True)])
         (o,) = offers(doc)
         self.assertIn('Chicken-Wings', o['name'])
+
+
+@unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+class FundeAusDerSiebtenPiTabelle(unittest.TestCase):
+    """Fehlerbilder aus der Pi-Tabelle 0.9.1 (Prospekte ab 30.11.)."""
+
+    def test_one_price_for_two_articles_confirmed_by_unit_prices(self):
+        # ALDI: Orangen 1-kg-Netz (kg = 1.99) und Clementinen 750-g-Netz (kg = 2.65) teilen sich 1.99
+        doc = page_with([(30, 100, 'Orangen', 10, True), (30, 112, 'Klasse 2; Spanien; 1-kg-Netz', 7, False), (30, 122, '(kg = 1.99)', 7, False),
+                         (30, 180, 'Clementinen', 10, True), (30, 192, 'Klasse 2; Spanien; 750-g-Netz', 7, False), (30, 202, '(kg = 2.65)', 7, False),
+                         (150, 200, '1.99', 30, True)])
+        got = {o['name']: (o['preis_cent'], o['status']) for o in offers(doc)}
+        self.assertEqual(got.get('Orangen'), (199, 'bestaetigt'))
+        self.assertEqual(got.get('Clementinen'), (199, 'bestaetigt'))
+
+    def test_coincidental_unit_price_match_is_not_a_shared_price(self):
+        # REWE: Milchschnitte 5 x 28 g (1 kg = 14.21) ergibt zufällig 1.99 – den Preis des Mandeldrinks daneben
+        doc = page_with([(30, 100, 'Alpro Mandeldrink', 10, True), (30, 112, 'Ungesüßt, je 1-l-Packg.', 7, False),
+                         (150, 120, '1.99', 30, True),
+                         (30, 180, 'Kinder Milchschnitte', 10, True), (30, 192, 'je 5 x 28-g-Pckg. (1 kg = 14.21)', 7, False)])
+        rows = [o for o in offers(doc) if o['preis_cent'] == 199]
+        self.assertEqual(len(rows), 1)
+        self.assertNotIn('gemeinsamer_preis', rows[0]['pruefungen'])
+
+    def test_badge_lines_are_no_product_names(self):
+        lines = [{'text': 'Weitere', 'size': 9, 'bold': True, 'box': [30, 90, 60, 98]},
+                 {'text': 'Varianten erhältlich', 'size': 9, 'bold': True, 'box': [30, 100, 90, 108]},
+                 {'text': 'CRIVIT', 'size': 9, 'bold': True, 'box': [30, 112, 60, 120]},
+                 {'text': 'Winter-Funktionsstrümpfe', 'size': 9, 'bold': True, 'box': [30, 122, 120, 130]},
+                 {'text': 'Je Paar', 'size': 7, 'bold': False, 'box': [30, 132, 60, 138]}]
+        name, details = L.split_name(lines)
+        self.assertTrue(name.startswith('CRIVIT Winter-Funktionsstrümpfe'))
+        self.assertTrue(L.BADGE_BLOCK.match('Im Aufsteller in der Filiale und an der Kasse erhältlich.'))
+        self.assertTrue(L.BADGE_BLOCK.match('Gutes für alle.'))
+        self.assertFalse(L.BADGE_BLOCK.match('Multimedia-Zubehör Versch. Modelle; Stück'))
+
+    def test_second_size_below_price_becomes_variant(self):
+        doc = page_with([(30, 100, 'GARDENLINE', 8, False), (30, 112, 'Nordmanntanne', 12, True), (30, 124, 'Pyramidal gewachsen; Stück', 7, False),
+                         (30, 136, 'Ca. 150–175 cm hoch', 7, False), (30, 170, '16.99', 30, True),
+                         (30, 182, 'Ca. 175–200 cm hoch', 7, False), (30, 214, '23.99', 30, True)])
+        got = {o['preis_cent']: o['name'] for o in offers(doc)}
+        self.assertIn('Nordmanntanne', got[1699] + ' ' + next(o['beschreibung'] for o in offers(doc) if o['preis_cent'] == 1699))
+        self.assertIn('Nordmanntanne', got[2399] + ' ' + next(o['beschreibung'] for o in offers(doc) if o['preis_cent'] == 2399))
+        self.assertIn('200 cm', got[2399])
+
+    def test_price_without_text_does_not_displace_a_good_match(self):
+        # Ablehnungsoption der Zuordnung: Ein Preis ohne eigenen Text (Grafik "ab 3.99") darf "Knusperlen 2.99" nicht auf einen fernen Text schieben
+        doc = page_with([(30, 300, 'FERRERO Duplo', 8, True), (30, 310, 'Knusperlen', 8, True), (30, 320, 'je 97,5 g', 7, False),
+                         (30, 360, '2.99', 30, True), (450, 60, '3.99', 30, True),
+                         (30, 600, 'Ritter Sport Tanne', 8, True), (30, 610, 'je 115 g (1 kg = 34.70)', 7, False)], width=600, height=800)
+        got = {o['preis_cent']: o['name'] for o in offers(doc)}
+        self.assertIn('Knusperlen', got.get(299, ''))

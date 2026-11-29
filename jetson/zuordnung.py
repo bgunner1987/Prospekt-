@@ -97,6 +97,13 @@ def ask(state, guard, model, task, q):
     return record
 
 
+def agreed(task, answers, models):
+    """Alle bisherigen Antworten der Runde 0 dieser Zeile (der genannten Modelle) entsprechen der Textebene."""
+    expected = {q['id']: q['erwartet'] for q in task['fragen'] if q['runde'] == 0}
+    got = [a for a in answers if a['aufgabe'] == task['id'] and a['frage'] in expected and a['modell'] in models]
+    return len(got) == len(expected) * len(models) and all(a['status'] == 'observed' and a['antwort'] == expected[a['frage']] for a in got)
+
+
 def second_round(task, answers, models):
     expected = {q['id']: q['erwartet'] for q in task['fragen']}
     first = [q['id'] for q in task['fragen'] if q['runde'] == 0]
@@ -162,11 +169,15 @@ def run():
         first = [(t, q) for t in plan['tasks'] for q in t['fragen'] if q['runde'] == 0]
         state['progress'] = {'done': 0, 'total': len(first) * len(models), 'total_is_upper_bound': False}
         for rnd in (0, 1):
-            todo = first if rnd == 0 else [(t, q) for t in plan['tasks'] if second_round(t, answers, names)
-                                           for q in t['fragen'] if q['runde'] == 1]
+            later = [(t, q) for t in plan['tasks'] if second_round(t, answers, names) for q in t['fragen'] if q['runde'] == 1]
             if rnd:
-                state['progress']['total'] += len(todo) * len(models)
-            for model in models:
+                state['progress']['total'] += len(later) * len(models)
+            for mi, model in enumerate(models):
+                # Runde 0: Das zweite Modell fragt eine hochstufbare Zeile nur, wenn das erste der Textebene zugestimmt hat
+                # (sonst ist keine Hochstufung mehr möglich) – spart Jetson-Zeit.
+                todo = later if rnd else [(t, q) for t, q in first if mi == 0 or t['weiter'] != 'einig' or agreed(t, answers, names[:mi])]
+                if rnd == 0 and mi:
+                    state['progress']['total'] -= len(first) - len(todo)
                 base.unload_between(state)
                 h.MODEL = model['name']
                 if rnd == 0:

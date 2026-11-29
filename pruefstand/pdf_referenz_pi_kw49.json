@@ -1,0 +1,734 @@
+{
+ "beschreibung": "Siebte Pi-Auswahl (0.9.1, Prospekte ab 30.11. bzw. 7.12.; Kaufland noch KW48): 18 Seiten, am Seitenbild geprüft. Erste Messung = Pi-Tabelle 0.9.1.",
+ "satz": "pi_kw49",
+ "dateien": {},
+ "seiten": [
+  {
+   "haendler": "ALDI_NORD",
+   "datei": "ALDI-49.pdf",
+   "seite": 23,
+   "angebote": [
+    {
+     "name": "christbaumkerzen",
+     "preis": 1499
+    },
+    {
+     "name": "tannenbaumspitze",
+     "preis": 599
+    },
+    {
+     "name": "tannenbaumständer",
+     "preis": 1999
+    },
+    {
+     "name": "lichterkette",
+     "preis": 799
+    },
+    {
+     "name": "batterien",
+     "preis": 749
+    },
+    {
+     "name": "knopfzellen",
+     "preis": 199
+    },
+    {
+     "name": "google play",
+     "preis": 4250,
+     "alt": 5000
+    }
+   ]
+  },
+  {
+   "haendler": "ALDI_NORD",
+   "datei": "ALDI_NORD-e616d0445dfb52ba.pdf",
+   "seite": 3,
+   "angebote": [
+    {
+     "name": "zitronen",
+     "preis": 119
+    },
+    {
+     "name": "tafeläpfel",
+     "preis": 159
+    },
+    {
+     "name": "orangen",
+     "preis": 199
+    },
+    {
+     "name": "clementinen",
+     "preis": 199
+    },
+    {
+     "name": "hyazinthen",
+     "preis": 299
+    },
+    {
+     "name": "nordmanntanne",
+     "preis": 1699
+    },
+    {
+     "name": "nordmanntanne 175",
+     "preis": 2399
+    }
+   ]
+  },
+  {
+   "haendler": "ALDI_NORD",
+   "datei": "ALDI_NORD-e616d0445dfb52ba.pdf",
+   "seite": 22,
+   "angebote": [
+    {
+     "name": "kälteschutzhandschuhe",
+     "preis": 299
+    },
+    {
+     "name": "fleecejacke",
+     "preis": 1299
+    },
+    {
+     "name": "dart-spiel",
+     "preis": 1999
+    },
+    {
+     "name": "logilink",
+     "preis": 999
+    },
+    {
+     "name": "multimedia",
+     "preis": 1499
+    },
+    {
+     "name": "controller",
+     "preis": 1999
+    }
+   ]
+  },
+  {
+   "haendler": "EDEKA",
+   "datei": "EDEKA-5483622.pdf",
+   "seite": 2,
+   "angebote": [
+    {
+     "name": "castello",
+     "preis": 179,
+     "alt": 249
+    },
+    {
+     "name": "bibigo",
+     "preis": 299,
+     "alt": 389
+    },
+    {
+     "name": "mccain",
+     "preis": 159,
+     "alt": 279
+    },
+    {
+     "name": "frosta",
+     "preis": 222,
+     "alt": 359
+    },
+    {
+     "name": "paula",
+     "preis": 149,
+     "alt": 229
+    },
+    {
+     "name": "oatly",
+     "preis": 179,
+     "alt": 255
+    },
+    {
+     "name": "häagen-dazs",
+     "preis": 399,
+     "app": 349,
+     "alt": 699
+    },
+    {
+     "name": "rama",
+     "preis": 129,
+     "alt": 229
+    },
+    {
+     "name": "babybel",
+     "preis": 179,
+     "app": 169,
+     "alt": 289
+    }
+   ]
+  },
+  {
+   "haendler": "EDEKA",
+   "datei": "EDEKA-5483622.pdf",
+   "seite": 12,
+   "angebote": [
+    {
+     "name": "milch-schnitte",
+     "preis": 299
+    },
+    {
+     "name": "bauer",
+     "preis": 49,
+     "alt": 99
+    },
+    {
+     "name": "skyr",
+     "preis": 149,
+     "alt": 199
+    },
+    {
+     "name": "starbucks",
+     "preis": 149,
+     "alt": 259
+    },
+    {
+     "name": "weihenstephan",
+     "preis": 99,
+     "alt": 159
+    },
+    {
+     "name": "yakult",
+     "preis": 299,
+     "alt": 369
+    },
+    {
+     "name": "alpro",
+     "preis": 199,
+     "alt": 329
+    }
+   ]
+  },
+  {
+   "haendler": "EDEKA",
+   "datei": "EDEKA-5483622.pdf",
+   "seite": 21,
+   "angebote": [
+    {
+     "name": "orangen oder clementinen",
+     "preis": 399,
+     "alt": 499
+    },
+    {
+     "name": "grapefruits",
+     "preis": 299,
+     "alt": 349
+    },
+    {
+     "name": "zitronen",
+     "preis": 199,
+     "alt": 249
+    },
+    {
+     "name": "honigpomelos",
+     "preis": 199
+    },
+    {
+     "name": "griechenland",
+     "preis": 349,
+     "alt": 499
+    },
+    {
+     "name": "bio zitrone",
+     "preis": 69,
+     "alt": 79
+    },
+    {
+     "name": "clementinen 750",
+     "preis": 249,
+     "alt": 299
+    }
+   ]
+  },
+  {
+   "haendler": "KAUFLAND",
+   "datei": "Kaufland-82.pdf",
+   "seite": 10,
+   "angebote": [
+    {
+     "name": "bunte mischung",
+     "preis": 399
+    },
+    {
+     "name": "überraschung",
+     "preis": 89,
+     "app": 69
+    },
+    {
+     "name": "nüsse",
+     "preis": 349,
+     "alt": 499
+    },
+    {
+     "name": "weihnachts-minis",
+     "preis": 379
+    },
+    {
+     "name": "lindt weihnachtsmann",
+     "preis": 349
+    },
+    {
+     "name": "fläschchen",
+     "preis": 499,
+     "alt": 649
+    },
+    {
+     "name": "golden stars",
+     "preis": 399,
+     "alt": 479
+    }
+   ]
+  },
+  {
+   "haendler": "KAUFLAND",
+   "datei": "Kaufland-82.pdf",
+   "seite": 23,
+   "angebote": [
+    {
+     "name": "rosenbrötchen",
+     "preis": 33
+    },
+    {
+     "name": "laugenstange",
+     "preis": 49,
+     "alt": 59
+    },
+    {
+     "name": "quarktasche",
+     "preis": 89,
+     "alt": 99
+    },
+    {
+     "name": "börekstick",
+     "preis": 69
+    },
+    {
+     "name": "baguette",
+     "preis": 99
+    },
+    {
+     "name": "mini-pizza",
+     "preis": 99
+    },
+    {
+     "name": "sternberliner",
+     "preis": 49
+    },
+    {
+     "name": "weltmeisterbrot",
+     "preis": 169
+    }
+   ]
+  },
+  {
+   "haendler": "KAUFLAND",
+   "datei": "Kaufland-82.pdf",
+   "seite": 45,
+   "angebote": [
+    {
+     "name": "schuhabtropfschale",
+     "preis": 499
+    },
+    {
+     "name": "rollgarderobe",
+     "preis": 1799,
+     "alt": 2999
+    },
+    {
+     "name": "klapphocker",
+     "preis": 399
+    },
+    {
+     "name": "klappbox",
+     "preis": 299,
+     "alt": 599
+    },
+    {
+     "name": "wave-box 20 cm",
+     "preis": 199
+    },
+    {
+     "name": "wave-box 30 cm",
+     "preis": 249
+    },
+    {
+     "name": "wave-box 40 cm",
+     "preis": 499
+    },
+    {
+     "name": "einkaufskorb",
+     "preis": 799
+    },
+    {
+     "name": "nachfüllpacks",
+     "preis": 499
+    },
+    {
+     "name": "staubmagnet",
+     "preis": 499,
+     "alt": 769
+    },
+    {
+     "name": "starter-set",
+     "preis": 799,
+     "alt": 1499
+    }
+   ]
+  },
+  {
+   "haendler": "LIDL",
+   "datei": "LIDL-5490003.pdf",
+   "seite": 21,
+   "angebote": [
+    {
+     "name": "quark-riegel",
+     "preis": 79
+    },
+    {
+     "name": "kräuter",
+     "preis": 99
+    },
+    {
+     "name": "haferdrink",
+     "preis": 125
+    },
+    {
+     "name": "butterschmalz",
+     "preis": 569
+    },
+    {
+     "name": "kondensmilch",
+     "preis": 69
+    },
+    {
+     "name": "matcha",
+     "preis": 99
+    },
+    {
+     "name": "tasty food",
+     "preis": 199
+    },
+    {
+     "name": "mandeldrink",
+     "preis": 135
+    },
+    {
+     "name": "schlagsahne",
+     "preis": 99
+    },
+    {
+     "name": "h-milch",
+     "preis": 109
+    }
+   ]
+  },
+  {
+   "haendler": "LIDL",
+   "datei": "LIDL-5466939.pdf",
+   "seite": 41,
+   "angebote": [
+    {
+     "name": "weihnachtskeramik",
+     "preis": 399
+    },
+    {
+     "name": "bäumchen",
+     "preis": 249
+    },
+    {
+     "name": "picea",
+     "preis": 999
+    },
+    {
+     "name": "sternbusch",
+     "preis": 499
+    },
+    {
+     "name": "amaryllis",
+     "preis": 799
+    },
+    {
+     "name": "deko-rindentopf",
+     "preis": 299
+    },
+    {
+     "name": "keramikhaus",
+     "preis": 599
+    }
+   ]
+  },
+  {
+   "haendler": "LIDL",
+   "datei": "Lidl-78.pdf",
+   "seite": 60,
+   "angebote": [
+    {
+     "name": "funktionsunterhemd",
+     "preis": 999,
+     "alt": 1299
+    },
+    {
+     "name": "funktionsstrümpfe",
+     "preis": 499,
+     "alt": 699
+    },
+    {
+     "name": "handwärmer",
+     "preis": 999
+    }
+   ]
+  },
+  {
+   "haendler": "PENNY",
+   "datei": "PENNY-5483694.pdf",
+   "seite": 14,
+   "angebote": [
+    {
+     "name": "panettone",
+     "preis": 599,
+     "app": 499
+    },
+    {
+     "name": "weihnachts-mann",
+     "preis": 79,
+     "alt": 99
+    },
+    {
+     "name": "schoko-zapfen",
+     "preis": 149,
+     "alt": 199
+    },
+    {
+     "name": "winterkonfekt",
+     "preis": 299
+    },
+    {
+     "name": "baumstamm",
+     "preis": 129
+    },
+    {
+     "name": "kugeln",
+     "preis": 169,
+     "app": 129
+    },
+    {
+     "name": "happen",
+     "preis": 199,
+     "app": 139
+    },
+    {
+     "name": "mischbeutel",
+     "preis": 299,
+     "app": 249
+    }
+   ]
+  },
+  {
+   "haendler": "PENNY",
+   "datei": "PENNY-5483694.pdf",
+   "seite": 27,
+   "angebote": [
+    {
+     "name": "kosmetikkoffer",
+     "preis": 1499
+    },
+    {
+     "name": "bodylotion",
+     "preis": 299
+    },
+    {
+     "name": "oral-b",
+     "preis": 2999
+    },
+    {
+     "name": "nivea",
+     "preis": 699
+    },
+    {
+     "name": "old spice",
+     "preis": 499
+    },
+    {
+     "name": "axe",
+     "preis": 699
+    },
+    {
+     "name": "raphael rosalee",
+     "preis": 499
+    },
+    {
+     "name": "bruno banani",
+     "preis": 1299
+    }
+   ]
+  },
+  {
+   "haendler": "PENNY",
+   "datei": "PENNY-5483694.pdf",
+   "seite": 40,
+   "angebote": [
+    {
+     "name": "thermowäsche",
+     "preis": 999,
+     "alt": 3995
+    },
+    {
+     "name": "schlafanzug",
+     "preis": 1299
+    },
+    {
+     "name": "retroshorts",
+     "preis": 999
+    },
+    {
+     "name": "fensterraffrollo",
+     "preis": 1099
+    },
+    {
+     "name": "fensterdoppelrollo",
+     "preis": 999
+    },
+    {
+     "name": "zaubersocken",
+     "preis": 249
+    },
+    {
+     "name": "haussocken",
+     "preis": 699,
+     "alt": 1495
+    },
+    {
+     "name": "schuhregal",
+     "preis": 699
+    },
+    {
+     "name": "kleiderständer",
+     "preis": 1499
+    },
+    {
+     "name": "komfortbundsocken",
+     "preis": 599
+    }
+   ]
+  },
+  {
+   "haendler": "REWE",
+   "datei": "REWE-5476536.pdf",
+   "seite": 9,
+   "angebote": [
+    {
+     "name": "angus",
+     "preis": 999,
+     "grafik": true
+    },
+    {
+     "name": "crispy chicken",
+     "preis": 199
+    },
+    {
+     "name": "round bacon",
+     "preis": 99
+    },
+    {
+     "name": "buns",
+     "preis": 149
+    },
+    {
+     "name": "burgerzwiebeln",
+     "preis": 129
+    },
+    {
+     "name": "wagyu",
+     "preis": 499
+    },
+    {
+     "name": "geschnetzeltes",
+     "preis": 599
+    },
+    {
+     "name": "junge ente",
+     "preis": 799
+    },
+    {
+     "name": "kaninchen",
+     "preis": 1299
+    },
+    {
+     "name": "kasseler",
+     "preis": 699
+    },
+    {
+     "name": "bourbon ribs",
+     "preis": 749
+    },
+    {
+     "name": "lachsfilet",
+     "preis": 499
+    }
+   ]
+  },
+  {
+   "haendler": "REWE",
+   "datei": "REWE-5476536.pdf",
+   "seite": 17,
+   "angebote": [
+    {
+     "name": "hühner brühe",
+     "preis": 159
+    },
+    {
+     "name": "magic asia",
+     "preis": 49
+    },
+    {
+     "name": "granatapfel",
+     "preis": 119
+    },
+    {
+     "name": "frucht zwerge",
+     "preis": 149
+    },
+    {
+     "name": "tuc",
+     "preis": 99
+    },
+    {
+     "name": "longhetti",
+     "preis": 179
+    },
+    {
+     "name": "precision clean",
+     "preis": 1399
+    },
+    {
+     "name": "dolce gusto",
+     "preis": 399
+    },
+    {
+     "name": "coca-cola",
+     "preis": 599
+    }
+   ]
+  },
+  {
+   "haendler": "REWE",
+   "datei": "REWE-5476536.pdf",
+   "seite": 25,
+   "angebote": [
+    {
+     "name": "primitivo",
+     "preis": 599
+    },
+    {
+     "name": "côtes-du-rhône",
+     "preis": 799
+    },
+    {
+     "name": "crémant",
+     "preis": 1099
+    }
+   ]
+  }
+ ]
+}

@@ -354,7 +354,8 @@ class Wochenwahl(unittest.TestCase):
                  {'retailer': 'B', 'valid_from': '2026-11-23', 'valid_to': '2026-11-29', 'n': 3},
                  {'retailer': 'B', 'valid_from': '2026-11-30', 'valid_to': '2026-12-05', 'n': 4},
                  {'retailer': 'C', 'valid_from': '2026-11-16', 'valid_to': '2026-11-21', 'n': 5},
-                 {'retailer': 'C', 'valid_from': '2026-11-23', 'valid_to': '2026-11-28', 'n': 6}]
+                 {'retailer': 'C', 'valid_from': '2026-11-23', 'valid_to': '2026-11-28', 'n': 6},
+                 {'retailer': 'A', 'valid_from': '2026-12-07', 'valid_to': '2026-12-12', 'n': 7}]  # übernächste Woche
         pick = lambda today: sorted(p['n'] for p in prefer_week(pages, today))
         self.assertEqual(pick('2026-11-25'), [1, 3, 6])      # mitten in der Woche: laufende Prospekte
         self.assertEqual(pick('2026-11-28'), [2, 3, 6])      # Samstag: A endet heute -> Folgewoche; C hat keine Folgewoche

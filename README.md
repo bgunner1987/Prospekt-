@@ -1,4 +1,4 @@
-# Angebotsfinder 0.9.1 – Angebotstabelle aus den Prospekt-PDFs, Bildprüfung auf dem Jetson
+# Angebotsfinder 0.9.2 – Angebotstabelle aus den Prospekt-PDFs, Bildprüfung auf dem Jetson
 
 Der Server-Pi ruft die aktuellen Prospekte selbst ab (örtliche Zeitungsbeilagen), archiviert sie und wählt je Händler
 3 Angebotsseiten aus. Die Angebote werden **direkt aus der Textebene der Original-PDFs** gelesen: Preise, Namen, Mengen
@@ -45,6 +45,10 @@ widersprüchlichen Grundpreises). Bereits bestätigte Zeilen werden mit einer Fr
 herabgestuft, wenn beide Modelle in beiden Reihenfolgen widersprechen. Die Antworten stehen in der Spalte
 „Bildprüfung“. Die Tabelle steht sofort; die Bildprüfung läuft danach im Hintergrund, Whisper und Nachtjobs
 behalten Vorrang, Speicherpunkte überstehen Unterbrechungen. Ohne Jetson: `AF_OHNE_JETSON=1`.
+
+Anmeldung am Jetson ohne Terminal: Startblock mit `AF_JETSON_PASSWORT='…'` davor ausführen (das Passwort bleibt
+nur in der Umgebung des Laufs). Ohne die Variable fragt das Terminal nach dem SSH-/sudo-Passwort; scheitert die
+Anmeldung, holt ein erneuter Start die Bildprüfung nach.
 
 Geprüft werden die Zeilen, die nur wegen der Lage noch offen sind. Bestätigte Zeilen zusätzlich gegenprüfen:
 `AF_BILD_GEGENPRUEFUNG=1` (etwa doppelte Jetson-Zeit). Laufzeit: Der Jetson rechnet den Bildteil der Modelle auf

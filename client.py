@@ -84,15 +84,60 @@ def collected(raw,jobid):
     return status
 
 
+def jetson_password():
+    """Jetson-Passwort nur aus der Umgebung des Startblocks (AF_JETSON_PASSWORT). Es steht in keiner Datei des Pakets,
+    in keinem Protokoll und in keiner Diagnose; ohne die Variable gilt die bisherige Anmeldung im Terminal."""
+    return os.environ.get('AF_JETSON_PASSWORT') or None
+
+
+def _askpass_env():
+    """ssh/scp holen das Passwort über SSH_ASKPASS aus der Umgebungsvariable (nicht aus der Befehlszeile)."""
+    helper=STATE/'.jetson-askpass'
+    script='#!/bin/sh\nprintf \'%s\\n\' "$AF_JETSON_PASSWORT"\n'
+    if helper.is_symlink():raise ValueError('Verknüpfte Hilfsdatei')
+    if not helper.is_file() or helper.read_text()!=script:helper.write_text(script)
+    os.chmod(helper,0o700)
+    return dict(os.environ,SSH_ASKPASS=str(helper),SSH_ASKPASS_REQUIRE='force',DISPLAY=os.environ.get('DISPLAY') or ':0')
+
+
+def _login_options(options):
+    """Vorhandene SSH-Optionen ohne BatchMode (BatchMode verbietet die Anmeldung mit Passwort)."""
+    out,i=[],0
+    while i<len(options):
+        if options[i]=='-o' and i+1<len(options) and options[i+1].lower().startswith('batchmode'):i+=2;continue
+        if str(options[i]).lower().startswith('-obatchmode'):i+=1;continue
+        out.append(options[i]);i+=1
+    return out
+
+
+def remote(options,command,stdin=None,timeout=300):
+    """Befehl auf dem Jetson mit Passwort-Anmeldung (ohne Terminal)."""
+    p=subprocess.run(['ssh',*_login_options(options),'-o','ConnectTimeout=10','-o','NumberOfPasswordPrompts=1',HOST,command],
+                     input=stdin,capture_output=True,text=True,timeout=timeout,env=_askpass_env())
+    if p.returncode:raise RuntimeError(f'Jetson-Befehl fehlgeschlagen (Code {p.returncode}): '+(p.stderr or p.stdout).strip()[-300:])
+    return p.stdout
+
+
 def start_jetson(module,admin,path,sha):
     """Auftrag übertragen und mit sudo installieren (einmal im Terminal), dann die Abholung im Hintergrund starten."""
     prepare='from pathlib import Path;p=Path('+repr(REMOTE)+');assert not p.is_symlink();p.mkdir(mode=0o700,exist_ok=True)'
-    admin.ssh('python3 -I -B -c '+shlex.quote(prepare))
-    module.call(['scp',*admin.options,str(path),HOST+':'+REMOTE+'/auftrag.zip'],tty=True)
     code='from pathlib import Path;import hashlib,zipfile;p=Path('+repr(REMOTE)+');z=zipfile.ZipFile(p/"auftrag.zip");b=z.read("install.py");assert hashlib.sha256(b).hexdigest()=='+repr(digest((ROOT/'jetson/install.py').read_bytes()))+';(p/"install.py").write_bytes(b)'
-    admin.ssh('python3 -I -B -c '+shlex.quote(code))
-    print('Jetzt gegebenenfalls das Jetson-sudo-Passwort eingeben.',flush=True)
-    admin.ssh('sudo /usr/bin/python3 -I -B -u '+shlex.quote(REMOTE+'/install.py')+' '+shlex.quote(REMOTE+'/auftrag.zip')+' '+sha)
+    install='/usr/bin/python3 -I -B -u '+shlex.quote(REMOTE+'/install.py')+' '+shlex.quote(REMOTE+'/auftrag.zip')+' '+sha
+    if jetson_password():
+        # Ohne Terminal: SSH über SSH_ASKPASS, sudo liest das Passwort über -S von der Standardeingabe.
+        options=list(admin.options)
+        remote(options,'python3 -I -B -c '+shlex.quote(prepare))
+        p=subprocess.run(['scp',*_login_options(options),'-o','ConnectTimeout=10','-o','NumberOfPasswordPrompts=1',str(path),HOST+':'+REMOTE+'/auftrag.zip'],
+                         capture_output=True,text=True,timeout=1800,env=_askpass_env())
+        if p.returncode:raise RuntimeError('Übertragung zum Jetson fehlgeschlagen: '+(p.stderr or p.stdout).strip()[-300:])
+        remote(options,'python3 -I -B -c '+shlex.quote(code))
+        print(remote(options,"sudo -S -p '' "+install,stdin=jetson_password()+'\n',timeout=1800).strip()[-600:],flush=True)
+    else:
+        admin.ssh('python3 -I -B -c '+shlex.quote(prepare))
+        module.call(['scp',*admin.options,str(path),HOST+':'+REMOTE+'/auftrag.zip'],tty=True)
+        admin.ssh('python3 -I -B -c '+shlex.quote(code))
+        print('Jetzt gegebenenfalls das Jetson-sudo-Passwort eingeben.',flush=True)
+        admin.ssh('sudo '+install)
     atomic(STATE/'ssh.json',{'options':list(admin.options),'updated':time.time()});os.chmod(STATE/'ssh.json',0o600)
     launch('collect')
 
@@ -116,27 +161,51 @@ def package_image_check(job,files):
 
 
 def image_check():
-    """0.9.0: Zeilen der fertigen Angebotstabelle auf dem Jetson von Qwen und Gemma nachprüfen lassen.
-    True, wenn der Jetson-Auftrag läuft. Die Tabelle bleibt in jedem Fall gültig."""
+    """Zeilen der fertigen Angebotstabelle auf dem Jetson von Qwen und Gemma nachprüfen lassen.
+    True, wenn der Jetson-Auftrag läuft. Die Tabelle bleibt in jedem Fall gültig. 0.9.2: Scheitert die Anmeldung
+    (z. B. niemand am Terminal), steht das samt Schritt auf der Webseite; erneutes Ausführen des Startblocks holt
+    die Bildprüfung nach."""
     if os.environ.get('AF_OHNE_JETSON')=='1':
         print('Bildprüfung übersprungen (AF_OHNE_JETSON=1).',flush=True);return False
     if not (Path.home()/'jetson-whisper/deploy.py').is_file():
         print('Bildprüfung übersprungen: keine Jetson-Verbindung eingerichtet (~/jetson-whisper/deploy.py fehlt).',flush=True);return False
+    step='Prüfplan erstellen'
     try:
         from quellen import _fitz
         from angebote import bildpruefung
         job,files=bildpruefung.plan(STATE,_fitz(ROOT,STATE,progress))
-        if not job:return False
-        print(f"BILDPRÜFUNG: {len(job['tasks'])} Zeilen werden auf dem Jetson von Qwen und Gemma nachgeprüft (lokal, ohne Internet). "
-              'Gegebenenfalls SSH-/sudo-Passwort eingeben.',flush=True)
-        progress('Bildprüfung auf dem Jetson wird gestartet; dafür einmal im Terminal SSH-/sudo-Passwort eingeben.',state='waiting_for_terminal')
-        module,admin=transport();admin.ssh('true')
+        if not job:
+            print('Bildprüfung: keine Zeile, die sie noch hochstufen könnte.',flush=True);return False
+        line='='*72
+        how=('Anmeldung am Jetson automatisch (Passwort aus dem Startblock).' if jetson_password() else
+             'JETZT im Terminal anmelden: gegebenenfalls zuerst das SSH-Passwort des Jetson, danach das sudo-Passwort.')
+        print(f"\a\n{line}\nBILDPRÜFUNG: {len(job['tasks'])} Zeilen prüfen Qwen und Gemma auf dem Jetson (lokal, ohne Internet).\n"
+              f"{how}\n{line}",flush=True)
+        progress('Bildprüfung wartet auf die Anmeldung am Jetson im Terminal (SSH-/sudo-Passwort).',state='waiting_for_terminal')
+        step='Anmeldung am Jetson (SSH)'
+        module,admin=transport()
+        for attempt in range(3):
+            try:
+                if jetson_password():remote(list(admin.options),'true',timeout=60)
+                else:admin.ssh('true')
+                break
+            except Exception as exc:
+                if attempt==2:raise
+                print(f'\aAnmeldung am Jetson fehlgeschlagen ({str(exc)[:120]}). Neuer Versuch {attempt+2}/3'+
+                      ('.' if jetson_password() else ' – bitte das Passwort eingeben.'),flush=True)
+                time.sleep(5 if jetson_password() else 0)
+        step='Auftrag packen'
         path,sha=package_image_check(job,files)
+        step='Auftrag übertragen und mit sudo installieren'
         start_jetson(module,admin,path,sha)
     except Exception as exc:
-        atomic(STATE/'bildpruefung-fehler.json',{'fehler':str(exc)[:1500],'zeit':time.time()})
-        print('Bildprüfung nicht gestartet: '+str(exc)[:300]+'. Die Angebotstabelle bleibt gültig.',flush=True)
+        record={'status':'fehlgeschlagen','schritt':step,'fehler':str(exc)[:1500],'zeit':time.time()}
+        atomic(STATE/'bildpruefung-start.json',record);atomic(STATE/'bildpruefung-fehler.json',record)
+        text=(f'Angebotstabelle fertig, Bildprüfung nicht gestartet ({step}: {str(exc)[:160]}). '
+              'Zum Nachholen den Startblock erneut ausführen und das Jetson-Passwort eingeben.')
+        print(text,flush=True);progress(text,state='complete')
         return False
+    atomic(STATE/'bildpruefung-start.json',{'status':'gestartet','aufgaben':len(job['tasks']),'zeit':time.time()})
     progress('Bildprüfung läuft auf dem Jetson · Ergebnis erscheint automatisch in der Angebotstabelle',stage='vision')
     return True
 
@@ -173,8 +242,11 @@ def collect():
         while True:
             try:
                 options=read(STATE/'ssh.json')['options'];base=['ssh',*options,'-o','BatchMode=yes','-o','ConnectTimeout=8',HOST]
+                if jetson_password():  # Anmeldung mit Passwort statt BatchMode (funktioniert auch ohne Schlüssel/Mastersitzung)
+                    base=['ssh',*_login_options(options),'-o','ConnectTimeout=8','-o','NumberOfPasswordPrompts=1',HOST]
+                env=_askpass_env() if jetson_password() else None
                 code='from pathlib import Path;print(Path('+repr(VAR+'/report.json')+').read_text())'
-                p=subprocess.run(base+['python3 -I -B -c '+shlex.quote(code)],capture_output=True,text=True,timeout=25)
+                p=subprocess.run(base+['python3 -I -B -c '+shlex.quote(code)],capture_output=True,text=True,timeout=25,env=env)
                 if p.returncode:raise ConnectionError('Jetson vorübergehend nicht erreichbar; automatischer nächster Versuch')
                 status=json.loads(p.stdout)
                 if status.get('id')!=jobid:raise ValueError('Jetson meldet einen anderen Auftrag')
@@ -184,10 +256,11 @@ def collect():
                 terminal=status['status'] in ('done','error','paused','restoration_pending','interrupted')
                 signature=[status['status'],status.get('finished')]
                 if time.monotonic()-last_export>120 or (terminal and signature!=last_terminal):
-                    p=subprocess.run(base+['python3 -I -B '+shlex.quote(APP+'/export.py')+' '+shlex.quote(REMOTE+'/diagnose.zip')],capture_output=True,text=True,timeout=90)
+                    p=subprocess.run(base+['python3 -I -B '+shlex.quote(APP+'/export.py')+' '+shlex.quote(REMOTE+'/diagnose.zip')],capture_output=True,text=True,timeout=90,env=env)
                     if p.returncode:raise ConnectionError('Bildzwischenstand noch nicht abrufbar')
                     local=STATE/'download.part'
-                    p=subprocess.run(['scp',*options,'-o','BatchMode=yes','-o','ConnectTimeout=8',HOST+':'+REMOTE+'/diagnose.zip',str(local)],capture_output=True,text=True,timeout=120)
+                    scp=['scp',*_login_options(options),'-o','NumberOfPasswordPrompts=1'] if jetson_password() else ['scp',*options,'-o','BatchMode=yes']
+                    p=subprocess.run(scp+['-o','ConnectTimeout=8',HOST+':'+REMOTE+'/diagnose.zip',str(local)],capture_output=True,text=True,timeout=120,env=env)
                     if p.returncode:raise ConnectionError('Abholung wird automatisch wiederholt')
                     snap=collected(local.read_bytes(),jobid);local.unlink(missing_ok=True)
                     last_export=time.monotonic();last_terminal=signature
@@ -274,9 +347,17 @@ def main():
             print('PROSPEKTABRUF EINGERICHTET: '+plan.get('tage','Mo-Sa')+' um '+', '.join(plan.get('uhrzeiten',[]))+' Uhr (crontab).',flush=True)
     except Exception as exc:
         print('Zeitplan für den Prospektabruf nicht eingerichtet: '+str(exc)[:200],flush=True)
-    if read(STATE/'complete.json',{}).get('version')==VERSION:
-        if read(STATE/'auftrag-id.json',{}).get('art')=='zuordnung' and not read(STATE/'complete.json',{}).get('bildpruefung') and (STATE/'ssh.json').is_file():
-            launch('collect');print('BILDPRÜFUNG LÄUFT: Abholung der Jetson-Ergebnisse wird fortgesetzt.',flush=True)
+    done=read(STATE/'complete.json',{})
+    if done.get('version')==VERSION:
+        started=read(STATE/'bildpruefung-start.json',{})
+        if done.get('modus')=='pdf_textebene' and not done.get('bildpruefung'):
+            if started.get('status')=='gestartet' and read(STATE/'auftrag-id.json',{}).get('art')=='zuordnung' and (STATE/'ssh.json').is_file():
+                launch('collect');print('BILDPRÜFUNG LÄUFT: Abholung der Jetson-Ergebnisse wird fortgesetzt.',flush=True)
+            else:
+                print('BILDPRÜFUNG NACHHOLEN: Die Angebotstabelle steht; die Bildprüfung wird jetzt gestartet.',flush=True)
+                if image_check():
+                    print('BILDPRÜFUNG LÄUFT: Das Ergebnis erscheint automatisch in der Angebotstabelle (Spalte Bildprüfung).',flush=True)
+                print('FERTIG',flush=True);return
         print('ERKENNUNG BEENDET: Der gespeicherte Bericht zeigt verbleibende Befunde oder bestandene Belegprüfungen.',flush=True);return
     from quellen import prepare_sources,prepare_weekly_sources,SourceUnavailable
     from fresh import prepare_observations
@@ -330,7 +411,10 @@ def main():
         print('ERKENNUNG BEENDET: Alle bekannten Aufgaben sind lokal geprüft. Ergebnis im Weblink.',flush=True);return
     progress('Lokale Nachprüfung beendet. Der einmalige Jetson-Start läuft im Terminal; dieses bis zur Startbestätigung offen lassen.',state='waiting_for_terminal')
     print('JETSON-START: Gegebenenfalls SSH-/sudo-Passwort eingeben. Das Terminal bis zur Startbestätigung offen lassen.',flush=True)
-    module,admin=transport();admin.ssh('true');path,sha=package()
+    module,admin=transport()
+    if jetson_password():remote(list(admin.options),'true',timeout=60)
+    else:admin.ssh('true')
+    path,sha=package()
     start_jetson(module,admin,path,sha)
     progress('Jetson gestartet · Fortschritt wird automatisch abgeholt',stage='vision')
     print('ERKENNUNG LÄUFT: Selbstprüfung und Abholung laufen nun unabhängig vom Terminal weiter.',flush=True)
