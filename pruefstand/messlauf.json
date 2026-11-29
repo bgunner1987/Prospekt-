@@ -1,0 +1,102 @@
+{
+ "beschreibung": "Seiten der Referenz pdf_referenz_pi_kw49_2.json (Prospekte ab 30.11.2026); der Pi sucht sie per SHA-256 in seinem Archiv.",
+ "referenz": "pdf_referenz_pi_kw49_2.json",
+ "seiten": [
+  {
+   "haendler": "ALDI_NORD",
+   "seite": 12,
+   "sha256": "fa3dc53f725520ce1b0a162d16dc95d520f86ce463cfe19bce16d81b5a304947",
+   "datei": "ALDI-49.pdf"
+  },
+  {
+   "haendler": "ALDI_NORD",
+   "seite": 22,
+   "sha256": "fa3dc53f725520ce1b0a162d16dc95d520f86ce463cfe19bce16d81b5a304947",
+   "datei": "ALDI-49.pdf"
+  },
+  {
+   "haendler": "ALDI_NORD",
+   "seite": 32,
+   "sha256": "fa3dc53f725520ce1b0a162d16dc95d520f86ce463cfe19bce16d81b5a304947",
+   "datei": "ALDI-49.pdf"
+  },
+  {
+   "haendler": "EDEKA",
+   "seite": 1,
+   "sha256": "6b8150845789deaec32e6ec1b531c25404eb54ce001b4ef4d7a4294ced8c73e1",
+   "datei": "EDEKA-5483622.pdf"
+  },
+  {
+   "haendler": "EDEKA",
+   "seite": 11,
+   "sha256": "6b8150845789deaec32e6ec1b531c25404eb54ce001b4ef4d7a4294ced8c73e1",
+   "datei": "EDEKA-5483622.pdf"
+  },
+  {
+   "haendler": "EDEKA",
+   "seite": 22,
+   "sha256": "6b8150845789deaec32e6ec1b531c25404eb54ce001b4ef4d7a4294ced8c73e1",
+   "datei": "EDEKA-5483622.pdf"
+  },
+  {
+   "haendler": "KAUFLAND",
+   "seite": 11,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf"
+  },
+  {
+   "haendler": "KAUFLAND",
+   "seite": 25,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf"
+  },
+  {
+   "haendler": "KAUFLAND",
+   "seite": 47,
+   "sha256": "ed8d6f6b764d2d67878b488f6e77bf2a0c0d0e9a68b1152344de7e7062491378",
+   "datei": "Kaufland-82.pdf"
+  },
+  {
+   "haendler": "LIDL",
+   "seite": 40,
+   "sha256": "88558cfdd209ffe2081a3f6e5aed2a1a1ea2e7a2a7130a191c2c7793b8f49dc0",
+   "datei": "LIDL-5466939.pdf"
+  },
+  {
+   "haendler": "PENNY",
+   "seite": 13,
+   "sha256": "71eaf62904ff9af4257f8ce0360dc183b46b9ccb5a510637e3ca7dfa40a646b9",
+   "datei": "PENNY-5483694.pdf"
+  },
+  {
+   "haendler": "PENNY",
+   "seite": 20,
+   "sha256": "71eaf62904ff9af4257f8ce0360dc183b46b9ccb5a510637e3ca7dfa40a646b9",
+   "datei": "PENNY-5483694.pdf"
+  },
+  {
+   "haendler": "PENNY",
+   "seite": 41,
+   "sha256": "71eaf62904ff9af4257f8ce0360dc183b46b9ccb5a510637e3ca7dfa40a646b9",
+   "datei": "PENNY-5483694.pdf"
+  },
+  {
+   "haendler": "REWE",
+   "seite": 8,
+   "sha256": "a97bbcaa511ca8dc61089fa57fd5310a2b371a3eee2603ae3eed30c4a512890b",
+   "datei": "REWE-5476536.pdf"
+  },
+  {
+   "haendler": "REWE",
+   "seite": 16,
+   "sha256": "a97bbcaa511ca8dc61089fa57fd5310a2b371a3eee2603ae3eed30c4a512890b",
+   "datei": "REWE-5476536.pdf"
+  },
+  {
+   "haendler": "REWE",
+   "seite": 24,
+   "sha256": "a97bbcaa511ca8dc61089fa57fd5310a2b371a3eee2603ae3eed30c4a512890b",
+   "datei": "REWE-5476536.pdf"
+  }
+ ]
+}

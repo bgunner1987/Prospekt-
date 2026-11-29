@@ -142,7 +142,7 @@ def start_jetson(module,admin,path,sha):
     launch('collect')
 
 
-def package_image_check(job,files):
+def package_image_check(job,files,art='zuordnung'):
     """Jetson-Auftrag der Bildprüfung: Programm, Modellfestlegung, Fragen und fertige Ausschnitte (kein ganzes Seitenbild)."""
     data={p.name:p.read_bytes() for p in (ROOT/'jetson').iterdir() if p.is_file() and p.suffix in ('.py','.ttf','.txt')}
     data['testplan.json']=(ROOT/'testplan.json').read_bytes()
@@ -156,7 +156,7 @@ def package_image_check(job,files):
         for n,b in [*data.items(),('manifest.json',json.dumps(hashes,sort_keys=True).encode())]:
             info=zipfile.ZipInfo(n,date_time=fixed);info.compress_type=zipfile.ZIP_STORED if n.endswith('.jpg') else zipfile.ZIP_DEFLATED
             z.writestr(info,b)
-    temp.replace(path);atomic(STATE/'auftrag-id.json',{'id':jobid,'art':'zuordnung'})
+    temp.replace(path);atomic(STATE/'auftrag-id.json',{'id':jobid,'art':art})
     return path,_file_digest(path)
 
 
@@ -173,14 +173,23 @@ def image_check():
     try:
         from quellen import _fitz
         from angebote import bildpruefung
-        job,files=bildpruefung.plan(STATE,_fitz(ROOT,STATE,progress))
+        measure=os.environ.get('AF_MESSLAUF')=='1'
+        if measure:
+            # Messlauf: Fragearten der Bildmodelle auf von Hand geprüften Seiten messen (ändert die Tabelle nicht)
+            from angebote import messlauf
+            job,files=messlauf.plan(STATE,_fitz(ROOT,STATE,progress))
+            if not job:
+                print('Messlauf: keine der Referenzseiten im Archiv gefunden.',flush=True);return False
+        else:
+            job,files=bildpruefung.plan(STATE,_fitz(ROOT,STATE,progress))
         if not job:
             print('Bildprüfung: keine Zeile, die sie noch hochstufen könnte.',flush=True);return False
         line='='*72
         how=('Anmeldung am Jetson automatisch (Passwort aus dem Startblock).' if jetson_password() else
              'JETZT im Terminal anmelden: gegebenenfalls zuerst das SSH-Passwort des Jetson, danach das sudo-Passwort.')
-        print(f"\a\n{line}\nBILDPRÜFUNG: {len(job['tasks'])} Zeilen prüfen Qwen und Gemma auf dem Jetson (lokal, ohne Internet).\n"
-              f"{how}\n{line}",flush=True)
+        what=(f"MESSLAUF: {len(job['tasks'])} Angebote auf von Hand geprüften Seiten beantworten Qwen und Gemma (lokal, etwa 15 Stunden)."
+              if measure else f"BILDPRÜFUNG: {len(job['tasks'])} Zeilen prüfen Qwen und Gemma auf dem Jetson (lokal, ohne Internet).")
+        print(f"\a\n{line}\n{what}\n{how}\n{line}",flush=True)
         progress('Bildprüfung wartet auf die Anmeldung am Jetson im Terminal (SSH-/sudo-Passwort).',state='waiting_for_terminal')
         step='Anmeldung am Jetson (SSH)'
         module,admin=transport()
@@ -195,7 +204,7 @@ def image_check():
                       ('.' if jetson_password() else ' – bitte das Passwort eingeben.'),flush=True)
                 time.sleep(5 if jetson_password() else 0)
         step='Auftrag packen'
-        path,sha=package_image_check(job,files)
+        path,sha=package_image_check(job,files,art='messlauf' if measure else 'zuordnung')
         step='Auftrag übertragen und mit sudo installieren'
         start_jetson(module,admin,path,sha)
     except Exception as exc:
@@ -264,6 +273,12 @@ def collect():
                     if p.returncode:raise ConnectionError('Abholung wird automatisch wiederholt')
                     snap=collected(local.read_bytes(),jobid);local.unlink(missing_ok=True)
                     last_export=time.monotonic();last_terminal=signature
+                    if snap.get('status')=='done' and not snap.get('restoration',{}).get('needed') and read(STATE/'auftrag-id.json',{}).get('art')=='messlauf':
+                        atomic(STATE/'jetson-status.json',snap)
+                        done=read(STATE/'complete.json',{}) or {'version':VERSION,'outcome':'complete','modus':'pdf_textebene'}
+                        done.update(bildpruefung={'messlauf':True,'zeit':time.time()});atomic(STATE/'complete.json',done)
+                        progress('Messlauf der Bildmodelle fertig. Bitte die Kurzdiagnose (Zwischenstand / Diagnose-ZIP) schicken.',state='complete')
+                        return
                     if snap.get('status')=='done' and not snap.get('restoration',{}).get('needed') and read(STATE/'auftrag-id.json',{}).get('art')=='zuordnung':
                         atomic(STATE/'jetson-status.json',snap)
                         finish_image_check(jobid);return
@@ -273,7 +288,7 @@ def collect():
                         subprocess.run([sys.executable,'-I','-B','-u',str(ROOT/'autonomy/controller.py'),'finish'],check=True)
                         return
                 if status['status']=='error' and not status.get('restoration',{}).get('needed'):
-                    if read(STATE/'auftrag-id.json',{}).get('art')=='zuordnung':
+                    if read(STATE/'auftrag-id.json',{}).get('art') in ('zuordnung','messlauf'):
                         progress('Bildprüfung angehalten: '+str(status.get('error'))[:300]+'. Die Angebotstabelle ohne Bildprüfung bleibt gültig.',state='complete');return
                     progress('Bildnachprüfung angehalten: '+str(status.get('error')),state='error');bundle(STATE,WORK,code_root=ROOT);return
             except (ConnectionError,subprocess.TimeoutExpired,OSError) as exc:
@@ -351,7 +366,7 @@ def main():
     if done.get('version')==VERSION:
         started=read(STATE/'bildpruefung-start.json',{})
         if done.get('modus')=='pdf_textebene' and not done.get('bildpruefung'):
-            if started.get('status')=='gestartet' and read(STATE/'auftrag-id.json',{}).get('art')=='zuordnung' and (STATE/'ssh.json').is_file():
+            if started.get('status')=='gestartet' and read(STATE/'auftrag-id.json',{}).get('art') in ('zuordnung','messlauf') and (STATE/'ssh.json').is_file():
                 launch('collect');print('BILDPRÜFUNG LÄUFT: Abholung der Jetson-Ergebnisse wird fortgesetzt.',flush=True)
             else:
                 print('BILDPRÜFUNG NACHHOLEN: Die Angebotstabelle steht; die Bildprüfung wird jetzt gestartet.',flush=True)

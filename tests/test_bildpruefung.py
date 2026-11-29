@@ -283,3 +283,38 @@ class JetsonFragen(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+@unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+class Messlauf(unittest.TestCase):
+    def test_plan_from_archived_reference_pages(self):
+        import hashlib
+        from angebote import messlauf as M
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            pdf = state / 'x.pdf'
+            flyer(pdf)
+            sha = hashlib.sha256(pdf.read_bytes()).hexdigest()
+            target = state / 'archiv' / '2026-KW49' / 'TEST' / (sha[:16] + '.pdf')
+            target.parent.mkdir(parents=True)
+            pdf.rename(target)
+            job, files = M.plan(state, fitz, pages=[{'haendler': 'TEST', 'seite': 1, 'sha256': sha}])
+            self.assertTrue(job['messlauf'])
+            arts = {q['art'] for t in job['tasks'] for q in t['fragen']}
+            self.assertEqual(arts, {'foto', 'lesen', 'name'})
+            self.assertTrue(all(t['weiter'] == 'nie' for t in job['tasks']))
+            confirmed = [t for t in job['tasks'] if len(t['fragen']) == 2]  # Butter (Rechenprobe): ohne 896er-Frage
+            self.assertEqual(len(confirmed), 1)
+            saved = json.loads((state / 'messlauf-plan.json').read_text())
+            self.assertEqual(set(saved['index']), {t['id'] for t in job['tasks']})
+            # Foto-Ausschnitt: Text ist abgedeckt (überwiegend weiß, keine dunklen Schriftzeichen mehr)
+            pix = fitz.Pixmap(files[job['tasks'][0]['id'] + '-f.jpg'])
+            dark = sum(1 for i in range(0, len(pix.samples), 3) if pix.samples[i] < 80)
+            self.assertLess(dark, 50)
+            self.assertEqual(M.plan(state, fitz, pages=[{'haendler': 'TEST', 'seite': 1, 'sha256': '0' * 64}]), (None, {}))
+
+    def test_free_answer_parsing(self):
+        import zuordnung as z
+        self.assertEqual(z.parse('{"antwort": " Lindt Weihnachtsmann "}', {'art': 'lesen', 'optionen': []}), 'Lindt Weihnachtsmann')
+        self.assertRaises(ValueError, z.parse, '{"antwort": ""}', {'art': 'foto', 'optionen': []})
+        self.assertEqual(z.schema({'art': 'foto', 'optionen': []})['required'], ['antwort'])

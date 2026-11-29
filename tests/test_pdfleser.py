@@ -151,8 +151,16 @@ class Wochentabelle(unittest.TestCase):
         self.assertIn('Skyr Natur', csv_text)
         self.assertIn('1,11', csv_text)
         self.assertIn('2,22 €/kg', csv_text)
-        self.assertIn('Bestätigt (1)', (self.state / 'angebotstabelle.html').read_text())
-        self.assertIn('Wahrscheinlich (1)', (self.state / 'angebotstabelle.html').read_text())
+        page = (self.state / 'angebotstabelle.html').read_text()
+        self.assertIn('2 Angebote', page)  # nur verlässliche Zeilen, keine Abschnitte "unsicher"/"offen"
+        self.assertNotIn('Unsicher', page)
+        # Unsichere Zeilen stehen weder in der Tabelle noch in der CSV, wohl aber in der Diagnose-CSV
+        data['angebote'][0]['status'] = 'unsicher'
+        from angebote.wochentabelle import write_outputs
+        write_outputs(self.state, data)
+        self.assertNotIn(data['angebote'][0]['artikel'][:12], (self.state / 'angebotstabelle.csv').read_text(encoding='utf-8-sig'))
+        self.assertIn(data['angebote'][0]['artikel'][:12], (self.state / 'angebotstabelle-alle.csv').read_text(encoding='utf-8-sig'))
+        build(self.state, fitz)
         import datenbank
         with datenbank.connect(self.state) as db:
             got = {r['artikel'][:10]: (r['preis_cent'], r['status'], r['quelle']) for r in db.execute('SELECT * FROM angebote')}

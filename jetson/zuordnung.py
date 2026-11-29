@@ -35,10 +35,22 @@ SYSTEM = {
              'product: the main price in the same box or tile. Crossed-out old prices, unit prices (per kg or litre) and '
              'prices of neighbouring products are not the answer. Answer X if none of the listed prices belongs to the '
              'marked product or if you cannot tell. Return JSON only: {"answer": "<letter>"}'),
+    # Messlauf (0.9.3): freie Antworten, ausgewertet erst auf dem Pi bzw. offline
+    'foto': ('Du siehst einen Ausschnitt aus einem deutschen Supermarkt-Prospekt. Aller gedruckte Werbetext ist weiß '
+             'abgedeckt. Beschreibe das abgebildete Produkt: Marke, wenn sie auf der Verpackung lesbar ist, und die Art '
+             'des Produkts (z. B. "Lindt Schokoladen-Weihnachtsmann", "Rindergulasch, rohes Fleisch", "Duftkerze im Glas"). '
+             'Höchstens 10 Wörter, auf Deutsch. Erfinde nichts, was nicht zu sehen ist. Nur JSON: {"antwort": "..."}'),
+    'lesen': ('Du siehst einen Ausschnitt aus einem deutschen Supermarkt-Prospekt. Genau ein Preis ist dick MAGENTA '
+              'umrahmt. Lies den gedruckten Produktnamen, der zu diesem Preis gehört (die Artikelbeschreibung in derselben '
+              'Kachel, meist direkt neben, über oder unter dem Preis, nicht die eines Nachbarprodukts). Gib Marke und '
+              'Produktname genau so wieder, wie sie gedruckt sind, höchstens 12 Wörter. Nur JSON: {"antwort": "..."}'),
 }
+FREE = ('foto', 'lesen')
 
 
 def question(q):
+    if q.get('art') in FREE:
+        return 'Was zeigt das Foto?' if q['art'] == 'foto' else 'Welcher Produktname gehört zum magenta umrahmten Preis?'
     head = 'Which description belongs to the price in the magenta frame?' if q['art'] == 'preis' else \
         'Which price belongs to the product in the magenta frame?'
     lines = [f"{o['key']}: {o['text']}" for o in q['optionen']] + ['X: none of these / cannot tell']
@@ -46,12 +58,20 @@ def question(q):
 
 
 def schema(q):
+    if q.get('art') in FREE:
+        return {'type': 'object', 'properties': {'antwort': {'type': 'string', 'maxLength': 160}}, 'required': ['antwort'],
+                'additionalProperties': False}
     return {'type': 'object', 'properties': {'answer': {'type': 'string', 'enum': [o['key'] for o in q['optionen']] + ['X']}},
             'required': ['answer'], 'additionalProperties': False}
 
 
 def parse(raw, q):
     value = decode_reply(raw)
+    if q.get('art') in FREE:
+        text = value.get('antwort')
+        if set(value) != {'antwort'} or not isinstance(text, str) or not text.strip() or len(text) > 300:
+            raise ValueError('Ungültige freie Antwort')
+        return text.strip()
     answer = value.get('answer')
     if set(value) != {'answer'} or answer not in [o['key'] for o in q['optionen']] + ['X']:
         raise ValueError('Ungültige Auswahlantwort')
@@ -80,7 +100,7 @@ def ask(state, guard, model, task, q):
     payload = {'model': model['name'], 'stream': False, 'think': False, 'keep_alive': '5m', 'format': schema(q),
                'messages': [{'role': 'system', 'content': system},
                             {'role': 'user', 'content': user, 'images': [base64.b64encode(raw_image).decode()]}],
-               'options': {'num_ctx': 4096, 'num_predict': 24, 'temperature': 0, 'top_p': .9}}
+               'options': {'num_ctx': 4096, 'num_predict': 80 if q['art'] in FREE else 24, 'temperature': 0, 'top_p': .9}}
     state['current_request'] = {}
     reply, minimum, proof = h.monitored_request(state, guard, 'current_request',
                                                 'Bildprüfung · ' + model['name'] + ' · ' + task['id'] + '/' + q['id'], '/api/chat', payload, 900)
@@ -99,13 +119,13 @@ def ask(state, guard, model, task, q):
 
 def agreed(task, answers, models):
     """Alle bisherigen Antworten der Runde 0 dieser Zeile (der genannten Modelle) entsprechen der Textebene."""
-    expected = {q['id']: q['erwartet'] for q in task['fragen'] if q['runde'] == 0}
+    expected = {q['id']: q.get('erwartet') for q in task['fragen'] if q['runde'] == 0}
     got = [a for a in answers if a['aufgabe'] == task['id'] and a['frage'] in expected and a['modell'] in models]
     return len(got) == len(expected) * len(models) and all(a['status'] == 'observed' and a['antwort'] == expected[a['frage']] for a in got)
 
 
 def second_round(task, answers, models):
-    expected = {q['id']: q['erwartet'] for q in task['fragen']}
+    expected = {q['id']: q.get('erwartet') for q in task['fragen']}
     first = [q['id'] for q in task['fragen'] if q['runde'] == 0]
     got = [a for a in answers if a['aufgabe'] == task['id'] and a['frage'] in first]
     agree = len(got) == len(first) * len(models) and all(a['status'] == 'observed' and a['antwort'] == expected[a['frage']] for a in got)

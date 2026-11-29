@@ -1,3 +1,26 @@
+# Änderungen 0.9.2 → 0.9.3
+
+Achte Pi-Tabelle (0.9.2, 16 Seiten mit Text, 171 Angebote, am Seitenbild geprüft) mit der **ersten echten Bildprüfung**
+auf dem Jetson: 167 richtig (97,7 %), **0 von 103 bestätigten Zeilen falsch**, alle 30 „wahrscheinlichen“ richtig.
+Die Bildprüfung hat 14 Zeilen hochgestuft – alle 14 richtig. Aber: Einzeln lagen die Modelle nur bei 68 % (Gemma) bzw.
+77–79 % (Qwen) richtig, ein Drittel der Antworten kippte schon bei vertauschter Antwortreihenfolge, und Uneinigkeit
+traf 22 richtige Zeilen und nur einen echten Fehler. Fehler beheben können die beiden kleinen Modelle so nicht.
+Laufzeit 4,3 Stunden für 56 Zeilen (Gemma 39 s, Qwen 84 s je Antwort; der Bildteil rechnet auf der CPU).
+
+* **Die Tabelle zeigt nur noch verlässliche Zeilen** (bestätigt und wahrscheinlich; auf neuen Seiten über drei Läufe
+  0 von 263 bzw. 3 von 99 falsch). Unsichere Zeilen erscheinen weder in Tabelle, CSV noch Datenbank, nur in der
+  Diagnose (`angebotstabelle-alle.csv`). Widersprechen die Bildmodelle einer „wahrscheinlichen“ Zeile mehrheitlich,
+  wird sie ebenfalls ausgeblendet (lieber weglassen als falsch zeigen).
+* Gemma fragt zuerst (doppelt so schnell), Qwen nur noch Zeilen, denen Gemma zugestimmt hat.
+* **Messlauf der Bildmodelle** (`AF_MESSLAUF=1`): auf 16 von Hand geprüften Seiten (153 Angebote) zwei neue Fragearten –
+  „Was zeigt das Produktfoto?“ mit weiß abgedecktem Text und „Welcher Produktname gehört zum markierten Preis?“ frei
+  gelesen – sowie die Preisfrage in voller Auflösung. Auswertung `pruefstand/messlauf_auswertung.py`. Erst wenn eine
+  Regel mindestens 99 % trifft, kommt sie in den Wochenlauf.
+* Lesefehler der achten Tabelle: App-Plakette über dem Preis darunter (EDEKA Lindt), Lidl-Plus-Normalpreis nicht
+  durchgestrichen (Amaryllis), REWE „0,50 € Bonus“ ist kein Preis, umbrochener Grundpreis „(1 kg =“ / „666.00)“,
+  Bildseiten werden nicht gewählt, sobald der Prospekt irgendwo Text hat (Lidl ab 30.11.: nur 6 von 78 Seiten mit Text).
+* Stand auf allen zehn Referenzsätzen (1251 Angebote): 0 falsch bestätigt, 0 falsch wahrscheinlich.
+
 # Änderungen 0.9.1 → 0.9.2
 
 Befund aus dem 0.9.1-Lauf (Diagnose vom 29.11., 07:07): Tabelle in gut 4 Minuten fertig (137 Artikel, frische Seiten

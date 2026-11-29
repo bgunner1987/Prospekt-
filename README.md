@@ -1,4 +1,4 @@
-# Angebotsfinder 0.9.2 – Angebotstabelle aus den Prospekt-PDFs, Bildprüfung auf dem Jetson
+# Angebotsfinder 0.9.3 – Angebotstabelle aus den Prospekt-PDFs, Bildprüfung auf dem Jetson
 
 Der Server-Pi ruft die aktuellen Prospekte selbst ab (örtliche Zeitungsbeilagen), archiviert sie und wählt je Händler
 3 Angebotsseiten aus. Die Angebote werden **direkt aus der Textebene der Original-PDFs** gelesen: Preise, Namen, Mengen
@@ -12,6 +12,10 @@ Was sich geändert hat und warum: `CHANGELOG.md`. Gemessene Qualität an echten 
 (`pdf_textebene_messung`), Messwerkzeug `pruefstand/pdf_messung.py`.
 
 ## Angebotstabelle der Woche
+
+**Angezeigt werden nur verlässliche Zeilen** (bestätigt oder eindeutig zugeordnet). Unsichere Stellen sind ausgeblendet
+– auch aus CSV und Datenbank –, damit nichts von Hand nachgeprüft werden muss. Die vollständige Liste steht nur in der
+Diagnose (`angebotstabelle-alle.csv`).
 
 Link „Angebotstabelle der Woche“ auf der Webseite (`angebotstabelle.html`), dazu `angebotstabelle.csv` (Semikolon,
 für Tabellenkalkulation) und `angebotstabelle.json`. Je Artikel: Händler, Seite, Artikel, Variante, Beschreibung,
@@ -54,6 +58,10 @@ Geprüft werden die Zeilen, die nur wegen der Lage noch offen sind. Bestätigte 
 `AF_BILD_GEGENPRUEFUNG=1` (etwa doppelte Jetson-Zeit). Laufzeit: Der Jetson rechnet den Bildteil der Modelle auf
 der CPU; die Fortschrittsseite zeigt die gemessene Dauer je Antwort und die Restzeit. Bildseiten ohne Textebene
 werden bei der Auswahl übersprungen, solange der Prospekt sonst eine Textebene hat.
+
+Messlauf der Bildmodelle: Startblock mit `AF_MESSLAUF=1` davor. Statt der Bildprüfung beantworten Qwen und Gemma
+dann auf 16 von Hand geprüften Seiten (`pruefstand/messlauf.json`, Seiten aus dem Archiv des Pi) drei Fragearten;
+Auswertung mit `python3 pruefstand/messlauf_auswertung.py messlauf-plan.json vision-evidence/bericht.json`.
 
 Messen: `python3 pruefstand/csv_messung.py angebotstabelle.csv pruefstand/pdf_referenz_….json --fehler` zählt eine
 Pi-Tabelle gegen eine von Hand geprüfte Referenz, einschließlich richtiger und falscher Hochstufungen.

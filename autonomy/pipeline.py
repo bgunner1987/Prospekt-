@@ -269,7 +269,7 @@ def bundle(state,root=None,code_root=None,full=False):
                   'source_inventory.json','selected-sources-plan.json','dataset-ready.json','weekly-error.json','lauf.json','cpu-ready.json',
                   'verwendete-seiten.json','archiv/letzter-abruf.json','archiv/abrufprotokoll.json','archiv/index.json',
                   'angebote.csv','angebotsdichte.json','prospektart.json','quellen-eigene.json',
-                  'angebotstabelle.csv','angebotstabelle.json','angebotstabelle-fehler.json','bildpruefung-plan.json','bildpruefung-fehler.json',
+                  'angebotstabelle.csv','angebotstabelle-alle.csv','angebotstabelle.json','messlauf-plan.json','angebotstabelle-fehler.json','bildpruefung-plan.json','bildpruefung-fehler.json',
                   'auftrag-id.json','vision-evidence/bericht.json'):
             p=state/n
             if p.is_file():add(p,n)

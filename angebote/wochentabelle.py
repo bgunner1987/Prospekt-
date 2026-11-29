@@ -113,12 +113,13 @@ def write_outputs(state, data):
     summary, table, open_items = data['zusammenfassung'], data['angebote'], data.get('offen_fuer_bildpruefung', [])
     try:
         import datenbank
-        datenbank.import_pdf_offers(state, table, lauf=summary.get('plan_id'))
+        datenbank.import_pdf_offers(state, [r for r in table if visible(r)], lauf=summary.get('plan_id'))
         summary.pop('datenbank_fehler', None)
     except Exception as exc:  # Datenbank ist Zusatznutzen; die Tabelle steht trotzdem
         summary['datenbank_fehler'] = str(exc)[:200]
     _atomic(state / 'angebotstabelle.json', json.dumps(data, ensure_ascii=False, indent=1))
-    _atomic(state / 'angebotstabelle.csv', to_csv(table))
+    _atomic(state / 'angebotstabelle.csv', to_csv([r for r in table if visible(r)]))
+    _atomic(state / 'angebotstabelle-alle.csv', to_csv(table))  # nur für Messung und Diagnose, nicht verlinkt
     _atomic(state / 'angebotstabelle.html', to_html(table, open_items, summary))
 
 
@@ -153,44 +154,31 @@ REASONS = {'zuordnung_knapp': 'Zuordnung nicht eindeutig', 'rechenprobe_widerspr
            'bildpruefung_widerspricht': 'Bildprüfung widerspricht'}
 
 
+def visible(r):
+    """Angezeigt werden nur verlässliche Zeilen (Wunsch: nichts manuell nachprüfen). Auf neuen Seiten waren über drei
+    Pi-Läufe 0 von 263 bestätigten und 3 von 99 wahrscheinlichen Zeilen falsch; unsichere Zeilen bleiben unsichtbar."""
+    return r['status'] in ('bestaetigt', 'wahrscheinlich')
+
+
 def to_html(table, open_items, summary):
     e = html.escape
+    shown = [r for r in table if visible(r)]
+    hidden = len(table) - len(shown)
 
     def row(r):
         name = e(r['artikel']) + (f"<br><small>{e(r['variante'])}</small>" if r['variante'] else '')
-        info = ', '.join(CHECKS.get(c, c) for c in r['pruefungen']) if r['status'] != 'unsicher' else \
-            ', '.join(REASONS.get(c, c) for c in r['gruende'])
-        if r.get('bildpruefung'):
-            info += ' · Bild: ' + r['bildpruefung']
-        return (f"<tr class='{e(r['status'])}'><td>{e(r['haendler'])}</td><td>{r['seite']}</td><td>{name}"
+        return (f"<tr><td>{e(r['haendler'])}</td><td>{name}"
                 f"<br><small>{e(r['beschreibung'][:140])}</small></td><td class=n>{euro(r['preis_cent'])}</td>"
                 f"<td class=n>{euro(r['app_preis_cent'])}</td><td class=n>{euro(r['streichpreis_cent'])}</td>"
-                f"<td>{e(grundpreis_text(r))}</td><td><small>{e(info)}</small></td></tr>")
-    sure = [r for r in table if r['status'] == 'bestaetigt']
-    likely = [r for r in table if r['status'] == 'wahrscheinlich']
-    unsure = [r for r in table if r['status'] == 'unsicher']
-    head = ("<tr><th>Händler</th><th>Seite</th><th>Artikel</th><th>Preis €</th><th>App/Karte €</th><th>statt €</th>"
-            "<th>Grundpreis</th><th>Beleg</th></tr>")
-    b = summary.get('bildpruefung')
-    bild = (f"<p>Bildprüfung auf dem Jetson ({e(', '.join(b.get('modelle', [])))}): {b['geprueft']} Zeilen geprüft, {b['hochgestuft']} dadurch bestätigt, "
-            f"{b['bestaetigt_durch_bild']} bestätigte Zeilen zusätzlich vom Bild bestätigt, {b['herabgestuft']} wegen Widerspruch herabgestuft.</p>") if b else ''
-    opened = ''.join(f"<li>{e(o['haendler'])} S. {o['seite']}: {e(o['grund'])}{(' – ' + e(o['beschreibung'][:90])) if o.get('beschreibung') else ''}</li>"
-                     for o in open_items)
+                f"<td>{e(grundpreis_text(r))}</td><td><small>{e(str(r.get('gueltig_von') or ''))} – {e(str(r.get('gueltig_bis') or ''))}</small></td></tr>")
+    head = ("<tr><th>Händler</th><th>Artikel</th><th>Preis €</th><th>App/Karte €</th><th>statt €</th>"
+            "<th>Grundpreis</th><th>gültig</th></tr>")
     return f"""<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Angebote der Woche</title><style>body{{font:15px/1.45 system-ui;margin:16px;max-width:1200px}}table{{border-collapse:collapse;width:100%}}
 th,td{{border-bottom:1px solid #ddd;padding:5px 6px;text-align:left;vertical-align:top}}th{{position:sticky;top:0;background:#f4f4f4}}
-td.n{{text-align:right;white-space:nowrap}}tr.unsicher{{background:#fff7e0}}tr.wahrscheinlich{{background:#f4f8ff}}small{{color:#555}}input{{font:inherit;padding:6px;width:100%;max-width:420px}}</style>
-<h1>Angebote der Woche {e(str(summary.get('woche') or ''))}</h1>
-<p>{summary['artikel']} Artikel aus der Textebene der Prospekte: <b>{summary['bestaetigt']} bestätigt</b> (Menge × Grundpreis
-ergibt den Preis oder beide Bildmodelle bestätigen die Zuordnung), {summary['wahrscheinlich']} wahrscheinlich (eindeutige Lage, noch ohne zweite Prüfung), {summary['unsicher']} unsicher,
-{summary['offen_fuer_bildpruefung']} Stellen ohne Text (Grafikpreise). <a href="angebotstabelle.csv" download>Als CSV herunterladen</a></p>
+td.n{{text-align:right;white-space:nowrap}}small{{color:#555}}input{{font:inherit;padding:6px;width:100%;max-width:420px}}</style>
+<h1>Angebote der Woche</h1>
+<p>{len(shown)} Angebote aus den Prospekten, nur verlässlich erkannte (Preis und Artikel unabhängig bestätigt oder eindeutig
+zugeordnet). {hidden} weitere Stellen waren nicht sicher genug und sind ausgeblendet. <a href="angebotstabelle.csv" download>Als CSV herunterladen</a></p>
 <p><input id=q placeholder="Suchen, z. B. Butter, Kaffee, REWE" oninput="for(const t of document.querySelectorAll('tbody tr'))t.hidden=!t.textContent.toLowerCase().includes(this.value.toLowerCase())"></p>
-{bild}<h2>Bestätigt ({len(sure)})</h2><p><small>Preis und Artikel sind unabhängig verbunden: über die Rechenprobe Menge × Grundpreis = Preis
-oder über die Bildprüfung (Qwen und Gemma wählen auf dem Jetson bei allen Fragen dieselbe Zuordnung wie die Textebene).</small></p>
-<table><thead>{head}</thead><tbody>{''.join(row(r) for r in sure)}</tbody></table>
-<h2>Wahrscheinlich ({len(likely)})</h2><p><small>Preis exakt aus dem PDF, Zuordnung über die Lage eindeutig, aber ohne zweite unabhängige Prüfung
-(meist Non-Food ohne Grundpreis). Auf bisher geprüften neuen Seiten waren rund 9 von 10 richtig; die Bildprüfung prüft sie nach.</small></p>
-<table><thead>{head}</thead><tbody>{''.join(row(r) for r in likely)}</tbody></table>
-<h2>Unsicher ({len(unsure)})</h2><p><small>Zuordnung knapp oder Prüfung widersprüchlich.</small></p>
-<table><thead>{head}</thead><tbody>{''.join(row(r) for r in unsure)}</tbody></table>
-<h2>Offen für die Bildprüfung ({len(open_items)})</h2><ul>{opened}</ul></html>"""
+<table><thead>{head}</thead><tbody>{''.join(row(r) for r in shown)}</tbody></table></html>"""

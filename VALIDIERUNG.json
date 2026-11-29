@@ -1,9 +1,9 @@
 {
  "software": "Angebotsfinder",
- "version": "0.9.2",
+ "version": "0.9.3",
  "date": "2026-11-29",
  "validation": "automated_checks_required_before_delivery",
- "test_count": 272,
+ "test_count": 275,
  "tests_command": "python3 -W ignore::DeprecationWarning -B -m unittest discover -s tests -q",
  "previous_version_tests_passing": true,
  "recorded_real_pages_anchor_oracle": "35/35 (sechs echte Altseiten PENNY/REWE/EDEKA)",
@@ -62,7 +62,8 @@
    "pruefstand/pdf_referenz_pi_kw48_4.json",
    "pruefstand/pdf_referenz_pi_kw48_5.json",
    "pruefstand/pdf_referenz_pi_kw48_6.json",
-   "pruefstand/pdf_referenz_pi_kw49.json"
+   "pruefstand/pdf_referenz_pi_kw49.json",
+   "pruefstand/pdf_referenz_pi_kw49_2.json"
   ],
   "pi_kw48_erste_tabelle_080": {
    "angebote": 70,
@@ -153,6 +154,13 @@
     "angebote": 139,
     "bestaetigt_falsch": 0,
     "bestaetigt": 66
+   },
+   {
+    "paket": "0.9.2",
+    "richtig": 167,
+    "angebote": 171,
+    "bestaetigt_falsch": 0,
+    "bestaetigt": 103
    }
   ],
   "pi_kw48_4_erste_tabelle_083": {
@@ -238,6 +246,35 @@
    "bestaetigt": 67,
    "stille_fehler": 0,
    "falsch_wahrscheinlich": 0
+  },
+  "pi_kw49_2_erste_tabelle_092": {
+   "angebote": 171,
+   "richtig": 167,
+   "bestaetigt": 103,
+   "stille_fehler": 0,
+   "falsch_wahrscheinlich": 0,
+   "fehlend_grafik": 2,
+   "bildpruefung": {
+    "zeilen": 56,
+    "antworten": 234,
+    "stunden": 4.3,
+    "hochgestuft": 14,
+    "hochgestuft_falsch": 0,
+    "uneinig_richtig": 22,
+    "uneinig_echter_fehler": 1,
+    "treffer_einzeln": {
+     "qwen_p1": 0.77,
+     "qwen_p2": 0.79,
+     "qwen_n1": 0.9,
+     "gemma_p1": 0.68,
+     "gemma_p2": 0.68,
+     "gemma_n1": 0.67
+    },
+    "sekunden_je_antwort": {
+     "qwen": 84,
+     "gemma": 39
+    }
+   }
   }
  }
 }

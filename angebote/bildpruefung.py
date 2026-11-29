@@ -260,8 +260,13 @@ def apply(state, report):
             row['gruende'] = row['gruende'] + ['bildpruefung_widerspricht']
             counts['herabgestuft'] += 1
         elif v['widerspricht'] and v['widerspricht'] >= v['einig']:
-            # Nur Hinweis, keine Herabstufung: In der ersten echten Messung (0.9.2) lagen die Modelle einzeln nur bei
-            # 70–80 % richtig; Uneinigkeit traf 22 richtige Zeilen und einen echten Fehler.
+            # Die Modelle liegen einzeln nur bei 70–80 % (Messung 0.9.2): Uneinigkeit traf 22 richtige Zeilen und einen
+            # echten Fehler. Weil unsichere Zeilen ausgeblendet werden, kostet das Herabstufen einer "wahrscheinlichen"
+            # Zeile nur Abdeckung, kein Vertrauen – im Zweifel lieber weglassen (REWE "0,50 € Bonus" war so ein Fall).
+            if row['status'] == 'wahrscheinlich':
+                row['status'] = 'unsicher'
+                row['gruende'] = row['gruende'] + ['bildpruefung_widerspricht']
+                counts['herabgestuft'] += 1
             counts['widerspruch'] += 1
         row['bildpruefung'] = note
     summary = table['zusammenfassung']
