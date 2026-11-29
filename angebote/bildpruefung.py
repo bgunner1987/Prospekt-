@@ -14,7 +14,7 @@ Beide Modelle beantworten jede Frage. Entscheidung:
     beider Modelle auf alle drei Fragen gültig sind und der Textebene entsprechen.
   - Zeile bestätigt (Rechenprobe) -> bleibt; nur wenn beide Modelle in beiden Reihenfolgen eine andere Beschreibung
     wählen, wird sie 'unsicher' (Grund 'bildpruefung_widerspricht').
-  - sonst bleibt der Status; die Antworten stehen in der Spalte 'Bildprüfung'.
+  - sonst bleibt der Status; die Antworten stehen in der Spalte 'Bildprüfung' (Uneinigkeit stuft nicht herab).
 Die Modelle laufen ausschließlich lokal auf dem Jetson (keine Internetdienste).
 """
 import hashlib
@@ -22,7 +22,7 @@ import json
 import time
 from pathlib import Path
 
-VERSION = '0.9.1'
+VERSION = '0.9.3'
 # Längste Bildkante. Der Jetson rechnet den Bildteil der Modelle auf der CPU (aus dem Ausgangsstand übernommen);
 # gemessen 275 s für ein 896er-Bild. Die Rechenzeit wächst mit der Bildpunktzahl stärker als linear, 576 Bildpunkte
 # halten 7,5-pt-Schrift noch lesbar.
@@ -260,9 +260,8 @@ def apply(state, report):
             row['gruende'] = row['gruende'] + ['bildpruefung_widerspricht']
             counts['herabgestuft'] += 1
         elif v['widerspricht'] and v['widerspricht'] >= v['einig']:
-            if 'bildpruefung_widerspricht' not in row['gruende'] and row['status'] != 'bestaetigt':
-                row['gruende'] = row['gruende'] + ['bildpruefung_widerspricht']
-                row['status'] = 'unsicher'
+            # Nur Hinweis, keine Herabstufung: In der ersten echten Messung (0.9.2) lagen die Modelle einzeln nur bei
+            # 70–80 % richtig; Uneinigkeit traf 22 richtige Zeilen und einen echten Fehler.
             counts['widerspruch'] += 1
         row['bildpruefung'] = note
     summary = table['zusammenfassung']

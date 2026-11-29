@@ -759,10 +759,16 @@ def offer_density(fitz, page, state, engine_factory=None, cache=None):
     return count
 
 
+_TEXT_LAYER = {}
+
+
 def _has_text_layer(document):
-    """Hat der Prospekt überhaupt eine Textebene (mindestens die Hälfte der ersten Seiten mit Text)?"""
-    sample = range(min(len(document), 12))
-    return sum(len(document[i].get_text().strip()) >= 50 for i in sample) * 2 >= len(sample)
+    """Hat der Prospekt auf irgendeiner Seite eine Textebene? Dann werden seine reinen Bildseiten nicht gewählt
+    (0.9.3: Der Lidl-Prospekt ab 30.11. hat nur auf 6 von 78 Seiten Text; zwei gewählte Bildseiten ergaben nichts)."""
+    key = (document.name, len(document))
+    if key not in _TEXT_LAYER:
+        _TEXT_LAYER[key] = any(len(document[i].get_text().strip()) >= 50 for i in range(len(document)))
+    return _TEXT_LAYER[key]
 
 
 def _usable_flyer_page(page):

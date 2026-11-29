@@ -21,7 +21,7 @@ from common import atomic, read, digest, decode_reply
 APP = Path(__file__).resolve().parent
 OUT = h.VAR / 'results'
 CACHE = h.VAR / 'checkpoints-zuordnung'
-VERSION = '0.9.1'
+VERSION = '0.9.3'
 
 SYSTEM = {
     'preis': ('You check one advertisement in a German supermarket flyer. In the image, exactly one PRICE is marked '
@@ -165,6 +165,9 @@ def run():
             raise ValueError('Modellrevision weicht ab')
         h.acquire_gpu(state, guard, control, schedule, stack)
         h.enable_vision_override(state, cpu_encoder=True)
+        # Gemma zuerst: doppelt so schnell (gemessen 39 s gegenüber 84 s je Antwort); Qwen fragt dann nur noch Zeilen,
+        # denen Gemma zugestimmt hat.
+        models = sorted(models, key=lambda m: not m['name'].startswith('gemma'))
         names = [m['name'] for m in models]
         first = [(t, q) for t in plan['tasks'] for q in t['fragen'] if q['runde'] == 0]
         state['progress'] = {'done': 0, 'total': len(first) * len(models), 'total_is_upper_bound': False}

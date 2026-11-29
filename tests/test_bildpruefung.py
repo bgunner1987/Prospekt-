@@ -104,6 +104,16 @@ class PruefplanUndAuswertung(unittest.TestCase):
         row = next(r for r in table['angebote'] if r['preis_cent'] == 1999)
         self.assertNotEqual(row['status'], 'bestaetigt')
 
+    def test_disagreement_only_annotates(self):
+        task = self.task_of(1999)
+        before = self.row_of(1999)
+        other = lambda q: next(o['key'] for o in q['optionen'] if o['key'] != q['erwartet'])
+        B.apply(self.state, {'antworten': self.answers(task, other)})
+        table = json.loads((self.state / 'angebotstabelle.json').read_text())
+        row = next(r for r in table['angebote'] if r['preis_cent'] == 1999)
+        self.assertEqual((row['status'], row['gruende']), (before['status'], before['gruende']))
+        self.assertIn('widersprechen', row['bildpruefung'])
+
     def test_one_missing_model_does_not_promote(self):
         task = self.task_of(1999)
         answers = [a for a in self.answers(task, lambda q: q['erwartet']) if a['modell'].startswith('qwen')]

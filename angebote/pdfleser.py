@@ -427,6 +427,10 @@ def build_blocks(lines, body, page_h, page_w=None):
             continue
         by_block.setdefault(line['block'], []).append(line)
     for line in lines:
+        # Umbrochener Grundpreis "(1 kg =" / "666.00)": die Zahlenzeile gehört zum Text darüber (sonst keine Rechenprobe)
+        if re.fullmatch(r'\s*[\d.,]+\s*\)?\s*', line['text']) and re.search(r'=\s*$', line.get('prev_text', '')) and line['block'] in by_block:
+            by_block[line['block']].append(line)
+    for line in lines:
         # Kakaoanteil o. Ä. als eigene Zeile ("85 %/90 %"): kein Rabatt (ohne Minus), gehört zum Namen
         if re.fullmatch(r'\s*\d{1,3}(?:[.,]\d)?\s*%(?:\s*/\s*\d{1,3}(?:[.,]\d)?\s*%)*\s*', line['text']) and line['block'] in by_block:
             by_block[line['block']].append(line)
@@ -602,6 +606,8 @@ def price_groups(prices, amounts, lines, body):
              'percent': None, 'kind': 'preis', 'app': False}
         if any(re.fullmatch(r'\s*ab\s*\*?', l['text'], re.I) or re.match(r'\s*ab\s*$', l['text'], re.I) for l in near):
             g['kind'] = 'ab'
+        if p['cents'] <= 300 and len(p['spans']) == 1 and ',' in p['text'] and re.search(r'€\s*bonus', g['labels'], re.I):
+            g['bonus'] = True  # REWE "0,50 € Bonus" (Guthaben in der App), kein Preis; Preise daneben ("0.99") bleiben
         pct = [(gap(l['box'], p['box']), int(m.group(1))) for l in near for m in [re.search(r'[-–]\s*(\d{1,2})\s*%', l['text'])] if m]
         if pct:
             g['percent'] = min(pct)[1]
@@ -615,8 +621,11 @@ def price_groups(prices, amounts, lines, body):
         # Die Plakette steht vor dem App-Preis (darüber oder links davon): "Mit Lidl Plus" über 9.99, nicht unter 12.99
         after = [x for x in near if center(groups[x[1]]['price']['box'])[1] >= center(l['box'])[1] or
                  groups[x[1]]['price']['box'][0] >= l['box'][2] - 2]
+        # Liegt ein Preis direkt unter der Plakette (EDEKA-Kasten "APP-PREIS" über 1.99), hat er Vorrang vor einem
+        # gleich nahen Preis daneben (Lindt 2.19 links vom Kasten).
+        below = [x for x in after if overlap_x(l['box'], groups[x[1]]['price']['box']) >= .5]
         if after or near:
-            groups[min(after or near)[1]]['app'] = True
+            groups[min(below or after or near)[1]]['app'] = True
     # Zweistufiger Preis (Kaufland XTRA): kleiner Normalpreis + durchgestrichener Preis neben großem Kartenpreis
     for g in groups:
         p = g['price']
@@ -1107,7 +1116,7 @@ REJECT = 9.0
 
 
 def assign(page, prior):
-    groups = [g for g in page['groups'] if 'app_of' not in g and 'repeats_item' not in g]
+    groups = [g for g in page['groups'] if 'app_of' not in g and 'repeats_item' not in g and not g.get('bonus')]
     blocks = [b for b in page['blocks'] if not b.get('heading')]
     raw = {}
     if not groups or not blocks:
@@ -1249,6 +1258,10 @@ def offers_from(page, prior):
             app_price = p['cents']
             normal = g.get('normal_small') or next((a['cents'] for a in page['amounts'] if a['role'] == 'preis_ohne_app'
                                                    and chain and any(a['line'] is l for l in lines)), None)
+            if normal is None and g.get('old') and g.get('old_basis') == 'neben_preis' and g['old'] > p['cents']:
+                # Lidl: "4.99*" über "Mit Lidl Plus -20% 3.99" – der nicht durchgestrichene Betrag ist der Normalpreis
+                normal = g['old']
+                g = dict(g, old=None, old_basis=None)
             price = normal
         for other in page['groups']:
             if other.get('app_of') is g:

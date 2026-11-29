@@ -62,6 +62,11 @@ def evaluate(rows, reference):
         out = by_page.get(key, [])
         used = set()
         for ref in refs:
+            if ref.get('sammel'):  # Sammelzeile ("Bratpfanne ab 7.99"): darf vorkommen, zählt nicht
+                hit = next((i for i, o in enumerate(out) if i not in used and found(ref, o, False)), None)
+                if hit is not None:
+                    used.add(hit)
+                continue
             counts['referenz'] += 1
             best = next((i for strict in (True, False) for i, o in enumerate(out) if i not in used and found(ref, o, strict)), None)
             if best is None:
