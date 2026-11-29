@@ -709,11 +709,21 @@ def offer_density(fitz, page, state, engine_factory=None, cache=None):
     path = state / "angebotsdichte.json"
     cache = cache if cache is not None else _json(path, {})
     key = f"{page['pdf_sha256']}:{page['pdf_page_1based']}"
-    if key in cache:
+    if key in cache and "textebene" in cache[key]:
         return cache[key]["preise"]
     with fitz.open(page["pdf_path"]) as document:
         pdf_page = document[page["pdf_page_1based"] - 1]
         page_text = pdf_page.get_text()
+        if len(page_text.strip()) < 50 and _has_text_layer(document):
+            # 0.9.1: reine Bildseite in einem Prospekt mit Textebene (Lidl-Vollbildseite) nicht wählen; sie bräuchte den
+            # langsamen OCR-/Bildweg, während jede andere Seite exakt aus der Textebene gelesen wird.
+            cache[key] = {"preise": 0, "methode": "bildseite_ohne_textebene", "retailer": page.get("retailer"), "textebene": False}
+            _atomic(path, cache)
+            return 0
+        if key in cache:  # Eintrag vor 0.9.1: Preiszahl gilt, Textebene ist jetzt geprüft
+            cache[key]["textebene"] = True
+            _atomic(path, cache)
+            return cache[key]["preise"]
         count, method = count_prices([page_text]), "pdf_text"
         if count < MIN_PRICES and engine_factory is not None:
             try:
@@ -744,9 +754,15 @@ def offer_density(fitz, page, state, engine_factory=None, cache=None):
     if kind["art"] == "sonderprospekt":
         # Reise-/Tarif-/Spielwarenseite: Preise ja, aber kein normales Wochenangebot.
         count, method = 0, "sonderseite (" + str(kind["sonder"]) + " Reise/Tarif/Spielwaren-Begriffe)"
-    cache[key] = {"preise": count, "methode": method, "retailer": page.get("retailer"), "art": kind}
+    cache[key] = {"preise": count, "methode": method, "retailer": page.get("retailer"), "art": kind, "textebene": True}
     _atomic(path, cache)
     return count
+
+
+def _has_text_layer(document):
+    """Hat der Prospekt überhaupt eine Textebene (mindestens die Hälfte der ersten Seiten mit Text)?"""
+    sample = range(min(len(document), 12))
+    return sum(len(document[i].get_text().strip()) >= 50 for i in sample) * 2 >= len(sample)
 
 
 def _usable_flyer_page(page):

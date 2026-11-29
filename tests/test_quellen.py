@@ -359,3 +359,28 @@ class Wochenwahl(unittest.TestCase):
         self.assertEqual(pick('2026-11-25'), [1, 3, 6])      # mitten in der Woche: laufende Prospekte
         self.assertEqual(pick('2026-11-28'), [2, 3, 6])      # Samstag: A endet heute -> Folgewoche; C hat keine Folgewoche
         self.assertEqual(pick('2026-11-29'), [2, 4, 6])      # Sonntag: B endet heute -> Folgewoche; C nur der jüngste abgelaufene
+
+
+class BildseiteOhneTextebene(unittest.TestCase):
+    def test_image_only_page_in_text_flyer_is_not_selected(self):
+        import fitz
+        from quellen import offer_density
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            doc = fitz.open()
+            for i in range(4):
+                page = doc.new_page(width=400, height=600)
+                if i != 2:  # Seite 3: nur ein Bild (Vollbildwerbung)
+                    for y in range(60, 560, 40):
+                        page.insert_text((30, y), f'Artikel {y} je 500 g 1 kg = 3,98 1.99', fontsize=9)
+                else:
+                    pix = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 40, 40), 0)
+                    pix.clear_with(200)
+                    page.insert_image(page.rect, pixmap=pix)
+            path = state / 'p.pdf'
+            doc.save(path)
+            pages = [{'pdf_path': str(path), 'pdf_sha256': 'x', 'pdf_page_1based': n, 'retailer': 'LIDL'} for n in (2, 3)]
+            cache = {'x:3': {'preise': 14, 'methode': 'schnell_ocr'}}  # Eintrag aus 0.9.0
+            self.assertGreater(offer_density(fitz, pages[0], state, None, cache), 0)
+            self.assertEqual(offer_density(fitz, pages[1], state, None, cache), 0)
+            self.assertEqual(cache['x:3']['methode'], 'bildseite_ohne_textebene')

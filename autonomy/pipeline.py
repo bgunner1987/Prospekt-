@@ -268,7 +268,9 @@ def bundle(state,root=None,code_root=None,full=False):
                   'jetson-status.json','index.html','preisuebersicht.csv','complete.json','error.json','fehler.json','vision-plan.json','connection-status.json','fresh-status.json','input-manifest.json',
                   'source_inventory.json','selected-sources-plan.json','dataset-ready.json','weekly-error.json','lauf.json','cpu-ready.json',
                   'verwendete-seiten.json','archiv/letzter-abruf.json','archiv/abrufprotokoll.json','archiv/index.json',
-                  'angebote.csv','angebotsdichte.json','prospektart.json','quellen-eigene.json'):
+                  'angebote.csv','angebotsdichte.json','prospektart.json','quellen-eigene.json',
+                  'angebotstabelle.csv','angebotstabelle.json','angebotstabelle-fehler.json','bildpruefung-plan.json','bildpruefung-fehler.json',
+                  'auftrag-id.json','vision-evidence/bericht.json'):
             p=state/n
             if p.is_file():add(p,n)
         for p in sorted(state.glob('*.log'))+sorted((state/'archiv').glob('*.log')):

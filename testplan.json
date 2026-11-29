@@ -1,5 +1,5 @@
 {
-  "algorithm_sha256": "082934639e4f8eafae1956eaef4e478998f5e8f253dd26ab88bc0bae98f83a92",
+  "algorithm_sha256": "3c03d48a847cf8c461ebbd9d1fddbf8cfabe0766c433ede4d36ca4b20461cb91",
   "execution": {
     "overnight_authorized": true,
     "paperless_windows": [
@@ -11,7 +11,7 @@
   },
   "frozen_code_sha256": {
     "angebote/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "angebote/bildpruefung.py": "fae679b52d4aa3521504e8a69d69c38b188548f0cb7e94adaf06cbe82d57774b",
+    "angebote/bildpruefung.py": "bb4f6c3c88a4823b28bebe434d38e2303c7ecbf3b523ed7d59e5ca415553bc3c",
     "angebote/pdfleser.py": "195ed3a73d2b93a98d23229f79d6c53d13a5020be7479b425a0884df65feb7fb",
     "angebote/wochentabelle.py": "c465584649087dd41a4f24da149ceab092cc4c4a772b610672a63c745bcc6c8f",
     "autonomy/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -22,7 +22,7 @@
     "autonomy/controller.py": "83c9bd115cd02899110a88ca87b67e322230498dca1882400c585327e1eb7342",
     "autonomy/graph.py": "46b1ecf69b374a958eec6809362b727567b4df8fd365983d7bef4ef7a4d4ed77",
     "autonomy/ledger.py": "f978514c4cc4701f8af71af2555c8c11f8640485150ef3b8690373e419ae8138",
-    "autonomy/pipeline.py": "ab63ff21f32a5e54fcf609d62da99de970376df01294f2826a6a456017bb4d62",
+    "autonomy/pipeline.py": "7274f3f58ab0d3602d3eac7061823e9b505616756afcd7c9d2475c545f9f6e7b",
     "autonomy/refine.py": "26c9fe45b276a6a4d196b403be15ada26b437c47fd00e43be09e4b96af37b04d",
     "autonomy/textebene.py": "6e6f42f7ff51d53cb8bff7a602a7ec4af65b960406999452d8ec5118bb6daa44",
     "autonomy/textnorm.py": "fca237d65e7e6ba52554c53bcd44545c1a5a7889279a6611b3e5b759807b0f24",
@@ -37,7 +37,7 @@
     "beschaffung/woche.py": "e121150830c29c016655686a236c53c325cac52cd404046a9eb385eae1045aec",
     "beschaffung/zeitplan.py": "ab6c53f1f8fa25ad11acc4032096e7a6a83b067be2fd49cd5942017b6a871774",
     "build.py": "f4853ef125255ba852eae2495fdbba407e7d937456ba141a80f7cffeb3f45439",
-    "client.py": "bdc6fefe35437e0cc8f3dd832d8a2a12d4fd135a4ce9c1d0d1c68a66aacf9bd1",
+    "client.py": "111f80bc85bb960024942e4ddad75ab01b4dcaae21659353ba440ae3f3ecfef9",
     "core/server.py": "3811d42ed35c8abb55b5c21d9af2b850f38ca8858296ddb5e21e655d2af0d377",
     "datenbank.py": "0871e02d1db9c98b837b2dded188d86e3c33e21bd572856c850d13d4e5d9e1a1",
     "fresh.py": "b8ae0b89fd0dbec723757ea2cfeae58e7ccc9bd7913f56f66a89fb352781c841",
@@ -53,7 +53,7 @@
     "jetson/retry_worker.py": "ae8a48bffd723e4b27385c1e09f332e16daae77abb87410ea758101c04d67b06",
     "jetson/vision.py": "898ce6f4a66d3cab5c4bce170f60e8ed671d6b5300789b96bddabfbd1c753395",
     "jetson/worker.py": "29ce573fb4c4f6dbc72fb51986cafcdaad5bce489436791b7006e035308b12ef",
-    "jetson/zuordnung.py": "b52e868167f2e9e2ed2e0bf13b68180bb6ac913664ba7632285b3c66feeea416",
+    "jetson/zuordnung.py": "dca6b89ad79cc0174e5cd5b894c767b9ecf2210ccefe6645cbf7a372dacb25f0",
     "laufwechsel.py": "8e64820e546826a7c7fa938f6856c359b5bf783599265ff7a48c81f8a2472725",
     "ocr/observations.py": "214e4b4e206989a9070b62c981c70dee9d7a6e3993968d76e8852c86b2969c87",
     "ocr/ocr_engine.py": "4b1036513ce9e83d1f50d1771046c6b242d15977fbcd4c76a7576e50b353ed9e",
@@ -66,13 +66,13 @@
     "pruefstand/erzeugen.py": "f1d978db6e4cc4f53562eb9511b7604fa6a120f3969b4939c0a7bdb646b89bbd",
     "pruefstand/lauf.py": "47f36ea3a00371785b6aef30c0ed8c890707c378675d9a1b1407e8765a953973",
     "pruefstand/pdf_messung.py": "65f73aa77cc538ed19c284024ab2cd8fe8e4878946965fc5ef3157790b168e43",
-    "quellen.py": "2b7a37423f13c76f64c19cb3330664071c3686b0459beb1564074f7743c780ab",
+    "quellen.py": "ae85d77606c2e90fe96ff763dbb1b03efeecfe47a7fd0bd1c2482aee63c2f181",
     "quellenplan.json": "0bcc555951a37ac1f585bfb01e57c1d25122dd229ffcc2532672aee475cba26f",
     "selection.json": "0b03ed15a44bc45104323e2572ae9ee8f6317ed90369086a37f102218a5d319f",
     "start.py": "1cf88e317b68b4b5c28f2d4ce6f8bfbd09842bc563a243869df275d035c0be44",
     "tests/test_060.py": "138dfba56b731700f409023f807cea4dac8398607f0c7e45a8601d06dd9d0d35",
     "tests/test_autonomy.py": "0183054f1c007cd79066c272a10417ae9675aa24689095569501143481514ede",
-    "tests/test_bildpruefung.py": "e5009b9b4d41031190bd0f7848bbbf5ef814b171367ba246e6b8b2f99f6e5661",
+    "tests/test_bildpruefung.py": "f13099f39de2f7530980b85a60cf003870c45620f45420535563bb674a801d50",
     "tests/test_bootstrap.py": "b15b0f93127a1916355b7354fd6c50fa1f80e5e68d84d6e761714037e3b53bfe",
     "tests/test_delivery.py": "0ada9c464dc2abdb577484d43d758574430de3501d66f535dd91a5d444127e07",
     "tests/test_fresh.py": "4087671d5b4d4862a98a13d393aa4254df91f7601ecb0401be9fe1c1c5a9aa77",
@@ -83,10 +83,10 @@
     "tests/test_multimodal.py": "eac7dd28ca4862ea81075e9152ed494f9ab87d73e1fcd662ae667628381f9674",
     "tests/test_night.py": "7c3f12138c4d096782c846019590b606cfb7dbcc183b26f54b9414f4a93bf722",
     "tests/test_pdfleser.py": "4f567d51d31b46bb94d04cc271224e26a3157c89b47c1d1fb4f026de5179e475",
-    "tests/test_quellen.py": "484327e60b402a0c81512dcb4d9567e0a964ff22bad729b194b3369522fca91e",
+    "tests/test_quellen.py": "830ae87d445a346ac8aee63c7e19b2a8d740cdca1a7fb96588fddf9b9db40a42",
     "tests/test_retry.py": "922556964801df4244181d2950061daba99d866f353912d2e9a7ed2daaf17598",
     "tests/test_variants.py": "5dc7ef495d171f4ea63274d41136d7d4d3ff1aaf505184810cbd62d18c88d31f",
-    "util.py": "60fc59c55a81f692c98ad1f1d05bac05fe6216b3683b752771656368f2e3a565"
+    "util.py": "26ac67dd0750fc9f8aa7be9dea67918ac88f20dc755c28112690ab70b920afa6"
   },
   "models": {
     "gemma4:e2b-it-qat": "07ea59a474013479c8b6b802bef095c40e964a1d776ba02f264c0e30e1aede0c",

@@ -47,7 +47,7 @@ class PruefplanUndAuswertung(unittest.TestCase):
         from angebote.wochentabelle import build
         build(self.state, fitz)
         self.table = json.loads((self.state / 'angebotstabelle.json').read_text())
-        self.job, self.files = B.plan(self.state, fitz)
+        self.job, self.files = B.plan(self.state, fitz, gegenpruefung=True)
         self.saved = json.loads((self.state / 'bildpruefung-plan.json').read_text())
 
     def tearDown(self):
@@ -67,7 +67,8 @@ class PruefplanUndAuswertung(unittest.TestCase):
     def test_plan_has_marked_crops_and_three_questions(self):
         self.assertEqual(self.row_of(199)['status'], 'bestaetigt')
         task = self.task_of(1999)
-        self.assertEqual([(q['id'], q['runde']) for q in task['fragen']], [('p1', 0), ('p2', 1), ('n1', 1)])
+        self.assertEqual([(q['id'], q['runde']) for q in task['fragen']], [('p1', 0), ('p2', 0), ('n1', 1)])
+        self.assertEqual([(q['id'], q['runde']) for q in self.task_of(199)['fragen']], [('p1', 0), ('p2', 1), ('n1', 1)])
         p1, p2 = task['fragen'][0], task['fragen'][1]
         own = lambda q: next(o['text'] for o in q['optionen'] if o['key'] == q['erwartet'])
         self.assertIn('Bratpfanne', own(p1))
@@ -125,6 +126,13 @@ class PruefplanUndAuswertung(unittest.TestCase):
         row = next(r for r in table['angebote'] if r['preis_cent'] == 199)
         self.assertEqual(row['status'], 'unsicher')
         self.assertIn('bildpruefung_widerspricht', row['gruende'])
+
+    def test_confirmed_rows_are_skipped_without_cross_check(self):
+        (self.state / 'bildpruefung-plan.json').unlink()
+        job, _ = B.plan(self.state, fitz, gegenpruefung=False)
+        index = json.loads((self.state / 'bildpruefung-plan.json').read_text())['index']
+        self.assertEqual({v['preis_cent'] for v in index.values()}, {1999, 2499})
+        self.assertTrue(all(t['weiter'] == 'einig' for t in job['tasks']))
 
     def test_changed_table_is_rejected(self):
         (self.state / 'angebotstabelle.json').write_text(json.dumps(self.table) + ' ')

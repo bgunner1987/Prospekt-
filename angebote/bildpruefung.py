@@ -22,9 +22,12 @@ import json
 import time
 from pathlib import Path
 
-VERSION = '0.9.0'
-EDGE = 896           # längste Bildkante (wie der bisherige Bildweg des Jetson)
-FRAME = 5            # Rahmenstärke in Bildpunkten
+VERSION = '0.9.1'
+# Längste Bildkante. Der Jetson rechnet den Bildteil der Modelle auf der CPU (aus dem Ausgangsstand übernommen);
+# gemessen 275 s für ein 896er-Bild. Die Rechenzeit wächst mit der Bildpunktzahl stärker als linear, 576 Bildpunkte
+# halten 7,5-pt-Schrift noch lesbar.
+EDGE = 576
+FRAME = 4            # Rahmenstärke in Bildpunkten
 MAGENTA = (255, 0, 255)
 # Gründe, die nur die Lage betreffen; alle anderen (Grundpreis passt nicht, Rabatt passt nicht, …) kann ein Bild nicht klären
 LAYOUT_REASONS = {'zuordnung_knapp'}
@@ -87,7 +90,8 @@ def crop(fitz, page, clip, mark):
     zoom = min(4.0, EDGE / max(w, h))
     pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), clip=fitz.Rect(*clip), alpha=False)
     ox, oy = pix.x, pix.y  # Bildpunkte einer Ausschnittsgrafik beginnen bei (x, y), nicht bei (0, 0)
-    m = [(mark[0] - clip[0]) * zoom - 5, (mark[1] - clip[1]) * zoom - 5, (mark[2] - clip[0]) * zoom + 5, (mark[3] - clip[1]) * zoom + 5]
+    out = 3 + FRAME + 2  # Rahmen ganz außerhalb des Textes: verdeckt keine Buchstaben
+    m = [(mark[0] - clip[0]) * zoom - out, (mark[1] - clip[1]) * zoom - out, (mark[2] - clip[0]) * zoom + out, (mark[3] - clip[1]) * zoom + out]
     x0, y0 = max(0, int(m[0])), max(0, int(m[1]))
     x1, y1 = min(pix.width - 1, int(m[2])), min(pix.height - 1, int(m[3]))
     for t, color in ((FRAME + 2, (0, 0, 0)), (FRAME, MAGENTA)):
@@ -109,9 +113,16 @@ def promotable(row):
     return row['status'] != 'bestaetigt' and set(row['gruende']) <= LAYOUT_REASONS
 
 
-def plan(state, fitz, table=None):
+def plan(state, fitz, table=None, gegenpruefung=None):
     """Erzeugt die Aufgaben für den Jetson. Liefert (plan, dateien) oder (None, {}), wenn nichts zu prüfen ist.
-    plan['tasks'] geht an den Jetson; die Zuordnung Aufgabe -> Tabellenzeile bleibt auf dem Pi."""
+    plan['tasks'] geht an den Jetson; die Zuordnung Aufgabe -> Tabellenzeile bleibt auf dem Pi.
+
+    Geprüft werden die Zeilen, die nur wegen der Lage offen sind (sie können hochgestuft werden). Bestätigte Zeilen
+    (Rechenprobe; 2 Fehler in 278 auf neuen Seiten) nur mit gegenpruefung=True bzw. AF_BILD_GEGENPRUEFUNG=1: das
+    kostet auf dem Jetson rund doppelt so viel Zeit."""
+    import os
+    if gegenpruefung is None:
+        gegenpruefung = os.environ.get('AF_BILD_GEGENPRUEFUNG') == '1'
     state = Path(state)
     table = table or _read(state / 'angebotstabelle.json', {})
     rows = table.get('angebote', [])
@@ -121,6 +132,8 @@ def plan(state, fitz, table=None):
             if r.get('variante') or not r.get('text_box') or not r.get('pdf_path') or len(r.get('kandidaten') or []) < 1 \
                     or 'preis_und_name_in_einer_zeile' in r['pruefungen']:
                 continue
+            if not promotable(r) and not (gegenpruefung and r['status'] == 'bestaetigt'):
+                continue  # Bild kann den Status nicht ändern (z. B. Grundpreis widerspricht) -> Jetson-Zeit sparen
             path = r['pdf_path']
             if path not in docs:
                 try:
@@ -150,7 +163,9 @@ def plan(state, fitz, table=None):
             questions = [{'id': 'p1', 'art': 'preis', 'bild': tid + '-p.jpg', 'sha256': _sha(p_img), 'runde': 0,
                           'optionen': [{'key': o['key'], 'text': o['text']} for o in first], 'erwartet': want(first)}]
             if len(texts) > 1:
-                questions.append({'id': 'p2', 'art': 'preis', 'bild': tid + '-p.jpg', 'sha256': _sha(p_img), 'runde': 1,
+                # Offene Zeilen: p2 direkt nach p1 (dasselbe Bild, das Modell kann es aus dem Zwischenspeicher nehmen);
+                # bestätigte Zeilen: p2 nur, wenn p1 widerspricht.
+                questions.append({'id': 'p2', 'art': 'preis', 'bild': tid + '-p.jpg', 'sha256': _sha(p_img), 'runde': 1 if confirmed else 0,
                                   'optionen': [{'key': o['key'], 'text': o['text']} for o in second], 'erwartet': want(second)})
             questions.append({'id': 'n1', 'art': 'name', 'bild': tid + '-n.jpg', 'sha256': _sha(n_img), 'runde': 1,
                               'optionen': [{'key': o['key'], 'text': o['text']} for o in by_price], 'erwartet': want(by_price)})

@@ -21,7 +21,7 @@ from common import atomic, read, digest, decode_reply
 APP = Path(__file__).resolve().parent
 OUT = h.VAR / 'results'
 CACHE = h.VAR / 'checkpoints-zuordnung'
-VERSION = '0.9.0'
+VERSION = '0.9.1'
 
 SYSTEM = {
     'preis': ('You check one advertisement in a German supermarket flyer. In the image, exactly one PRICE is marked '
@@ -109,6 +109,19 @@ def second_round(task, answers, models):
     return False
 
 
+def phase(state, answers):
+    """Fortschritt mit gemessener Dauer je Antwort und grober Restzeit (der Bildteil rechnet auf der CPU)."""
+    done, total = state['progress']['done'], state['progress']['total']
+    times = [a['stats']['total_duration'] / 1e9 for a in answers if (a.get('stats') or {}).get('total_duration')]
+    text = f'Bildprüfung · {done}/{total} Antworten'
+    if times:
+        mean = sum(times[-20:]) / len(times[-20:])
+        rest = max(0, total - done) * mean
+        state['progress'].update(sekunden_je_antwort=round(mean, 1), restzeit_minuten=round(rest / 60))
+        text += f' · {mean:.0f} s je Antwort · noch etwa {rest / 3600:.1f} h (bis zu, Runde 2 nur bei Einigkeit)'
+    return text
+
+
 def publish(state, answers, plan):
     atomic(OUT / 'bericht.json', {'version': VERSION, 'art': 'zuordnung', 'id': state['id'], 'status': state['status'],
                                   'antworten': [{k: a.get(k) for k in ('aufgabe', 'frage', 'modell', 'antwort', 'status', 'fehler', 'stats')}
@@ -169,7 +182,7 @@ def run():
                     if not any(a['key'] == record['key'] for a in answers):
                         answers.append(record)
                     state['progress']['done'] += 1
-                    h.save(state, f"Bildprüfung · {state['progress']['done']}/{state['progress']['total']} Antworten")
+                    h.save(state, phase(state, answers))
                     if state['progress']['done'] % 10 == 0:
                         publish(state, answers, plan)
         base.unload_between(state)

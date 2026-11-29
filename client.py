@@ -224,9 +224,10 @@ def week_table(url):
     if not summary:return False
     print(f"ANGEBOTSTABELLE: {summary['artikel']} Artikel · {summary['bestaetigt']} bestätigt · {summary['wahrscheinlich']} wahrscheinlich · {summary['unsicher']} unsicher · "
           f"{summary['offen_fuer_bildpruefung']} Grafikpreise offen\nTABELLE: {url}angebotstabelle.html",flush=True)
-    textless=[o for o in read(STATE/'angebotstabelle.json',{}).get('offen_fuer_bildpruefung',[]) if 'ohne Textebene' in o.get('grund','')]
-    if textless or os.environ.get('AF_BILDPRUEFUNG')=='1':
-        # Reine Bildseiten: der bisherige Bildweg (OCR, Jetson) läuft weiter.
+    if not summary.get('artikel') or os.environ.get('AF_BILDPRUEFUNG')=='1':
+        # Nur reine Bildprospekte (kein Artikel aus einer Textebene): der bisherige Bildweg (OCR, Jetson) läuft weiter.
+        # 0.9.1: Einzelne Bildseiten neben Textseiten schicken nicht mehr den ganzen Lauf in den langsamen OCR-Weg;
+        # sie stehen in der Tabelle unter "offen".
         return False
     text=(f"Angebotstabelle fertig: {summary['artikel']} Artikel, {summary['bestaetigt']} bestätigt, {summary['wahrscheinlich']} wahrscheinlich, {summary['unsicher']} unsicher. "
           'Link „Angebotstabelle der Woche“ öffnen.')

@@ -1,3 +1,21 @@
+# Änderungen 0.9.0 → 0.9.1
+
+Befund aus dem ersten 0.9.0-Lauf (Diagnose vom 29.11.): Unter 18 gewählten Seiten war eine Lidl-Vollbildseite ohne
+Textebene. Deshalb lief **der ganze Lauf in den alten OCR-/Bildweg** (56 min OCR auf dem Pi, danach freie Bildlesung
+auf dem Jetson: 233 von 532 Anfragen in 11 Stunden, Pause im Nachtfenster). Die neue Bildprüfung startete gar nicht.
+Gemessen: Der Jetson rechnet den Bildteil der Modelle auf der CPU (Einstellung aus dem Ausgangsstand); ein
+896×896-Bild braucht 275 s, eine alte Bildanfrage 70–280 s.
+
+* Bildseiten ohne Textebene in einem Prospekt mit Textebene werden bei der Seitenauswahl übersprungen (es gibt genug
+  andere Angebotsseiten). Einzelne Bildseiten schicken den Lauf nicht mehr in den OCR-Weg; der läuft nur noch, wenn
+  keine Seite eine Textebene hat (reine Bildprospekte).
+* Bildprüfung schlanker: Ausschnitte höchstens 576 statt 896 Bildpunkte (der CPU-Bildteil wird dadurch mehrfach
+  schneller), die zweite Reihenfolge der Preisfrage direkt nach der ersten (gleiches Bild), geprüft werden nur Zeilen,
+  die dadurch hochgestuft werden können. Gegenprüfung bestätigter Zeilen nur mit `AF_BILD_GEGENPRUEFUNG=1`.
+* Fortschritt zeigt die gemessene Dauer je Antwort und die geschätzte Restzeit.
+* Rahmen liegt ganz außerhalb des Textes (verdeckte vorher bei kleinen Ausschnitten Buchstaben).
+* Die Kurzdiagnose enthält jetzt auch Angebotstabelle (CSV/JSON), Bildprüfplan und Bildprüfbericht.
+
 # Änderungen 0.8.5 → 0.9.0
 
 **Neu: Bildprüfung auf dem Jetson.** Nach der Angebotstabelle prüfen Qwen (qwen3.5:4b) und Gemma (gemma4:e2b) lokal auf
