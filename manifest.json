@@ -5,20 +5,20 @@
       "sha256": "210eccb0b0807a8aeeedb2d7657d3daa64980a240b1d92badd27a73fcc167ee5"
     },
     "CHANGELOG.md": {
-      "bytes": 41851,
-      "sha256": "d2fc465f466408e12be43f475d1db977c128b686b920cd196dbb102eec29875c"
+      "bytes": 43157,
+      "sha256": "4839335005c6de7a990f60bd9c927fcfbd4d704906b7d8d3e07c1cc8f2b96834"
     },
     "README.md": {
       "bytes": 23357,
-      "sha256": "d89a0d233ca7da82246176ba23d404b45a4bcb94bc53ec4c0327046b9667d190"
+      "sha256": "ec9fa2c6aaa1f29351916f15ccb255fb754d2e39f8e20c78a9393445121d7d1c"
     },
     "REVIEW.md": {
       "bytes": 7374,
       "sha256": "7be4fd8a2cf2700e86a23272a7483311400c1ed459614e93e43048aeca83183b"
     },
     "VALIDIERUNG.json": {
-      "bytes": 9667,
-      "sha256": "b6f5ceb5f89e28f51a1c75ce43ae814612b9310811448fae20bd1ea70c96647e"
+      "bytes": 11866,
+      "sha256": "41e1040b020ad3fd94c5ff037b094027d9545c39508189294d9660d27c0ccbe0"
     },
     "angebote/__init__.py": {
       "bytes": 0,
@@ -33,8 +33,8 @@
       "sha256": "82b58cecf8d5ff7908972456bae60d469de5fad039dc70adf6f355d3c45858ae"
     },
     "angebote/pdfleser.py": {
-      "bytes": 77184,
-      "sha256": "d284749a0f7a92c2eaa12e59100089fc1eef69079f0d41b5d31f4fa7c5c84e77"
+      "bytes": 79771,
+      "sha256": "308df253d2775fcadfff020d0b5756af3b50b73a8fc8493fa2ff0143c3df3387"
     },
     "angebote/rig.py": {
       "bytes": 51694,
@@ -77,8 +77,8 @@
       "sha256": "f978514c4cc4701f8af71af2555c8c11f8640485150ef3b8690373e419ae8138"
     },
     "autonomy/pipeline.py": {
-      "bytes": 22980,
-      "sha256": "2862e6a78ad7292d951cb608c7760a4d14ab2724207d92feecfda2020f526b19"
+      "bytes": 23026,
+      "sha256": "7b9960ebd8393604710d2669e6345deb4c49d0d3abddb77b2b4ae7fca3c43307"
     },
     "autonomy/refine.py": {
       "bytes": 16588,
@@ -418,7 +418,7 @@
     },
     "testplan.json": {
       "bytes": 10653,
-      "sha256": "dea122dffaef26ff6527b8eb85f2ffea182686db8f7bf2541e7225c78d862d79"
+      "sha256": "962a4e341b043fcf7c8c97ce0c493f57b853f6dcdfb2acff3c806cb39fbee319"
     },
     "tests/fixtures/seed/baseline.json": {
       "bytes": 1405893,
@@ -501,8 +501,8 @@
       "sha256": "7c3f12138c4d096782c846019590b606cfb7dbcc183b26f54b9414f4a93bf722"
     },
     "tests/test_pdfleser.py": {
-      "bytes": 30209,
-      "sha256": "e0144922d00dd132b7e556a91ceb3ffce77461b7865b4878628c592527e247a9"
+      "bytes": 32623,
+      "sha256": "c4c4a5c757231cdae23f15afae6b5130a129d0db76ee5458244f7aa6e62aafde"
     },
     "tests/test_quellen.py": {
       "bytes": 20018,
@@ -522,8 +522,8 @@
     },
     "util.py": {
       "bytes": 5394,
-      "sha256": "1112e3de9fa8626bd021a6a637c38af839cff35bdd558f64e5bb55f9fceeb5ea"
+      "sha256": "643fd106d3e177b787f13a44d634dcd51e8c6676bf482e2a3673f8b5c1af9574"
     }
   },
-  "version": "0.9.6"
+  "version": "0.9.7"
 }

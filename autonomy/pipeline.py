@@ -277,7 +277,7 @@ def bundle(state,root=None,code_root=None,full=False):
         for p in sorted(state.glob('*.log'))+sorted((state/'archiv').glob('*.log')):
             if p.is_file() and not p.is_symlink():tail(p,'protokolle/'+str(p.relative_to(state)))
         for p in sorted((state/'fruehere-laeufe').glob('*/archivierung.json')):add(p,str(p.relative_to(state)))
-        for p in sorted((state/'rig'/'antworten').glob('*.jsonl')):
+        for p in sorted((state/'rig'/'woche').glob('*.json*'))+sorted((state/'rig'/'antworten').glob('*.jsonl')):
             if p.is_file() and not p.is_symlink():add(p,str(p.relative_to(state)))
         images=0
         for p in sorted((state/'input').glob('*.jpg'),key=lambda q:(len(q.name),q.name)):

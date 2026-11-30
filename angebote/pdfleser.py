@@ -30,6 +30,7 @@ MONEY = re.compile(r'(?<![\d,])(?<!\d\.)(\d{1,4}|[-–])\s?[.,]\s?(\d{2}|[-–]{
 PERCENT = re.compile(r'^\s*[-–]?\s*\d{1,2}\s*%\s*$')
 QTY = re.compile(r'(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?\s*[- ]?\s*(kg|g|mg|l|ml|cl|L|Liter|Gramm)\b', re.I)
 MULTI = re.compile(r'(\d+)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*[- ]?\s*(kg|g|l|ml|cl|L)\b', re.I)
+KG_PRICE = re.compile(r'\b(kg|liter|l)[-‑ ]?preis\s*[:=]?\s*=?\s*$', re.I)  # Lidl: "kg-Preis = 16.49"
 UNIT = re.compile(r'(\d+(?:[.,]\d+)?)?\s*(kg|g|l|L|ml|m|m²|St(?:ück|k)?\.?|WL|Stück|Paar|Rolle|Blatt)\s*=\s*$', re.I)
 BADGE_WORDS = re.compile(r'^\s*(aktion|ab|je|bis zu|uvp|statt|nur|super|preis|knaller|tiefpreis|app-preis|neu|bonus|'
                          r'mit|ohne|aktivieren|coupon|gratis|\*|kg|l)\s*[:.!]?\s*$', re.I)
@@ -345,6 +346,8 @@ def amount_roles(line, segs):
         before, after = text[:a], text[b:]
         if re.match(r'\s*[-–]?\s*(%|kg\b|g\b|ml\b|cl\b|l\b|cm\b|mm\b|m\b|m²|w\b|watt|x\b|×|liter|stück|st\.|er\b)', after, re.I) or re.search(r'\d\s*$', before):
             continue  # Menge, Maß oder Teil einer längeren Zahl
+        if re.match(r'\s*[-–]\s*\d+(?:[.,]\d+)?\s*(kg|g|ml|cl|l|liter)\b', after, re.I):
+            continue  # Mengenspanne "für 0,75 - 1 L" (EDEKA Maggi 0.9.6: als Variantenpreis 0.75 gelesen)
         if re.search(r'(\d{1,2}\.\d{1,2}\.?\s*[-–]\s*)$', before) or re.match(r'\s*\.\d{2,4}', after):
             continue  # Datum
         date_like = cents // 100 <= 31 and 1 <= cents % 100 <= 12
@@ -354,7 +357,7 @@ def amount_roles(line, segs):
             continue  # Datum ohne Schlusspunkt ("Ab So. 15.11")
         role = 'betrag'
         prev = line.get('prev_text', '')
-        if UNIT.search(before) or re.search(r'=\s*[\d.,]+\s*[-–]\s*$', before) or re.search(r'=\s*(?:[-–]?[\d.,]+\s*/\s*)+$', before) or \
+        if UNIT.search(before) or KG_PRICE.search(before) or re.search(r'=\s*[\d.,]+\s*[-–]\s*$', before) or re.search(r'=\s*(?:[-–]?[\d.,]+\s*/\s*)+$', before) or \
                 (not before.strip() and re.search(r'=\s*$', prev)) or (re.match(r'\s*\)', after) and '=' in prev + before):
             role = 'grundpreis'
         elif re.search(r'pfand', text, re.I) or re.search(r'zzgl\.?\s*$', before, re.I) or \
@@ -549,6 +552,7 @@ def _slash_lists(text):
 
 def unit_prices(text):
     text = _slash_lists(text)
+    text = re.sub(r'\b(kg|liter|l)[-‑ ]?preis\s*[:=]?\s*=?\s*(?=\d)', r'1 \1 = ', text, flags=re.I)  # "kg-Preis = 16.49"
     out = []
     for m in re.finditer(r'(\d+(?:[.,]\d+)?)?\s*(kg|l|L|g|ml|m|Liter|Stück|St\.?|WL)\s*=\s*(\d{1,4}[.,]\d{2})(?:\s*[-–]\s*(\d{1,4}[.,]\d{2}))?', text):
         base = _dec(m.group(1)) if m.group(1) else Decimal(1)
@@ -1136,6 +1140,38 @@ def assign(page, prior):
     return groups, blocks, {gi: bi for gi, bi in pairs.items() if bi < len(blocks) and raw.get((gi, bi)) is not None}, raw
 
 
+def row_partners(groups, blocks, chains):
+    """Preise ohne Beschreibung, für die in derselben Zeile genau ein freier Artikeltext steht und kein anderer Preis
+    dazwischen (PENNY Silikonartikel 3.99: Name links unten, Preis rechts unten, ein breites Bild dazwischen).
+    Liefert {Preisgruppe: Textrahmen}; die Zuordnung bleibt 'unsicher' (Grund zuordnung_knapp), bis die Bildprüfung
+    sie bestätigt."""
+    used = {id(b) for chain in chains.values() for b in chain}
+
+    def overlap_y(a, b):
+        inter = min(a[3], b[3]) - max(a[1], b[1])
+        return inter / max(1e-6, min(a[3] - a[1], b[3] - b[1]))
+    out = {}
+    for gi, g in enumerate(groups):
+        if gi in chains or g.get('app'):
+            continue
+        pb = g['price']['box']
+        free = []
+        for bi, b in enumerate(blocks):
+            if id(b) in used or not b.get('named', True) or b.get('headline') or b.get('item_prices') \
+                    or len(re.findall(r'[A-Za-zÄÖÜäöüß]', b['text'])) < 6 or overlap_y(b['box'], pb) < .5:
+                continue
+            x0, x1 = (b['box'][2], pb[0]) if b['box'][2] <= pb[0] else (pb[2], b['box'][0])
+            if x1 <= x0:
+                continue  # liegt nicht neben dem Preis (überlappt waagerecht): das hätte die normale Zuordnung gefunden
+            between = [o for oi, o in enumerate(groups) if oi != gi and overlap_y(o['price']['box'], pb) >= .3
+                       and o['price']['box'][0] < x1 and o['price']['box'][2] > x0]
+            if not between:
+                free.append(bi)
+        if len(free) == 1 and all(free[0] != bi for bi in out.values()):
+            out[gi] = free[0]
+    return out
+
+
 def freigabe(checks, reasons):
     """Drei Stufen. 'bestaetigt' nur, wenn die Rechenprobe (Menge x Grundpreis = Preis) Preis und Produkttext
     unabhängig verbindet: Auf den ersten echten Pi-Tabellen waren 76 von 76 so bestätigten Zeilen richtig, aber 9
@@ -1246,6 +1282,9 @@ def offers_from(page, prior):
         if shared[id(parent)] >= 2:
             chains[gi] = [parent]
             groups[gi]['caption'] = cap['text']
+    far = row_partners(groups, blocks, chains)
+    for gi, bi in far.items():
+        chains[gi] = [blocks[bi]]
     offers = []
     for gi, g in enumerate(groups):
         p = g['price']
@@ -1297,6 +1336,11 @@ def offers_from(page, prior):
             old_price, old_kind = None, None  # durchgestrichen ist hier der Preis ohne App, kein Streichpreis
         if not chain:
             reasons.append('keine_beschreibung')
+        elif gi in far:
+            # Text weit entfernt in derselben Zeile: nur ein Vorschlag, den erst die Bildprüfung bestätigen kann
+            reasons.append('zuordnung_knapp')
+            if (arithmetic(price, text) if price else None) is True:
+                checks.append('rechenprobe')
         elif gi not in pairs:
             reasons.append('variante_ueber_beschriftung')  # zweite Größe unter dem zugeordneten Preis (eigene Beschriftung)
         else:
@@ -1334,7 +1378,8 @@ def offers_from(page, prior):
                 reasons.append('variante_ueber_beschriftung')
         variants = item_rows(lines, page['amounts'])
         units = unit_prices(text)
-        cands, price_cands = (candidates(page, groups, blocks, raw, gi, pairs[gi], name, details) if chain and gi in pairs else ([], []))
+        own_bi = pairs.get(gi, far.get(gi))
+        cands, price_cands = (candidates(page, groups, blocks, raw, gi, own_bi, name, details) if chain and own_bi is not None else ([], []))
         offer = {'haendler': page['retailer'], 'seite': page['page'], 'name': name, 'beschreibung': details,
                  'preis_cent': price, 'app_preis_cent': app_price, 'preis_art': g['kind'],
                  'streichpreis_cent': old_price, 'streichpreis_art': old_kind, 'rabatt_prozent': g.get('percent'),

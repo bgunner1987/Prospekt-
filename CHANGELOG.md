@@ -1,3 +1,19 @@
+# Änderungen 0.9.6 → 0.9.7
+
+Befund 0.9.6 (30.11., 140 Artikel, 131 angezeigt, 9 ausgeblendet). Am Seitenbild geprüft: 78 angezeigte Zeilen auf
+9 Seiten, alle richtig. Die ausgeblendeten Zeilen dieser Seiten waren aber zum Teil richtig. Drei Leseprobleme behoben:
+
+* **Mengenspanne kein Preis:** „versch. Sorten, für 0,75 - 1 L“ wurde als Variante zu 0,75 € gelesen; die Zeile fiel
+  wegen „ab-Preis passt nicht zu den Varianten“ aus, obwohl die Rechenprobe stimmte (EDEKA Maggi 0,79). Jetzt bestätigt.
+* **Lidl „kg-Preis = 16.49“** ist ein Grundpreis (Ware nach Gewicht), keine Variante. Die Rechenprobe läuft damit;
+  passt sie nicht (Bioland-Käse ca. 209 g zu 3,09 bei kg-Preis 16,49), bleibt die Zeile zu Recht ausgeblendet.
+* **Preis ohne Beschreibung:** Steht in derselben Zeile genau ein freier Artikeltext ohne anderen Preis dazwischen
+  (PENNY Silikonartikel 3,99: Name links unten, Preis rechts unten, Bild dazwischen), wird er vorgeschlagen. Die Zeile
+  bleibt „unsicher“, bis die Bildprüfung auf dem Rig sie bestätigt.
+* Alle zehn Referenzsätze: 3 Zeilen mehr durch die Rechenprobe bestätigt, weiterhin 0 falsch bestätigt und 0 falsch
+  „wahrscheinlich“.
+* Die Kurzdiagnose enthält jetzt auch die Antworten der Rig-Prüfung zur Wochentabelle (`rig/woche/`).
+
 # Änderungen 0.9.5 → 0.9.6
 
 Befund aus dem 0.9.5-Lauf (30.11., 10:38): Die Wochentabelle wurde zum ersten Mal auf dem Rig geprüft (qwen3.5:27b):

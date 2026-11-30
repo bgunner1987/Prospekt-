@@ -1,9 +1,9 @@
 {
  "software": "Angebotsfinder",
- "version": "0.9.6",
+ "version": "0.9.7",
  "date": "2026-11-29",
  "validation": "automated_checks_required_before_delivery",
- "test_count": 296,
+ "test_count": 299,
  "tests_command": "python3 -W ignore::DeprecationWarning -B -m unittest discover -s tests -q",
  "previous_version_tests_passing": true,
  "recorded_real_pages_anchor_oracle": "35/35 (sechs echte Altseiten PENNY/REWE/EDEKA)",
@@ -320,6 +320,13 @@
    "modell": "qwen3.5:27b",
    "am_seitenbild_geprueft": "9 Seiten (EDEKA 3, 23; LIDL 24; PENNY 12, 21, 42; REWE 7, 18, 26): 78 angezeigte Zeilen, alle richtig, darunter 8 vom Rig bestätigte und 6 wahrscheinliche; 6 ausgeblendete Zeilen dieser Seiten wären richtig gewesen (Maggi 0,79, Bioland 3,09, Knollensellerie 0,99, Salattrio 1,19, Silikonartikel ohne Beschreibung). Nicht geprüft: ALDI (3 Seiten), Kaufland (3 Seiten), LIDL 34/66, EDEKA 13 – Prospekte liegen hier nicht vor.",
    "fehlend": "REWE 7 Mini-Cherry-Rispentomaten 2,59 (Grafikpreis)"
+  },
+  "stand_097_alle_saetze": {
+   "referenzen": 10,
+   "angebote": 1251,
+   "falsch_bestaetigt": 0,
+   "falsch_wahrscheinlich": 0,
+   "aenderung": "pi_kw48_4: 3 Zeilen mehr bestätigt (Mengenspanne kein Variantenpreis); übrige Sätze unverändert"
   }
  }
 }

@@ -471,3 +471,37 @@ class FundeAusDerSiebtenPiTabelle(unittest.TestCase):
                          (30, 600, 'Ritter Sport Tanne', 8, True), (30, 610, 'je 115 g (1 kg = 34.70)', 7, False)], width=600, height=800)
         got = {o['preis_cent']: o['name'] for o in offers(doc)}
         self.assertIn('Knusperlen', got.get(299, ''))
+
+
+@unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+class FundeAusDerNeuntenPiTabelle(unittest.TestCase):
+    """Ausgeblendete, aber richtige Zeilen der Pi-Tabelle 0.9.6 (Rig-Prüfung, 30.11.)."""
+
+    def test_quantity_range_is_not_a_variant_price(self):
+        # EDEKA Maggi: "für 0,75 - 1 L" ist eine Mengenspanne, kein Preis 0.75 (sonst ab_preis_passt_nicht_zu_varianten)
+        doc = page_with([(30, 100, 'Maggi Guten Appetit-Suppe', 10, True), (30, 112, 'versch. Sorten, für 0,75 - 1 L', 7, False),
+                         (30, 122, '1 L = 1,05 - 0,79', 7, False), (150, 130, '0.79', 30, True)])
+        row = next(o for o in offers(doc) if o['preis_cent'] == 79)
+        self.assertEqual(row['varianten'], [])
+        self.assertEqual(row['status'], 'bestaetigt')
+
+    def test_lidl_kg_price_is_a_unit_price(self):
+        # Lidl, Ware nach Gewicht: "Ca. 500 g, kg-Preis = 5.98" ist der Grundpreis (Rechenprobe), keine Variante
+        doc = page_with([(30, 100, 'Bergkäse am Stück', 10, True), (30, 112, 'Gekühlt. Ca. 500 g', 7, False),
+                         (30, 122, 'kg-Preis = 5.98', 7, False), (150, 130, '2.99', 30, True)])
+        row = next(o for o in offers(doc) if o['preis_cent'] == 299)
+        self.assertEqual(row['varianten'], [])
+        self.assertIn('rechenprobe', row['pruefungen'])
+        self.assertAlmostEqual(row['grundpreis'][0][0], 5.98)
+
+    def test_far_text_in_same_row_is_proposed_for_the_image_check(self):
+        # PENNY Silikonartikel: Name links unten, Preis rechts unten, breites Bild dazwischen, keine Zuordnung gefunden
+        block = lambda box, text: {'box': box, 'text': text, 'named': True, 'lines': []}  # noqa: E731
+        group = lambda box: {'price': {'box': box, 'cents': 399}}  # noqa: E731
+        blocks = [block([17, 753, 111, 800], 'Silikonartikel für Kinder • 6-teiliges Strohhalme-Set je Stück/Set'),
+                  block([420, 600, 520, 640], 'LED-Lampe LAVA Tornado-Glitter')]
+        self.assertEqual(L.row_partners([group([402, 757, 446, 784])], blocks, {}), {0: 0})
+        # ein anderer Preis dazwischen: der nähere Preis bekommt den Text, der fernere nicht
+        self.assertEqual(L.row_partners([group([402, 757, 446, 784]), group([200, 760, 240, 790])], blocks, {}), {1: 0})
+        # Text schon vergeben: kein Vorschlag
+        self.assertEqual(L.row_partners([group([402, 757, 446, 784])], blocks, {5: [blocks[0]]}), {})
