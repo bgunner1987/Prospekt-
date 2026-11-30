@@ -275,6 +275,51 @@
      "gemma": 39
     }
    }
+  },
+  "rig_messung_096": {
+   "datum": "2026-11-30",
+   "rig": "3 Grafikkarten (RTX 3060 12 GB, 2× RTX 3070 8 GB bzw. 2× 3060 + 3070), Ollama 0.40.19, Ubuntu 26.04",
+   "referenz": "alle 10 Referenzsätze, 144 Seiten, 600 Angebote, davon 414 offene Zeilen (409 laut Referenz richtig, 5 falsch, 3 Sammelzeilen nicht gezählt)",
+   "regel_woche": "beide Reihenfolgen der Preisfrage eigene Beschreibung, Gegenfrage kein anderer Preis (X erlaubt)",
+   "qwen3.5:27b": {
+    "bestaetigt_richtig": 357,
+    "bestaetigt_falsch": 0,
+    "falsche_zeilen": 5,
+    "obergrenze_95": 0.008,
+    "sekunden_je_antwort": 2.9
+   },
+   "gemma4:31b": {
+    "bestaetigt_richtig": 368,
+    "bestaetigt_falsch": 0,
+    "falsche_zeilen": 5,
+    "obergrenze_95": 0.008,
+    "sekunden_je_antwort": 4.3
+   },
+   "mistral-small3.2:24b": {
+    "bestaetigt_richtig": 324,
+    "bestaetigt_falsch": 1,
+    "falsche_zeilen": 5,
+    "obergrenze_95": 0.015,
+    "sekunden_je_antwort": 1.9
+   },
+   "qwen3-vl:32b-instruct": "abgebrochen: cudaMalloc out of memory bzw. leere Antworten (20 von 20 ungültig)",
+   "paar_qwen3.5_gemma4": {
+    "bestaetigt_richtig": 349,
+    "bestaetigt_falsch": 0
+   }
+  },
+  "pi_kw49_3_rig_096": {
+   "datum": "2026-11-30",
+   "seiten": 18,
+   "artikel": 140,
+   "angezeigt": 131,
+   "bestaetigt": 125,
+   "davon_bildpruefung_rig": 26,
+   "wahrscheinlich": 6,
+   "unsicher_ausgeblendet": 9,
+   "modell": "qwen3.5:27b",
+   "am_seitenbild_geprueft": "9 Seiten (EDEKA 3, 23; LIDL 24; PENNY 12, 21, 42; REWE 7, 18, 26): 78 angezeigte Zeilen, alle richtig, darunter 8 vom Rig bestätigte und 6 wahrscheinliche; 6 ausgeblendete Zeilen dieser Seiten wären richtig gewesen (Maggi 0,79, Bioland 3,09, Knollensellerie 0,99, Salattrio 1,19, Silikonartikel ohne Beschreibung). Nicht geprüft: ALDI (3 Seiten), Kaufland (3 Seiten), LIDL 34/66, EDEKA 13 – Prospekte liegen hier nicht vor.",
+   "fehlend": "REWE 7 Mini-Cherry-Rispentomaten 2,59 (Grafikpreis)"
   }
  }
 }
