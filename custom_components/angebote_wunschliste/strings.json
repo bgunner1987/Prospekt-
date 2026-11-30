@@ -1,0 +1,61 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Offer wish list",
+        "description": "Wishes are added to the shopping list as \"Wunsch: …\" while they are on offer. The wish stays on the wish list.",
+        "data": {
+          "url": "Offer table URL (Pi)",
+          "wunschliste": "Wish list",
+          "einkaufsliste": "Shopping list (e.g. Cookidoo additional purchases)",
+          "praefix": "Prefix for wishes",
+          "max_vorschlaege": "Offers per wish (max.)",
+          "intervall": "Check every … minutes"
+        },
+        "data_description": {
+          "url": "Link to angebotstabelle.csv from the Angebotsfinder progress page",
+          "einkaufsliste": "List that receives \"Wunsch: …\" entries. For Cookidoo use the additional purchases list."
+        }
+      }
+    },
+    "error": {
+      "keine_verbindung": "Offer table not reachable.",
+      "keine_tabelle": "No readable offer table (CSV) at this address.",
+      "gleiche_liste": "Wish list and shopping list must differ."
+    },
+    "abort": {
+      "already_configured": "Already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Offer wish list",
+        "description": "Wishes are added to the shopping list as \"Wunsch: …\" while they are on offer. The wish stays on the wish list.",
+        "data": {
+          "url": "Offer table URL (Pi)",
+          "wunschliste": "Wish list",
+          "einkaufsliste": "Shopping list (e.g. Cookidoo additional purchases)",
+          "praefix": "Prefix for wishes",
+          "max_vorschlaege": "Offers per wish (max.)",
+          "intervall": "Check every … minutes"
+        },
+        "data_description": {
+          "url": "Link to angebotstabelle.csv from the Angebotsfinder progress page",
+          "einkaufsliste": "List that receives \"Wunsch: …\" entries. For Cookidoo use the additional purchases list."
+        }
+      }
+    },
+    "error": {
+      "keine_verbindung": "Offer table not reachable.",
+      "keine_tabelle": "No readable offer table (CSV) at this address.",
+      "gleiche_liste": "Wish list and shopping list must differ."
+    }
+  },
+  "services": {
+    "abgleichen": {
+      "name": "Check now",
+      "description": "Match the wish list against the offers now."
+    }
+  }
+}

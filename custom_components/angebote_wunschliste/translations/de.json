@@ -1,0 +1,61 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Angebote-Wunschliste",
+        "description": "Wünsche von der Wunschliste kommen als „Wunsch: …“ auf die Einkaufsliste, sobald sie im Angebot sind. Der Wunsch bleibt auf der Wunschliste.",
+        "data": {
+          "url": "Adresse der Angebotstabelle (Pi)",
+          "wunschliste": "Wunschliste",
+          "einkaufsliste": "Einkaufsliste (z. B. Cookidoo „Zusätzliche Einkäufe“)",
+          "praefix": "Vorsatz vor Wünschen",
+          "max_vorschlaege": "Angebote je Wunsch (höchstens)",
+          "intervall": "Abgleich alle … Minuten"
+        },
+        "data_description": {
+          "url": "Link „angebotstabelle.csv“ von der Fortschrittsseite des Angebotsfinders, z. B. http://192.168.178.120:45745/…/angebotstabelle.csv",
+          "einkaufsliste": "Die Liste, auf die „Wunsch: …“-Einträge geschrieben werden. Bei Cookidoo nur „Zusätzliche Einkäufe“ (die Zutatenliste nimmt keine neuen Einträge an)."
+        }
+      }
+    },
+    "error": {
+      "keine_verbindung": "Angebotstabelle nicht erreichbar. Adresse prüfen (Pi an, Angebotsfinder gestartet?).",
+      "keine_tabelle": "Unter der Adresse liegt keine lesbare Angebotstabelle (CSV).",
+      "gleiche_liste": "Wunschliste und Einkaufsliste müssen verschieden sein."
+    },
+    "abort": {
+      "already_configured": "Diese Kombination ist schon eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Angebote-Wunschliste",
+        "description": "Wünsche von der Wunschliste kommen als „Wunsch: …“ auf die Einkaufsliste, sobald sie im Angebot sind. Der Wunsch bleibt auf der Wunschliste.",
+        "data": {
+          "url": "Adresse der Angebotstabelle (Pi)",
+          "wunschliste": "Wunschliste",
+          "einkaufsliste": "Einkaufsliste (z. B. Cookidoo „Zusätzliche Einkäufe“)",
+          "praefix": "Vorsatz vor Wünschen",
+          "max_vorschlaege": "Angebote je Wunsch (höchstens)",
+          "intervall": "Abgleich alle … Minuten"
+        },
+        "data_description": {
+          "url": "Link „angebotstabelle.csv“ von der Fortschrittsseite des Angebotsfinders, z. B. http://192.168.178.120:45745/…/angebotstabelle.csv",
+          "einkaufsliste": "Die Liste, auf die „Wunsch: …“-Einträge geschrieben werden. Bei Cookidoo nur „Zusätzliche Einkäufe“ (die Zutatenliste nimmt keine neuen Einträge an)."
+        }
+      }
+    },
+    "error": {
+      "keine_verbindung": "Angebotstabelle nicht erreichbar. Adresse prüfen (Pi an, Angebotsfinder gestartet?).",
+      "keine_tabelle": "Unter der Adresse liegt keine lesbare Angebotstabelle (CSV).",
+      "gleiche_liste": "Wunschliste und Einkaufsliste müssen verschieden sein."
+    }
+  },
+  "services": {
+    "abgleichen": {
+      "name": "Jetzt abgleichen",
+      "description": "Wunschliste sofort mit den Angeboten abgleichen."
+    }
+  }
+}

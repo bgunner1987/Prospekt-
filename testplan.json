@@ -1,5 +1,5 @@
 {
-  "algorithm_sha256": "2f59c8ce007752fc30967423a75ae63b896268d58e1b74e952368028fbf12d6a",
+  "algorithm_sha256": "59ffe639a2c426a97046353e149549c8643095a94f3813013956f8f8bfe87b71",
   "execution": {
     "overnight_authorized": true,
     "paperless_windows": [
@@ -38,9 +38,9 @@
     "beschaffung/portale.py": "b27460aaa8582ae6bda194d6ab2cf1ee37cc21bca0222dc02dc64aac25fbfde1",
     "beschaffung/woche.py": "be854cf2bdbb6326bf35e9532fb06fb1978cb6ca5a5fa887736e97d6f7c233b2",
     "beschaffung/zeitplan.py": "ab6c53f1f8fa25ad11acc4032096e7a6a83b067be2fd49cd5942017b6a871774",
-    "build.py": "f4853ef125255ba852eae2495fdbba407e7d937456ba141a80f7cffeb3f45439",
+    "build.py": "0c3177258280872ae06792fbe2d7af5905aa9b9f65b14ac4d34d62193f9c9c27",
     "client.py": "d158c35a379eafb5d4f3dcb951f8d45a1e111745e1835eeb53172af730977690",
-    "core/server.py": "3811d42ed35c8abb55b5c21d9af2b850f38ca8858296ddb5e21e655d2af0d377",
+    "core/server.py": "60e91bf4d99e3613e0963805fe142613347559fa3161c99f709e85150438ddbd",
     "datenbank.py": "3f607177a48c756112b2909574d0d6c6e5c3e14fe2f878fff931fcfe004120f1",
     "fresh.py": "b8ae0b89fd0dbec723757ea2cfeae58e7ccc9bd7913f56f66a89fb352781c841",
     "jetson/base_worker.py": "a5606064fa84b95820e30b2dd2a00b95c4e4159f92dba48d6ece22a3c202ff9b",
@@ -91,7 +91,7 @@
     "tests/test_retry.py": "922556964801df4244181d2950061daba99d866f353912d2e9a7ed2daaf17598",
     "tests/test_rig.py": "eb497b0fc79c99acebcac5eb71b2b705e41ede4cc56c2282cffb839832702dc4",
     "tests/test_variants.py": "5dc7ef495d171f4ea63274d41136d7d4d3ff1aaf505184810cbd62d18c88d31f",
-    "util.py": "ea7b31339d9909cb7c60b5b29247f27c9130c4ed97413e44f7fe27a8d2db4895"
+    "util.py": "3b7c6a6cf446e3357c127ef3d04e57ab513e7c0b81b7b6fb1ead28a6211845b5"
   },
   "models": {
     "gemma4:e2b-it-qat": "07ea59a474013479c8b6b802bef095c40e964a1d776ba02f264c0e30e1aede0c",

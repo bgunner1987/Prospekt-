@@ -1,0 +1,76 @@
+"""Einrichtung über die Oberfläche: Adresse der Angebotstabelle, Wunschliste, Einkaufsliste."""
+from __future__ import annotations
+
+import voluptuous as vol
+from homeassistant import config_entries
+from homeassistant.core import callback
+from homeassistant.helpers import selector
+
+from . import angebotsdatei
+from .const import (CONF_INTERVAL, CONF_MAX, CONF_PREFIX, CONF_SHOPPING, CONF_URL, CONF_WISHLIST, DEFAULT_INTERVAL,
+                    DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
+
+
+def _schema(werte):
+    todo = selector.EntitySelector(selector.EntitySelectorConfig(domain="todo"))
+    return vol.Schema({
+        vol.Required(CONF_URL, default=werte.get(CONF_URL, "")): str,
+        vol.Required(CONF_WISHLIST, default=werte.get(CONF_WISHLIST, vol.UNDEFINED)): todo,
+        vol.Required(CONF_SHOPPING, default=werte.get(CONF_SHOPPING, vol.UNDEFINED)): todo,
+        vol.Optional(CONF_PREFIX, default=werte.get(CONF_PREFIX, DEFAULT_PREFIX)): str,
+        vol.Optional(CONF_MAX, default=werte.get(CONF_MAX, DEFAULT_MAX)): vol.All(vol.Coerce(int), vol.Range(min=1, max=5)),
+        vol.Optional(CONF_INTERVAL, default=werte.get(CONF_INTERVAL, DEFAULT_INTERVAL)):
+            vol.All(vol.Coerce(int), vol.Range(min=5, max=1440)),
+    })
+
+
+async def _pruefen(hass, werte):
+    """Fehlerschlüssel oder None. Holt die Tabelle einmal und liest sie."""
+    from .coordinator import csv_holen
+    if werte[CONF_WISHLIST] == werte[CONF_SHOPPING]:
+        return "gleiche_liste"
+    try:
+        raw = await csv_holen(hass, werte[CONF_URL].strip())
+    except Exception:  # noqa: BLE001 – jede Art Verbindungsfehler
+        return "keine_verbindung"
+    try:
+        await hass.async_add_executor_job(angebotsdatei.aus_bytes, raw)
+    except Exception:  # noqa: BLE001
+        return "keine_tabelle"
+    return None
+
+
+class AngeboteWunschlisteFlow(config_entries.ConfigFlow, domain=DOMAIN):
+    VERSION = 1
+
+    async def async_step_user(self, user_input=None):
+        fehler = {}
+        if user_input is not None:
+            user_input[CONF_URL] = user_input[CONF_URL].strip()
+            fehler_key = await _pruefen(self.hass, user_input)
+            if fehler_key:
+                fehler["base"] = fehler_key
+            else:
+                await self.async_set_unique_id(f"{user_input[CONF_WISHLIST]}->{user_input[CONF_SHOPPING]}")
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(title="Angebote-Wunschliste", data=user_input)
+        return self.async_show_form(step_id="user", data_schema=_schema(user_input or {}), errors=fehler)
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return Optionen()
+
+
+class Optionen(config_entries.OptionsFlow):
+    async def async_step_init(self, user_input=None):
+        fehler = {}
+        if user_input is not None:
+            user_input[CONF_URL] = user_input[CONF_URL].strip()
+            fehler_key = await _pruefen(self.hass, user_input)
+            if fehler_key:
+                fehler["base"] = fehler_key
+            else:
+                return self.async_create_entry(title="", data=user_input)
+        werte = {**self.config_entry.data, **self.config_entry.options, **(user_input or {})}
+        return self.async_show_form(step_id="init", data_schema=_schema(werte), errors=fehler)

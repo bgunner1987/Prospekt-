@@ -5,20 +5,20 @@
       "sha256": "210eccb0b0807a8aeeedb2d7657d3daa64980a240b1d92badd27a73fcc167ee5"
     },
     "CHANGELOG.md": {
-      "bytes": 45429,
-      "sha256": "54c06249030407105ff8cd2a2886b2d1bd7602f99c69a3bb8080e7e86066ccab"
+      "bytes": 46327,
+      "sha256": "e605f98f73a95c1a53cdbdd0c838a89261f78f4a09e7dd15469af755c5d79e38"
     },
     "README.md": {
-      "bytes": 23436,
-      "sha256": "3696e86189d6edbd168916cc6c6b222259cddd1a5f79cfb1c52fc3a12cb0faa1"
+      "bytes": 23546,
+      "sha256": "748e3cdf4afa44b26bd19d70d961406b31b5b498f38bd03c1d707fa448106903"
     },
     "REVIEW.md": {
       "bytes": 7374,
       "sha256": "7be4fd8a2cf2700e86a23272a7483311400c1ed459614e93e43048aeca83183b"
     },
     "VALIDIERUNG.json": {
-      "bytes": 12452,
-      "sha256": "44685a7693b1bbd9f31e5ad8f30990978d10e820b753565efc799baa2872a951"
+      "bytes": 12581,
+      "sha256": "309014c55e3ce0d5fec85c6a389f9aa8e402dcdc374a56e912da023bfa585989"
     },
     "angebote/__init__.py": {
       "bytes": 0,
@@ -137,16 +137,16 @@
       "sha256": "ab6c53f1f8fa25ad11acc4032096e7a6a83b067be2fd49cd5942017b6a871774"
     },
     "build.py": {
-      "bytes": 8517,
-      "sha256": "f4853ef125255ba852eae2495fdbba407e7d937456ba141a80f7cffeb3f45439"
+      "bytes": 8720,
+      "sha256": "0c3177258280872ae06792fbe2d7af5905aa9b9f65b14ac4d34d62193f9c9c27"
     },
     "client.py": {
       "bytes": 37323,
       "sha256": "d158c35a379eafb5d4f3dcb951f8d45a1e111745e1835eeb53172af730977690"
     },
     "core/server.py": {
-      "bytes": 9739,
-      "sha256": "3811d42ed35c8abb55b5c21d9af2b850f38ca8858296ddb5e21e655d2af0d377"
+      "bytes": 10466,
+      "sha256": "60e91bf4d99e3613e0963805fe142613347559fa3161c99f709e85150438ddbd"
     },
     "datenbank.py": {
       "bytes": 18247,
@@ -418,7 +418,7 @@
     },
     "testplan.json": {
       "bytes": 10653,
-      "sha256": "07c33d082774eaa46aac1948654416c2bb0cded4c8a84fa0c89dd64bc8846825"
+      "sha256": "22c7247855178b53d3eff9102f6f77b2948bd51ebd6b07752c83d4ad8c261399"
     },
     "tests/fixtures/seed/baseline.json": {
       "bytes": 1405893,
@@ -522,8 +522,8 @@
     },
     "util.py": {
       "bytes": 5395,
-      "sha256": "ea7b31339d9909cb7c60b5b29247f27c9130c4ed97413e44f7fe27a8d2db4895"
+      "sha256": "3b7c6a6cf446e3357c127ef3d04e57ab513e7c0b81b7b6fb1ead28a6211845b5"
     }
   },
-  "version": "0.9.10"
+  "version": "0.9.11"
 }

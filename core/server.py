@@ -15,9 +15,18 @@ $('reselect').onclick=async()=>{if(!confirm('Den aktuellen Lauf archivieren und 
 $('upload').onclick=async()=>{const files=Array.from($('source').files);if(!files.length)return;$('upload').disabled=true;try{for(const f of files){$('upload_status').textContent='Übertrage '+f.name+' …';const r=await fetch('upload-source',{method:'POST',headers:{'X-File-Name':encodeURIComponent(f.name)},body:f});if(!r.ok)throw Error(await r.text())}$('upload_status').textContent='Quellen gespeichert; automatische Prüfung setzt fort.'}catch(e){$('upload_status').textContent=e.message}finally{$('upload').disabled=false}};
 </script></html>'''
 
+def _saved_address(state,host):
+ try:
+  u=urlsplit(json.loads((Path(state)/'preview-060.json').read_text())['url'])
+  if u.hostname==host and u.port and re.fullmatch(r'/[A-Za-z0-9_-]{20,64}/',u.path):return u.port,u.path
+ except (OSError,ValueError,KeyError,TypeError):pass
+ return None
 def serve(state,host):
  state=Path(state);state.mkdir(mode=0o700,parents=True,exist_ok=True)
- prefix='/'+secrets.token_urlsafe(24)+'/';export_lock=threading.Lock()
+ # 0.9.11: Adresse (Port und Zugangsteil) bleibt über Neustarts und neue Pakete gleich, damit Home Assistant die
+ # Angebotstabelle immer unter derselben URL findet. Neu gewürfelt wird nur, wenn noch keine gespeichert ist.
+ saved=_saved_address(state,host)
+ prefix=saved[1] if saved else '/'+secrets.token_urlsafe(24)+'/';export_lock=threading.Lock()
  class Handler(BaseHTTPRequestHandler):
   def send(self,code,body,kind='text/plain; charset=utf-8',attachment=None):
    self.send_response(code);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(body)))
@@ -80,7 +89,9 @@ def serve(state,host):
  with (state/'preview-server.lock').open('a') as lock:
   try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
   except BlockingIOError:return
-  with ThreadingHTTPServer((host,0),Handler) as server:
+  try:server=ThreadingHTTPServer((host,saved[0] if saved else 0),Handler)
+  except OSError:server=ThreadingHTTPServer((host,0),Handler)  # gespeicherter Port belegt: neuer Port, gleicher Zugangsteil
+  with server:
    server.daemon_threads=True;atomic(state/'preview-060.json',{'url':f'http://{host}:{server.server_port}'+prefix,'version':RELEASE,'pid':__import__('os').getpid(),'code':CODE})
    server.serve_forever(poll_interval=.5)
 if __name__=='__main__':serve(Path(sys.argv[1]),sys.argv[2])

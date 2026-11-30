@@ -1,4 +1,4 @@
-# Angebotsfinder 0.9.10 – Angebotstabelle aus den Prospekt-PDFs, Bildprüfung auf dem Jetson, Messung großer Bildmodelle auf dem Rig
+# Angebotsfinder 0.9.11 – Angebotstabelle aus den Prospekt-PDFs, Bildprüfung auf dem Jetson, Messung großer Bildmodelle auf dem Rig
 
 Der Server-Pi ruft die aktuellen Prospekte selbst ab (örtliche Zeitungsbeilagen), archiviert sie und wählt je Händler
 3 Angebotsseiten aus. Die Angebote werden **direkt aus der Textebene der Original-PDFs** gelesen: Preise, Namen, Mengen
@@ -10,6 +10,8 @@ werden hochgestuft. Reine Bildprospekte laufen wie bisher über OCR und Jetson.
 
 Was sich geändert hat und warum: `CHANGELOG.md`. Gemessene Qualität an echten Seiten: `VALIDIERUNG.json`
 (`pdf_textebene_messung`), Messwerkzeug `pruefstand/pdf_messung.py`.
+
+**Home Assistant:** Wunschliste → Einkaufsliste mit Angeboten, siehe [HOMEASSISTANT.md](HOMEASSISTANT.md).
 
 ## Angebotstabelle der Woche
 

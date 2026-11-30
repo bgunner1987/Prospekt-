@@ -1,3 +1,14 @@
+# Änderungen 0.9.10 → 0.9.11
+
+* **Feste Adresse der Fortschrittsseite:** Port und Zugangsteil der Webansicht bleiben über Neustarts und neue Pakete
+  gleich (gespeichert in `zustand/preview-060.json`). So findet Home Assistant die Angebotstabelle immer unter derselben
+  URL (`…/angebotstabelle.csv`). Ist der Port belegt, gibt es einen neuen Port mit gleichem Zugangsteil.
+* **Home-Assistant-Integration „Angebote-Wunschliste“** im Repository (`custom_components/angebote_wunschliste`,
+  Anleitung `HOMEASSISTANT.md`): Wünsche von einer To-do-Liste kommen als „Wunsch: …“ auf die Einkaufsliste (z. B.
+  Cookidoo „Zusätzliche Einkäufe“), sobald sie im Angebot sind; Angebote aus „bitte prüfen“-Zeilen mit „(unsicher)“.
+  Abgleichlogik aus „Einkaufsliste 0.2.0“ übernommen. Getestet gegen echtes Home Assistant 2026.2 (`tests_ha/`).
+  Nicht Teil des Pi-Pakets.
+
 # Änderungen 0.9.9 → 0.9.10
 
 Befund 0.9.7 (30.11., 140 Artikel auf 18 neuen Seiten): Die Rig-Prüfung mit gemma4 + qwen3.5 bestätigte nur 7 von 40
