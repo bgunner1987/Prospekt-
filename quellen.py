@@ -799,16 +799,19 @@ def _flyer_kind(state, page, cache, fitz=None):
 
 
 def _week_pages(state, fitz=None):
-    """Alle neuen Seiten der jüngsten Woche aus sämtlichen Aufträgen (Händler kommen zu verschiedenen Zeiten)."""
+    """Alle Seiten aus den Aufträgen der jüngsten zwei Abrufwochen; welcher Prospekt gilt, entscheidet danach prefer_week
+    nach dem Gültigkeitsdatum. (Bis 0.9.5 nur die jüngste Abrufwoche: Die ab Montag gültigen Prospekte von EDEKA, PENNY,
+    LIDL und REWE waren schon am Wochenende davor abgerufen worden und fehlten dann in der Auswahl.)"""
     kinds = _json(state / "prospektart.json", {})
     jobs = [_json(p) for p in sorted((state / "auftraege").glob("*.json"))] if (state / "auftraege").is_dir() else []
     jobs = [j for j in jobs if isinstance(j, dict) and j.get("seiten")]
     if not jobs:
         return None
-    week = max(j["woche"] for j in jobs)
+    weeks = sorted({j["woche"] for j in jobs})
+    week = weeks[-1]
     pages, seen = [], set()
     for job in jobs:
-        if job["woche"] != week:
+        if job["woche"] not in weeks[-2:]:
             continue
         for page in job["seiten"]:
             key = (page["pdf_sha256"], page["pdf_page_1based"])

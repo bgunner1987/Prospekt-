@@ -1,3 +1,17 @@
+# Änderungen 0.9.5 → 0.9.6
+
+Befund aus dem 0.9.5-Lauf (30.11., 10:38): Die Wochentabelle wurde zum ersten Mal auf dem Rig geprüft (qwen3.5:27b):
+5 Zeilen geprüft, alle 5 bestätigt, 26 von 34 Artikeln angezeigt. Zwei Fehler:
+
+* **qwen3-vl:32b läuft auf dem Rig nicht:** Mit 896er-Bildern scheitert es an „cudaMalloc failed: out of memory“ auf der
+  ersten Grafikkarte und liefert sonst leere Antworten – alle 98 Antworten ungültig, je Frage bis zu einer Minute.
+  Die Messung bricht ein Modell jetzt ab, sobald mindestens die Hälfte von 20 Antworten ungültig ist, und nennt den
+  häufigsten Fehler in der Auswertung. Danach geht es mit dem nächsten Modell weiter (gemma4:31b, mistral-small3.2:24b).
+* **Nur ALDI und Kaufland in der Seitenauswahl:** Die ab Montag gültigen Prospekte von EDEKA, PENNY, LIDL und REWE
+  wurden schon am Wochenende davor abgerufen und liegen im Archiv unter der Vorwoche. Die Auswahl nahm nur Aufträge der
+  jüngsten Abrufwoche. Jetzt zählen die beiden jüngsten Abrufwochen; welcher Prospekt gilt, entscheidet wie bisher das
+  Gültigkeitsdatum.
+
 # Änderungen 0.9.4 → 0.9.5
 
 **Das Rig prüft jetzt die Wochentabelle.** Erste Rig-Messung (qwen3.5:27b auf 3 Grafikkarten, 32 GB): 2,5 s je Antwort

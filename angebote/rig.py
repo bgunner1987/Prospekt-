@@ -36,7 +36,7 @@ from pathlib import Path
 from . import bildpruefung as B
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.9.5'
+VERSION = '0.9.6'
 KEY_VERSION = '0.9.4'  # Schlüssel gespeicherter Antworten: bleibt, solange Fragen und Bilder gleich sind (Messung setzt fort)
 PORT = 11434
 REFERENCE = ROOT / 'pruefstand' / 'rig_referenz.json'
@@ -48,6 +48,7 @@ EDGE = 896                # längste Bildkante (auf der Grafikkarte kein Engpass
 FRAME = 6                 # Rahmenstärke passend zur größeren Kante
 CONFIRMED_SAMPLE = 4      # von den durch die Rechenprobe bestätigten Zeilen jede vierte
 TOO_SLOW = 180            # Sekunden je Antwort (Median der ersten zehn): Modell liegt teils auf der CPU -> überspringen
+TOO_INVALID = .5          # Anteil ungültiger Antworten (ab 20 Antworten): Modell läuft auf dem Rig nicht -> überspringen
 JETSON = '192.168.178.210'
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # Heimnetz: nie über einen Proxy
 
@@ -455,6 +456,21 @@ def ensure_model(state, url, model, say):
     return have[full_name(model)]
 
 
+def _broken(answers):
+    """Grund, wenn ein Modell überwiegend ungültig antwortet (0.9.5: qwen3-vl:32b scheitert mit 896er-Bildern an
+    'cudaMalloc failed: out of memory' auf der ersten Karte und liefert sonst leere Antworten), sonst None."""
+    answers = list(answers)
+    bad = [a for a in answers if a.get('status') != 'observed']
+    if len(answers) < 20 or len(bad) < TOO_INVALID * len(answers):
+        return None
+    reasons = {}
+    for a in bad:
+        text = re.sub(r'\s+', ' ', str(a.get('fehler') or ''))[:140]
+        reasons[text] = reasons.get(text, 0) + 1
+    common = max(reasons, key=reasons.get)
+    return f'{len(bad)} von {len(answers)} Antworten ungültig (häufigster Fehler: {common})'
+
+
 def measure_model(state, url, model, job, say, evaluate_every=100):
     """Stellt alle Fragen an ein Modell. Liefert die Kennzahlen (Grafikspeicher, Sekunden je Antwort, Zustand)."""
     F = _fragen()
@@ -471,6 +487,7 @@ def measure_model(state, url, model, job, say, evaluate_every=100):
     _write(d / 'modelle.json', states)
     done = load_answers(d, model)
     todo = [(t, q) for t in job['tasks'] for q in t['fragen']]
+    recent = []  # Antworten dieses Modells in Reihenfolge (gespeicherte zuerst), für die Prüfung auf ungültige Antworten
     total = len(todo)
     path = _answers_path(d, model)
     path.parent.mkdir(exist_ok=True)
@@ -480,6 +497,10 @@ def measure_model(state, url, model, job, say, evaluate_every=100):
             system, user = F.SYSTEM[q['art']], F.question(q)
             key = key_of(digest, t, q, system, user)
             if key in done:
+                recent.append(done[key])
+                if len(recent) == 20 and _broken(recent):
+                    info.update(zustand='abgebrochen', grund=_broken(recent))
+                    break
                 continue
             paused = False
             while priority_active(state):
@@ -527,6 +548,10 @@ def measure_model(state, url, model, job, say, evaluate_every=100):
             else:
                 times.append(seconds)
                 info['sekunden_je_antwort'] = round(sorted(times)[len(times) // 2], 1)
+            recent.append(record)
+            if len(recent) >= 20 and len(recent) % 10 == 0 and _broken(recent[-40:]):
+                info.update(zustand='abgebrochen', grund=_broken(recent[-40:]))
+                break
             if len(times) == 10 and info['sekunden_je_antwort'] > TOO_SLOW:
                 info.update(zustand='abgebrochen', grund=f"zu langsam ({info['sekunden_je_antwort']:.0f} s je Antwort; "
                                                           f"Anteil im Grafikspeicher {info.get('im_grafikspeicher')})")

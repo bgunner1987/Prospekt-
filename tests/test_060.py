@@ -700,13 +700,14 @@ class ReselectionTests(unittest.TestCase):
             def job(name, week, retailer, n):
                 (state / 'auftraege' / name).write_text(json.dumps({'id': name, 'woche': week, 'seiten': [
                     {'retailer': retailer, 'pdf_sha256': retailer * 4, 'pdf_path': str(pdf), 'pdf_page_1based': i} for i in range(1, n + 1)]}))
-            job('a.json', '2026-KW47', 'ALT', 3)
+            job('0.json', '2026-KW46', 'ALT', 5)
+            job('a.json', '2026-KW47', 'VORWOCHE', 3)  # schon am Wochenende davor abgerufen, gilt ab Montag
             job('b.json', '2026-KW48', 'PENNY', 4)
             job('c.json', '2026-KW48', 'REWE', 2)
             merged = quellen._week_pages(state)
             self.assertEqual(merged['woche'], '2026-KW48')
-            self.assertEqual(sorted({p['retailer'] for p in merged['seiten']}), ['PENNY', 'REWE'])
-            self.assertEqual(len(merged['seiten']), 6)
+            self.assertEqual(sorted({p['retailer'] for p in merged['seiten']}), ['PENNY', 'REWE', 'VORWOCHE'])
+            self.assertEqual(len(merged['seiten']), 9)
 
 
 class JetsonJobSwitchTests(unittest.TestCase):

@@ -287,6 +287,48 @@ class Wochenpruefung(unittest.TestCase):
         self.assertRaises(rig.RigGone, rig.weekly_check, self.state, fitz, env={'AF_RIG': 'http://127.0.0.1:1'}, say=lambda t: None)
 
 
+class KaputtesModell(unittest.TestCase):
+    def test_broken_model_is_detected_from_saved_and_new_answers(self):
+        bad = {'status': 'invalid_reply', 'fehler': 'HTTP 500: {"error":"cudaMalloc failed: out of memory"}'}
+        good = {'status': 'observed', 'antwort': 'A'}
+        self.assertIsNone(rig._broken([bad] * 19))
+        self.assertIn('cudaMalloc failed', rig._broken([bad] * 15 + [good] * 5))
+        self.assertIsNone(rig._broken([bad] * 5 + [good] * 15))
+
+    @unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+    def test_measurement_skips_model_that_only_fails(self):
+        import hashlib
+        from test_bildpruefung import flyer
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            pdf = state / 'x.pdf'
+            flyer(pdf)
+            sha = hashlib.sha256(pdf.read_bytes()).hexdigest()
+            target = state / 'archiv' / 'W' / 'T' / (sha[:16] + '.pdf')
+            target.parent.mkdir(parents=True)
+            pdf.rename(target)
+            pages = [{'referenz': None, 'haendler': 'TEST', 'seite': 1, 'sha256': sha}]
+            fake = FakeOllama(models=['kaputt:1'])
+            fake.picker = lambda data: {'falsch': 1}  # Antwort im falschen Format -> ungültig
+            orig = rig.CONFIRMED_SAMPLE
+            rig.CONFIRMED_SAMPLE = 1
+            try:
+                job = rig.plan(state, fitz, pages=pages * 4, say=lambda t: None)
+                questions = sum(len(t['fragen']) for t in job['tasks'])
+                self.assertGreater(questions, 25)
+                info = rig.measure_model(state, fake.url, 'kaputt:1', job, lambda t: None)
+                self.assertEqual(info['zustand'], 'abgebrochen')
+                self.assertIn('ungültig', info['grund'])
+                self.assertLessEqual(len(fake.chats), 20)
+                # Neustart: das Modell bleibt übersprungen, keine neue Anfrage
+                asked = len(fake.chats)
+                rig.measure_model(state, fake.url, 'kaputt:1', job, lambda t: None)
+                self.assertEqual(len(fake.chats), asked)
+            finally:
+                rig.CONFIRMED_SAMPLE = orig
+                fake.close()
+
+
 class Vorrang(unittest.TestCase):
     def test_priority_pauses_measurement_only_while_owner_lives(self):
         with tempfile.TemporaryDirectory() as tmp:
