@@ -273,6 +273,9 @@ class Wochenpruefung(unittest.TestCase):
         self.assertEqual(after[1999]['status'], 'bestaetigt')          # Pfanne: beide Reihenfolgen eigene Beschreibung
         self.assertIn('bildpruefung', after[1999]['pruefungen'])
         self.assertNotEqual(after[2499]['status'], 'bestaetigt')       # Topf: Modell wählt die Pfanne -> nicht bestätigt
+        self.assertIn('bildpruefung_anderer_artikel', after[2499]['gruende'])  # in beiden Reihenfolgen -> vermutlich falsch
+        from angebote.wochentabelle import tier
+        self.assertEqual(tier(after[2499]), 'nein')
         self.assertEqual(summary['bildpruefung']['regel'], 'rig')
         self.assertEqual(summary['bildpruefung']['modelle'], ['qwen3.5:27b'])
         self.assertFalse(rig.priority_active(self.state))             # Vorrang wieder freigegeben

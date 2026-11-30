@@ -102,6 +102,7 @@ def build(state, fitz, progress=None):
                'artikel': len(table), 'bestaetigt': sum(r['status'] == 'bestaetigt' for r in table),
                'wahrscheinlich': sum(r['status'] == 'wahrscheinlich' for r in table),
                'unsicher': sum(r['status'] == 'unsicher' for r in table), 'offen_fuer_bildpruefung': len(open_items),
+               'bitte_pruefen': sum(tier(r) == 'pruefen' for r in table), 'ausgeblendet': sum(tier(r) == 'nein' for r in table),
                'seiten': page_info}
     write_outputs(state, {'zusammenfassung': summary, 'angebote': table, 'offen_fuer_bildpruefung': open_items})
     return summary
@@ -135,12 +136,12 @@ def to_csv(table):
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=';')
     w.writerow(['Händler', 'Seite', 'Artikel', 'Variante', 'Beschreibung', 'Preis €', 'App-/Kartenpreis €', 'Streichpreis/UVP €',
-                'Rabatt %', 'Grundpreis', 'gültig von', 'gültig bis', 'Status', 'Prüfungen', 'Gründe für unsicher', 'Bildprüfung'])
+                'Rabatt %', 'Grundpreis', 'gültig von', 'gültig bis', 'Status', 'Prüfungen', 'Gründe für unsicher', 'Bildprüfung', 'Anzeige'])
     for r in table:
-        w.writerow([r['haendler'], r['seite'], r['artikel'], r['variante'] or '', r['beschreibung'], euro(r['preis_cent']),
+        w.writerow([r['haendler'], r['seite'], r['artikel'] + (' – bitte prüfen' if tier(r) == 'pruefen' else ''), r['variante'] or '', r['beschreibung'], euro(r['preis_cent']),
                     euro(r['app_preis_cent']), euro(r['streichpreis_cent']), r['rabatt_prozent'] or '', grundpreis_text(r),
                     r['gueltig_von'] or '', r['gueltig_bis'] or '', r['status'], ', '.join(r['pruefungen']), ', '.join(r['gruende']),
-                    r.get('bildpruefung') or ''])
+                    r.get('bildpruefung') or '', {'ja': 'verlässlich', 'pruefen': 'bitte prüfen', 'nein': 'ausgeblendet'}[tier(r)]])
     return '﻿' + buf.getvalue()
 
 
@@ -151,22 +152,40 @@ REASONS = {'zuordnung_knapp': 'Zuordnung nicht eindeutig', 'rechenprobe_widerspr
            'rabatt_passt_nicht': 'Rabatt passt nicht', 'streichpreis_nicht_hoeher': 'Streichpreis nicht höher',
            'keine_beschreibung': 'keine Beschreibung gefunden', 'normalpreis_fehlt': 'nur App-/Kartenpreis gelesen',
            'variante_ueber_beschriftung': 'Variante aus Bildbeschriftung', 'app_hinweis_nicht_zugeordnet': 'App-Preis-Hinweis nicht zugeordnet', 'ab_preis_passt_nicht_zu_varianten': 'ab-Preis passt nicht zu Varianten',
-           'bildpruefung_widerspricht': 'Bildprüfung widerspricht'}
+           'bildpruefung_widerspricht': 'Bildprüfung widerspricht',
+           'bildpruefung_anderer_artikel': 'Bildmodelle sehen einen anderen Artikel'}
+
+
+HIDE_REASONS = {'keine_beschreibung', 'bildpruefung_anderer_artikel'}
+
+
+def tier(r):
+    """Drei Stufen der Anzeige (0.9.9, Wunsch: Zwischenstufe statt alles Unsichere auszublenden):
+    'ja'      bestätigt oder wahrscheinlich – verlässlich;
+    'pruefen' nicht bestätigt, aber nichts spricht klar dagegen – angezeigt mit „bitte prüfen“ hinter dem Artikel
+              (Referenzmessung mit gemma4 + qwen3.5: 52 von 54 solcher Zeilen richtig);
+    'nein'    vermutlich falsch – ausgeblendet: beide Bildmodelle wählen in beiden Reihenfolgen dieselbe andere
+              Beschreibung (3 der 5 wirklich falschen Referenzzeilen, aber auch 8 richtige), oder kein Artikeltext."""
+    if r['status'] in ('bestaetigt', 'wahrscheinlich'):
+        return 'ja'
+    if HIDE_REASONS & set(r.get('gruende') or []) or not (r.get('artikel') or '').strip():
+        return 'nein'
+    return 'pruefen'
 
 
 def visible(r):
-    """Angezeigt werden nur verlässliche Zeilen (Wunsch: nichts manuell nachprüfen). Auf neuen Seiten waren über drei
-    Pi-Läufe 0 von 263 bestätigten und 3 von 99 wahrscheinlichen Zeilen falsch; unsichere Zeilen bleiben unsichtbar."""
-    return r['status'] in ('bestaetigt', 'wahrscheinlich')
+    return tier(r) != 'nein'
 
 
 def to_html(table, open_items, summary):
     e = html.escape
     shown = [r for r in table if visible(r)]
     hidden = len(table) - len(shown)
+    check = sum(tier(r) == 'pruefen' for r in shown)
 
     def row(r):
-        name = e(r['artikel']) + (f"<br><small>{e(r['variante'])}</small>" if r['variante'] else '')
+        name = e(r['artikel']) + (' <b class=p>· bitte prüfen</b>' if tier(r) == 'pruefen' else '') \
+            + (f"<br><small>{e(r['variante'])}</small>" if r['variante'] else '')
         return (f"<tr><td>{e(r['haendler'])}</td><td>{name}"
                 f"<br><small>{e(r['beschreibung'][:140])}</small></td><td class=n>{euro(r['preis_cent'])}</td>"
                 f"<td class=n>{euro(r['app_preis_cent'])}</td><td class=n>{euro(r['streichpreis_cent'])}</td>"
@@ -176,9 +195,10 @@ def to_html(table, open_items, summary):
     return f"""<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Angebote der Woche</title><style>body{{font:15px/1.45 system-ui;margin:16px;max-width:1200px}}table{{border-collapse:collapse;width:100%}}
 th,td{{border-bottom:1px solid #ddd;padding:5px 6px;text-align:left;vertical-align:top}}th{{position:sticky;top:0;background:#f4f4f4}}
-td.n{{text-align:right;white-space:nowrap}}small{{color:#555}}input{{font:inherit;padding:6px;width:100%;max-width:420px}}</style>
+td.n{{text-align:right;white-space:nowrap}}small{{color:#555}}b.p{{color:#b45309;font-weight:600}}input{{font:inherit;padding:6px;width:100%;max-width:420px}}</style>
 <h1>Angebote der Woche</h1>
-<p>{len(shown)} Angebote aus den Prospekten, nur verlässlich erkannte (Preis und Artikel unabhängig bestätigt oder eindeutig
-zugeordnet). {hidden} weitere Stellen waren nicht sicher genug und sind ausgeblendet. <a href="angebotstabelle.csv" download>Als CSV herunterladen</a></p>
+<p>{len(shown)} Angebote aus den Prospekten: {len(shown) - check} verlässlich erkannt (Preis und Artikel unabhängig bestätigt
+oder eindeutig zugeordnet), {check} mit <b class=p>bitte prüfen</b> markiert (nicht bestätigt, nach Messung meist trotzdem
+richtig). {hidden} weitere Stellen sind vermutlich falsch und ausgeblendet. <a href="angebotstabelle.csv" download>Als CSV herunterladen</a></p>
 <p><input id=q placeholder="Suchen, z. B. Butter, Kaffee, REWE" oninput="for(const t of document.querySelectorAll('tbody tr'))t.hidden=!t.textContent.toLowerCase().includes(this.value.toLowerCase())"></p>
 <table><thead>{head}</thead><tbody>{''.join(row(r) for r in shown)}</tbody></table></html>"""

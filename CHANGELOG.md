@@ -1,3 +1,18 @@
+# Änderungen 0.9.8 → 0.9.9
+
+**Drei Stufen statt zwei** (Wunsch: Zwischenstufe mit praxisnahen Regeln):
+
+| Anzeige | Regel | Referenzmessung (414 offene Zeilen, gemma4 + qwen3.5) |
+|---|---|---|
+| verlässlich | Rechenprobe oder Rig bestätigt, oder eindeutige Lage ohne Widerspruch | 349 vom Rig bestätigt, alle richtig |
+| **bitte prüfen** | nicht bestätigt, aber nichts spricht klar dagegen – „bitte prüfen“ hinter dem Artikel | 52 von 54 richtig (96 %) |
+| ausgeblendet | beide Bildmodelle wählen in beiden Reihenfolgen dieselbe andere Beschreibung, oder kein Artikeltext | 3 von 11 wirklich falsch |
+
+* Tabelle (HTML), CSV (Artikel mit „– bitte prüfen“, neue Spalte „Anzeige“) und Datenbank (Status `pruefen`) führen die
+  mittlere Stufe; die Zusammenfassung zählt „bitte prüfen“ und „ausgeblendet“ getrennt.
+* Ehrlich: Die ausgeblendete Stufe ist das stärkste verfügbare Zeichen für einen Fehler, aber kein Beweis – auf den
+  Referenzseiten waren dort 8 von 11 Zeilen trotzdem richtig.
+
 # Änderungen 0.9.7 → 0.9.8
 
 * **Ganze Woche auswerten:** `AF_ALLE_SEITEN=1` im Startblock wertet alle Angebotsseiten der aktuell gültigen

@@ -242,7 +242,8 @@ def finish_image_check(jobid):
     summary=bildpruefung.apply(STATE,report)
     b=summary['bildpruefung']
     text=(f"Angebotstabelle mit Bildprüfung: {summary['artikel']} Artikel, {summary['bestaetigt']} bestätigt "
-          f"(davon {b['hochgestuft']} durch die Bildprüfung), {summary['wahrscheinlich']} wahrscheinlich, {summary['unsicher']} unsicher.")
+          f"(davon {b['hochgestuft']} durch die Bildprüfung), {summary['wahrscheinlich']} wahrscheinlich, "
+          f"{summary.get('bitte_pruefen',0)} mit „bitte prüfen“, {summary.get('ausgeblendet',summary['unsicher'])} vermutlich falsch ausgeblendet.")
     done=read(STATE/'complete.json',{}) or {'version':VERSION,'outcome':'complete','modus':'pdf_textebene'}
     done.update(tabelle=summary,bildpruefung=b,zeit=time.time())
     atomic(STATE/'complete.json',done)
@@ -368,10 +369,11 @@ def rig_check_process():
             progress('Angebotstabelle fertig · keine offene Zeile für die Bildprüfung.',state='complete');return
         b=summary['bildpruefung']
         done.update(tabelle=summary,bildpruefung=b,zeit=time.time());atomic(STATE/'complete.json',done)
-        shown=summary['bestaetigt']+summary['wahrscheinlich']
+        check=summary.get('bitte_pruefen',0);gone=summary.get('ausgeblendet',summary['unsicher'])
+        shown=summary['bestaetigt']+summary['wahrscheinlich']+check
         text=(f"Angebotstabelle mit Bildprüfung auf dem Rig ({', '.join(b.get('modelle',[]))}): {shown} von {summary['artikel']} Artikeln angezeigt · "
               f"{summary['bestaetigt']} bestätigt (davon {b['hochgestuft']} durch die Bildprüfung), {summary['wahrscheinlich']} wahrscheinlich, "
-              f"{summary['unsicher']} unsicher ausgeblendet.")
+              f"{check} mit „bitte prüfen“, {gone} vermutlich falsch ausgeblendet.")
         progress(text,state='complete');print(text,flush=True)
 
 
@@ -399,14 +401,14 @@ def week_table(url):
         atomic(STATE/'angebotstabelle-fehler.json',{'fehler':str(exc)[:1500],'zeit':time.time()})
         return False
     if not summary:return False
-    print(f"ANGEBOTSTABELLE: {summary['artikel']} Artikel · {summary['bestaetigt']} bestätigt · {summary['wahrscheinlich']} wahrscheinlich · {summary['unsicher']} unsicher · "
+    print(f"ANGEBOTSTABELLE: {summary['artikel']} Artikel · {summary['bestaetigt']} bestätigt · {summary['wahrscheinlich']} wahrscheinlich · {summary.get('bitte_pruefen',0)} bitte prüfen · {summary.get('ausgeblendet',summary['unsicher'])} ausgeblendet · "
           f"{summary['offen_fuer_bildpruefung']} Grafikpreise offen\nTABELLE: {url}angebotstabelle.html",flush=True)
     if not summary.get('artikel') or os.environ.get('AF_BILDPRUEFUNG')=='1':
         # Nur reine Bildprospekte (kein Artikel aus einer Textebene): der bisherige Bildweg (OCR, Jetson) läuft weiter.
         # 0.9.1: Einzelne Bildseiten neben Textseiten schicken nicht mehr den ganzen Lauf in den langsamen OCR-Weg;
         # sie stehen in der Tabelle unter "offen".
         return False
-    text=(f"Angebotstabelle fertig: {summary['artikel']} Artikel, {summary['bestaetigt']} bestätigt, {summary['wahrscheinlich']} wahrscheinlich, {summary['unsicher']} unsicher. "
+    text=(f"Angebotstabelle fertig: {summary['artikel']} Artikel, {summary['bestaetigt']} bestätigt, {summary['wahrscheinlich']} wahrscheinlich, {summary.get('bitte_pruefen',0)} mit „bitte prüfen“, {summary.get('ausgeblendet',summary['unsicher'])} ausgeblendet. "
           'Link „Angebotstabelle der Woche“ öffnen.')
     progress(text,state='complete')
     atomic(STATE/'complete.json',{'version':VERSION,'outcome':'complete','modus':'pdf_textebene','tabelle':summary,'zeit':time.time()})

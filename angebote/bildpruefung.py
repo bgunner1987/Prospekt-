@@ -221,7 +221,12 @@ def verdict(task, answers, models):
     rig_ok = bool(models) and bool(price_q) and all(ok(by.get((m, q))) and by[(m, q)]['antwort'] == expected[q] for m in models for q in price_q) \
         and all(ok(by.get((m, q))) and by[(m, q)]['antwort'] in (expected[q], 'X') for m in models for q in name_q)
     rig_against = any(ok(a) and a['antwort'] not in (expected[a['frage']], 'X') for a in against if a is not None)
+    # Alle Modelle wählen in allen Reihenfolgen dieselbe andere Beschreibung (gleicher Optionstext)
+    texts = {q['id']: {o['key']: o['text'] for o in q.get('optionen', [])} for q in task['fragen']}
+    other = [texts[a['frage']].get(a['antwort']) if ok(a) and a['antwort'] not in (expected[a['frage']], 'X') else None for a in against]
+    rig_other = bool(models) and len(against) >= 2 and all(other) and len(set(other)) == 1
     return {'einig': agree, 'widerspricht': disagree, 'ungueltig': invalid, 'rig_ok': rig_ok, 'rig_dagegen': rig_against,
+            'rig_anders': rig_other,
             'erste_runde_einig': all_agree([q for q in expected if rounds[q] == 0]),
             'alle_einig': all_agree(list(expected)),
             'einstimmig_dagegen': len(price_q) >= 2 and bool(models) and all(ok(a) and a['antwort'] != expected[a['frage']] for a in against)}
@@ -273,6 +278,13 @@ def apply(state, report, regel='jetson'):
                 row['pruefungen'] = [c for c in row['pruefungen'] if c != 'bildpruefung'] + ['bildpruefung']
                 row['gruende'] = []
                 counts['hochgestuft'] += 1
+            elif v['rig_anders']:
+                # Alle Modelle sehen übereinstimmend einen anderen Artikel: vermutlich falsch, ausgeblendet
+                if row['status'] != 'unsicher':
+                    counts['herabgestuft'] += 1
+                row['status'] = 'unsicher'
+                row['gruende'] = row['gruende'] + ['bildpruefung_anderer_artikel']
+                counts['widerspruch'] += 1
             elif row['status'] == 'wahrscheinlich' and v['rig_dagegen']:
                 row['status'] = 'unsicher'
                 row['gruende'] = row['gruende'] + ['bildpruefung_widerspricht']
@@ -305,6 +317,9 @@ def apply(state, report, regel='jetson'):
     summary = table['zusammenfassung']
     for key in ('bestaetigt', 'wahrscheinlich', 'unsicher'):
         summary[key] = sum(r['status'] == key for r in rows)
+    from .wochentabelle import tier
+    summary['bitte_pruefen'] = sum(tier(r) == 'pruefen' for r in rows)
+    summary['ausgeblendet'] = sum(tier(r) == 'nein' for r in rows)
     summary['bildpruefung'] = dict(counts, modelle=models, regel=regel, zeit=time.time())
     write_outputs(state, table)
     return summary

@@ -94,8 +94,8 @@ class PruefplanUndAuswertung(unittest.TestCase):
         self.assertEqual(summary['bildpruefung']['hochgestuft'], 1)
         text = (self.state / 'angebotstabelle.csv').read_text(encoding='utf-8-sig')
         header, *lines = list(csv.reader(io.StringIO(text), delimiter=';'))
-        self.assertEqual(header[-1], 'Bildprüfung')
-        self.assertTrue(any('6 von 6 Antworten bestätigen' in l[-1] for l in lines))
+        self.assertEqual(header[-2:], ['Bildprüfung', 'Anzeige'])
+        self.assertTrue(any('6 von 6 Antworten bestätigen' in l[-2] for l in lines))
 
     def test_position_bias_does_not_promote(self):
         task = self.task_of(1999)

@@ -154,9 +154,15 @@ class Wochentabelle(unittest.TestCase):
         page = (self.state / 'angebotstabelle.html').read_text()
         self.assertIn('2 Angebote', page)  # nur verlässliche Zeilen, keine Abschnitte "unsicher"/"offen"
         self.assertNotIn('Unsicher', page)
-        # Unsichere Zeilen stehen weder in der Tabelle noch in der CSV, wohl aber in der Diagnose-CSV
+        # 0.9.9: Unsichere Zeilen ohne klaren Widerspruch erscheinen mit „bitte prüfen“ hinter dem Artikel
         data['angebote'][0]['status'] = 'unsicher'
         from angebote.wochentabelle import write_outputs
+        write_outputs(self.state, data)
+        csv_text = (self.state / 'angebotstabelle.csv').read_text(encoding='utf-8-sig')
+        self.assertIn(data['angebote'][0]['artikel'] + ' – bitte prüfen', csv_text)
+        self.assertIn('bitte prüfen', (self.state / 'angebotstabelle.html').read_text())
+        # Vermutlich falsch (beide Bildmodelle sehen einen anderen Artikel): weder Tabelle noch CSV, nur Diagnose-CSV
+        data['angebote'][0]['gruende'] = ['bildpruefung_anderer_artikel']
         write_outputs(self.state, data)
         self.assertNotIn(data['angebote'][0]['artikel'][:12], (self.state / 'angebotstabelle.csv').read_text(encoding='utf-8-sig'))
         self.assertIn(data['angebote'][0]['artikel'][:12], (self.state / 'angebotstabelle-alle.csv').read_text(encoding='utf-8-sig'))

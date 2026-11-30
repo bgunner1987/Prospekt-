@@ -1,6 +1,6 @@
 {
  "software": "Angebotsfinder",
- "version": "0.9.8",
+ "version": "0.9.9",
  "date": "2026-11-29",
  "validation": "automated_checks_required_before_delivery",
  "test_count": 300,
@@ -327,6 +327,21 @@
    "falsch_bestaetigt": 0,
    "falsch_wahrscheinlich": 0,
    "aenderung": "pi_kw48_4: 3 Zeilen mehr bestätigt (Mengenspanne kein Variantenpreis); übrige Sätze unverändert"
+  },
+  "stufen_099": {
+   "grundlage": "Referenzmessung gemma4:31b + qwen3.5:27b, 414 offene Zeilen",
+   "verlaesslich_rig": [
+    349,
+    349
+   ],
+   "bitte_pruefen_richtig_von": [
+    52,
+    54
+   ],
+   "ausgeblendet_wirklich_falsch_von": [
+    3,
+    11
+   ]
   }
  }
 }
