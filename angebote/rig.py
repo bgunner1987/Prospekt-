@@ -701,7 +701,10 @@ def weekly_check(state, fitz, env=None, say=print):
                     except (ValueError, KeyError, TypeError):
                         continue
             # Das zweite Modell fragt nur Zeilen, die das erste schon bestätigt hat (sonst ist keine Hochstufung möglich)
-            todo = [(t, q) for t in job['tasks'] if mi == 0 or B.verdict(t, answers, models[:mi])['rig_ok'] for q in t['fragen']]
+            # verdict() erwartet nur die Antworten DIESER Zeile (0.9.7 bekam alle: das zweite Modell fragte nur 9 von 30
+            # Zeilen, die das erste bestätigt hatte – zufällig die, deren letzte Antworten passten)
+            mine = lambda t: [a for a in answers if a['aufgabe'] == t['id']]  # noqa: E731
+            todo = [(t, q) for t in job['tasks'] if mi == 0 or B.verdict(t, mine(t), models[:mi])['rig_ok'] for q in t['fragen']]
             times = []
             with path.open('a', encoding='utf-8') as out:
                 for n, (t, q) in enumerate(todo):

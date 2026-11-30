@@ -286,6 +286,30 @@ class Wochenpruefung(unittest.TestCase):
         rig.weekly_check(self.state, fitz, env={'AF_RIG': self.fake.url}, say=lambda t: None)
         self.assertEqual(len(self.fake.chats), asked)
 
+    def test_second_model_checks_every_row_the_first_confirmed(self):
+        # 0.9.7: das zweite Modell bekam nur einen zufälligen Teil der Zeilen, die das erste bestätigt hatte
+        self.fake.models['gemma4:31b'] = {'name': 'gemma4:31b', 'digest': 'sha256:' + 'cd' * 32, 'size': 1, 'details': {}}
+
+        def own(data):
+            text = data['messages'][1]['content']
+            if 'Which price' in text:
+                return {'answer': 'X'}
+            # immer die eigene Beschreibung: die Option, deren Text in der Tabelle zur markierten Zeile gehört, ist
+            # hier nicht bekannt – deshalb antwortet der Test mit der erwarteten Option aus dem Prüfplan
+            return {'answer': self.expected.pop(0)}
+        plan = __import__('angebote.bildpruefung', fromlist=['plan'])
+        job, _ = plan.plan(self.state, fitz, edge=896, frame=6)
+        rows = len(job['tasks'])
+        self.expected = [q['erwartet'] for t in job['tasks'] for q in t['fragen'] if q['art'] == 'preis'] * 2
+        self.fake.picker = own
+        rig.weekly_check(self.state, fitz, env={'AF_RIG': self.fake.url, 'AF_RIG_PRUEFMODELLE': 'gemma4:31b,qwen3.5:27b'}, say=lambda t: None)
+        asked = {m: len({c['messages'][1]['content'] for c in self.fake.chats if c['model'] == m}) for m in ('gemma4:31b', 'qwen3.5:27b')}
+        per_row = sum(len(t['fragen']) for t in job['tasks']) // rows
+        self.assertEqual(sum(1 for c in self.fake.chats if c['model'] == 'qwen3.5:27b'), sum(1 for c in self.fake.chats if c['model'] == 'gemma4:31b'))
+        self.assertGreaterEqual(asked['qwen3.5:27b'], 1)
+        self.assertEqual(sum(r['status'] == 'bestaetigt' and 'bildpruefung' in r['pruefungen'] for r in self.rows().values()), rows)
+        self.assertGreater(per_row, 0)
+
     def test_unreachable_rig_raises(self):
         self.assertRaises(rig.RigGone, rig.weekly_check, self.state, fitz, env={'AF_RIG': 'http://127.0.0.1:1'}, say=lambda t: None)
 

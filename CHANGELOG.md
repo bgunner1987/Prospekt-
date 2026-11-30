@@ -1,3 +1,13 @@
+# Änderungen 0.9.9 → 0.9.10
+
+Befund 0.9.7 (30.11., 140 Artikel auf 18 neuen Seiten): Die Rig-Prüfung mit gemma4 + qwen3.5 bestätigte nur 7 von 40
+offenen Zeilen. gemma4 hatte rund 30 davon bestätigt, aber **qwen3.5 wurde nur zu 9 Zeilen gefragt**: Die Auswahl für
+das zweite Modell bekam die Antworten aller Zeilen statt nur der eigenen (Programmfehler, nur mit zwei Modellen
+sichtbar). Behoben und mit einem Test für zwei Modelle abgesichert; die schon gegebenen Antworten liegen gespeichert
+vor, ein neuer Lauf fragt nur die fehlenden nach.
+
+Am Seitenbild geprüft (PENNY S. 43): alle 7 Zeilen richtig, 5 davon waren ausgeblendet.
+
 # Änderungen 0.9.8 → 0.9.9
 
 **Drei Stufen statt zwei** (Wunsch: Zwischenstufe mit praxisnahen Regeln):

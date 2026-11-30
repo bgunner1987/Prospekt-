@@ -5,20 +5,20 @@
       "sha256": "210eccb0b0807a8aeeedb2d7657d3daa64980a240b1d92badd27a73fcc167ee5"
     },
     "CHANGELOG.md": {
-      "bytes": 44787,
-      "sha256": "15143da6067882686252c778d33793b8e28fc27558d682386ba75cfb1595ca9d"
+      "bytes": 45429,
+      "sha256": "54c06249030407105ff8cd2a2886b2d1bd7602f99c69a3bb8080e7e86066ccab"
     },
     "README.md": {
-      "bytes": 23435,
-      "sha256": "313676e5ce2f7a9f2b6edc0a66275e69d4b8affd35859b14bea8fcee2b958392"
+      "bytes": 23436,
+      "sha256": "3696e86189d6edbd168916cc6c6b222259cddd1a5f79cfb1c52fc3a12cb0faa1"
     },
     "REVIEW.md": {
       "bytes": 7374,
       "sha256": "7be4fd8a2cf2700e86a23272a7483311400c1ed459614e93e43048aeca83183b"
     },
     "VALIDIERUNG.json": {
-      "bytes": 12131,
-      "sha256": "bf2e61646f3b3b2411b319c6773039270eceff076c904f6e845f3f670af616a3"
+      "bytes": 12452,
+      "sha256": "44685a7693b1bbd9f31e5ad8f30990978d10e820b753565efc799baa2872a951"
     },
     "angebote/__init__.py": {
       "bytes": 0,
@@ -37,8 +37,8 @@
       "sha256": "308df253d2775fcadfff020d0b5756af3b50b73a8fc8493fa2ff0143c3df3387"
     },
     "angebote/rig.py": {
-      "bytes": 51955,
-      "sha256": "b54a33f84a51676fab6e2818b5e2877685468092082cef6faeea0f7f612b5311"
+      "bytes": 52271,
+      "sha256": "358063b58d2cfca3aa6968a5c50c84dcf54e436a7530eb28ad0e24c8bfd18401"
     },
     "angebote/wochentabelle.py": {
       "bytes": 13006,
@@ -418,7 +418,7 @@
     },
     "testplan.json": {
       "bytes": 10653,
-      "sha256": "c85841f77b165834c724bbae199259966b7caf3f3583412cf6719d8835a996ea"
+      "sha256": "07c33d082774eaa46aac1948654416c2bb0cded4c8a84fa0c89dd64bc8846825"
     },
     "tests/fixtures/seed/baseline.json": {
       "bytes": 1405893,
@@ -513,17 +513,17 @@
       "sha256": "922556964801df4244181d2950061daba99d866f353912d2e9a7ed2daaf17598"
     },
     "tests/test_rig.py": {
-      "bytes": 22154,
-      "sha256": "204a82a4b4538d526c42df3f45bf3ae02899a2727165c34569c79e1258d2982d"
+      "bytes": 23928,
+      "sha256": "eb497b0fc79c99acebcac5eb71b2b705e41ede4cc56c2282cffb839832702dc4"
     },
     "tests/test_variants.py": {
       "bytes": 7710,
       "sha256": "5dc7ef495d171f4ea63274d41136d7d4d3ff1aaf505184810cbd62d18c88d31f"
     },
     "util.py": {
-      "bytes": 5394,
-      "sha256": "987f28d5d07cacce179b4733071ac58e93d8685cc097733a96daa223420468d9"
+      "bytes": 5395,
+      "sha256": "ea7b31339d9909cb7c60b5b29247f27c9130c4ed97413e44f7fe27a8d2db4895"
     }
   },
-  "version": "0.9.9"
+  "version": "0.9.10"
 }

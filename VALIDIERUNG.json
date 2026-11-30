@@ -1,9 +1,9 @@
 {
  "software": "Angebotsfinder",
- "version": "0.9.9",
+ "version": "0.9.10",
  "date": "2026-11-29",
  "validation": "automated_checks_required_before_delivery",
- "test_count": 300,
+ "test_count": 301,
  "tests_command": "python3 -W ignore::DeprecationWarning -B -m unittest discover -s tests -q",
  "previous_version_tests_passing": true,
  "recorded_real_pages_anchor_oracle": "35/35 (sechs echte Altseiten PENNY/REWE/EDEKA)",
@@ -342,6 +342,15 @@
     3,
     11
    ]
+  },
+  "pi_kw49_4_rig_097": {
+   "datum": "2026-11-30",
+   "artikel": 140,
+   "angezeigt": 123,
+   "rig_hochgestuft": 7,
+   "rig_geprueft": 40,
+   "befund": "zweites Modell nur zu 9 von ~30 Zeilen gefragt (Programmfehler, 0.9.10 behoben)",
+   "am_seitenbild": "PENNY S. 43: 7 von 7 Zeilen richtig, 5 davon ausgeblendet"
   }
  }
 }
