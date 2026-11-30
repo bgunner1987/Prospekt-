@@ -89,7 +89,7 @@ def archive_run(state, reason='Neue Seitenauswahl angefordert', force=False, mar
     state = Path(state)
     if not (force or requested(state)):
         return None
-    stopped = [role for role in ('cpu', 'collect', 'finish') if _stop(state, role)]
+    stopped = [role for role in ('cpu', 'collect', 'finish', 'rigcheck') if _stop(state, role)]
     dest = state / 'fruehere-laeufe' / time.strftime('%Y%m%d-%H%M%S')
     dest.mkdir(parents=True, exist_ok=True)
     moved = []

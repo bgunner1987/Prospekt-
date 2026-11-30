@@ -165,6 +165,22 @@ def image_check():
     True, wenn der Jetson-Auftrag läuft. Die Tabelle bleibt in jedem Fall gültig. 0.9.2: Scheitert die Anmeldung
     (z. B. niemand am Terminal), steht das samt Schritt auf der Webseite; erneutes Ausführen des Startblocks holt
     die Bildprüfung nach."""
+    if os.environ.get('AF_OHNE_RIG')!='1' and os.environ.get('AF_MESSLAUF')!='1':
+        # 0.9.5: Ist das Rig mit den großen Modellen erreichbar, prüft es die Tabelle (statt des Jetson).
+        try:
+            from angebote import rig
+            url=rig.known_rig(STATE)
+        except Exception as exc:
+            url=None;print('Rig-Suche fehlgeschlagen: '+str(exc)[:160],flush=True)
+        if url:
+            stop_old_rig()
+            launch('rigcheck')
+            atomic(STATE/'bildpruefung-start.json',{'status':'gestartet','art':'rig','rig':url,'zeit':time.time()})
+            progress('Bildprüfung auf dem Rig startet ('+url+') · Ergebnis erscheint automatisch in der Angebotstabelle',stage='rig')
+            print('BILDPRÜFUNG AUF DEM RIG ('+url+'): große Bildmodelle prüfen die offenen Zeilen; das Ergebnis erscheint '
+                  'automatisch in der Angebotstabelle. Läuft im Hintergrund weiter.',flush=True)
+            return True
+        print('Kein Rig erreichbar – Bildprüfung wie bisher auf dem Jetson.',flush=True)
     if os.environ.get('AF_OHNE_JETSON')=='1':
         print('Bildprüfung übersprungen (AF_OHNE_JETSON=1).',flush=True);return False
     if not (Path.home()/'jetson-whisper/deploy.py').is_file():
@@ -234,7 +250,7 @@ def finish_image_check(jobid):
 
 
 def launch(kind):
-    file=ROOT/'client.py' if kind in ('collect','rig') else ROOT/'autonomy/controller.py'
+    file=ROOT/'client.py' if kind in ('collect','rig','rigcheck') else ROOT/'autonomy/controller.py'
     with (STATE/(kind+'.log')).open('ab',buffering=0) as log:
         child=subprocess.Popen([sys.executable,'-I','-B','-u',str(file),kind],stdin=subprocess.DEVNULL,
                                stdout=log,stderr=log,start_new_session=True,close_fds=True)
@@ -304,6 +320,7 @@ def rig_measurement():
         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:return  # läuft schon
         register(STATE,'rig')
+        info=read(STATE/'process-rig.json',{});info['release']=RELEASE;atomic(STATE/'process-rig.json',info)
         from angebote import rig
         from quellen import _fitz
         try:rig.main(STATE,lambda:_fitz(ROOT,STATE,lambda text,**k:rig.status(STATE,'vorbereiten',str(text))))
@@ -312,9 +329,56 @@ def rig_measurement():
             raise
 
 
+def stop_old_rig():
+    """Eine Messung aus einem früheren Programmpaket beenden (sie kennt den Vorrang der Wochenprüfung nicht und würde
+    sonst Modelle auf dem Rig hin- und herladen). Gespeicherte Antworten bleiben erhalten."""
+    from autonomy.activity import process_identity
+    info=read(STATE/'process-rig.json',{})
+    if not(info.get('start') and process_identity(info.get('pid'))==info['start']):return False
+    if info.get('release')==RELEASE:return False
+    import signal
+    try:os.kill(info['pid'],signal.SIGTERM)
+    except OSError:return False
+    for _ in range(60):
+        if process_identity(info['pid'])!=info['start']:break
+        time.sleep(.5)
+    print('Rig-Messung des vorherigen Pakets beendet; sie setzt mit diesem Paket fort.',flush=True)
+    return True
+
+
+def rig_check_process():
+    """Bildprüfung der Wochentabelle auf dem Rig (Hintergrundprozess, unabhängig vom Terminal)."""
+    with (STATE/'rigcheck.lock').open('a') as lock:
+        try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:return
+        register(STATE,'rigcheck')
+        from angebote import rig
+        from quellen import _fitz
+        say=lambda text:progress(text,stage='rig')
+        try:
+            summary=rig.weekly_check(STATE,_fitz(ROOT,STATE,lambda text,**k:say(str(text))),say=say)
+        except Exception as exc:
+            record={'status':'fehlgeschlagen','art':'rig','fehler':str(exc)[:1500],'zeit':time.time()}
+            atomic(STATE/'bildpruefung-fehler.json',record)
+            progress('Angebotstabelle fertig, Bildprüfung auf dem Rig angehalten: '+str(exc)[:200]+'. Startblock erneut ausführen setzt fort.',
+                     state='complete');return
+        done=read(STATE/'complete.json',{}) or {'version':VERSION,'outcome':'complete','modus':'pdf_textebene'}
+        if summary is None:
+            done.update(bildpruefung={'rig':True,'geprueft':0,'zeit':time.time()});atomic(STATE/'complete.json',done)
+            progress('Angebotstabelle fertig · keine offene Zeile für die Bildprüfung.',state='complete');return
+        b=summary['bildpruefung']
+        done.update(tabelle=summary,bildpruefung=b,zeit=time.time());atomic(STATE/'complete.json',done)
+        shown=summary['bestaetigt']+summary['wahrscheinlich']
+        text=(f"Angebotstabelle mit Bildprüfung auf dem Rig ({', '.join(b.get('modelle',[]))}): {shown} von {summary['artikel']} Artikeln angezeigt · "
+              f"{summary['bestaetigt']} bestätigt (davon {b['hochgestuft']} durch die Bildprüfung), {summary['wahrscheinlich']} wahrscheinlich, "
+              f"{summary['unsicher']} unsicher ausgeblendet.")
+        progress(text,state='complete');print(text,flush=True)
+
+
 def start_rig():
     if os.environ.get('AF_RIG_MESSUNG')!='1':return
     from autonomy.activity import process_identity
+    stop_old_rig()
     info=read(STATE/'process-rig.json',{})
     if info.get('start') and process_identity(info.get('pid'))==info['start']:
         print('RIG-MESSUNG LÄUFT BEREITS im Hintergrund (Stand auf der Fortschrittsseite).',flush=True);return
@@ -346,7 +410,7 @@ def week_table(url):
           'Link „Angebotstabelle der Woche“ öffnen.')
     progress(text,state='complete')
     atomic(STATE/'complete.json',{'version':VERSION,'outcome':'complete','modus':'pdf_textebene','tabelle':summary,'zeit':time.time()})
-    if image_check():
+    if image_check() and read(STATE/'bildpruefung-start.json',{}).get('art')!='rig':
         print('BILDPRÜFUNG LÄUFT: Qwen und Gemma prüfen die Zuordnungen auf dem Jetson; das Ergebnis erscheint automatisch in der '
               'Angebotstabelle (Spalte Bildprüfung). Nachtjobs und Whisper behalten Vorrang.',flush=True)
     print('FERTIG: '+text,flush=True)
@@ -393,7 +457,9 @@ def main():
     if done.get('version')==VERSION:
         started=read(STATE/'bildpruefung-start.json',{})
         if done.get('modus')=='pdf_textebene' and not done.get('bildpruefung'):
-            if started.get('status')=='gestartet' and read(STATE/'auftrag-id.json',{}).get('art') in ('zuordnung','messlauf') and (STATE/'ssh.json').is_file():
+            if started.get('status')=='gestartet' and started.get('art')=='rig':
+                launch('rigcheck');print('BILDPRÜFUNG AUF DEM RIG LÄUFT: wird fortgesetzt.',flush=True)
+            elif started.get('status')=='gestartet' and read(STATE/'auftrag-id.json',{}).get('art') in ('zuordnung','messlauf') and (STATE/'ssh.json').is_file():
                 launch('collect');print('BILDPRÜFUNG LÄUFT: Abholung der Jetson-Ergebnisse wird fortgesetzt.',flush=True)
             else:
                 print('BILDPRÜFUNG NACHHOLEN: Die Angebotstabelle steht; die Bildprüfung wird jetzt gestartet.',flush=True)
@@ -468,6 +534,7 @@ if __name__=='__main__':
     try:
         if sys.argv[1:]==['collect']:collect()
         elif sys.argv[1:]==['rig']:rig_measurement()
+        elif sys.argv[1:]==['rigcheck']:rig_check_process()
         else:
             with (STATE/'client.lock').open('a') as lock:
                 try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)

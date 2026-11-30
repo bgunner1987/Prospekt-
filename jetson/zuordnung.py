@@ -21,7 +21,7 @@ from common import atomic, read, digest, decode_reply
 APP = Path(__file__).resolve().parent
 OUT = h.VAR / 'results'
 CACHE = h.VAR / 'checkpoints-zuordnung'
-VERSION = '0.9.4'
+VERSION = '0.9.5'
 
 from fragen import SYSTEM, FREE, question, schema, parse  # noqa: E402,F401  (auch vom Pi für das Rig benutzt)
 

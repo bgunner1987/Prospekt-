@@ -1,3 +1,28 @@
+# Änderungen 0.9.4 → 0.9.5
+
+**Das Rig prüft jetzt die Wochentabelle.** Erste Rig-Messung (qwen3.5:27b auf 3 Grafikkarten, 32 GB): 2,5 s je Antwort
+statt 39–84 s auf dem Jetson. Nach Korrektur der Auswertung (siehe unten) bestätigt die neue Regel auf den ersten 100
+offenen Referenzzeilen 90 von 99 richtigen Zeilen und keine falsche; die einzige falsche Zeile hat das Modell abgelehnt.
+
+* **Bildprüfung auf dem Rig statt auf dem Jetson**, sobald das Rig erreichbar ist (`AF_RIG=<IP>`, die von der Messung
+  gefundene Adresse oder Suche im Heimnetz; `AF_OHNE_RIG=1` schaltet zurück). Ausschnitte mit 896 Bildpunkten, dieselben
+  Fragen wie auf dem Jetson. **Regel:** Eine nur wegen der Lage offene Zeile wird bestätigt, wenn jedes Modell in beiden
+  Reihenfolgen der Preisfrage die eigene Beschreibung wählt und die Gegenfrage keinen anderen Preis nennt („nicht
+  erkennbar“ ist erlaubt). Eine „wahrscheinliche“ Zeile wird ausgeblendet, sobald ein Modell eine andere Beschreibung wählt.
+* **Modelle der Wochenprüfung** aus der Messung: die bis zu zwei besten fertig gemessenen Modelle, die auf den
+  Referenzseiten höchstens 1 % falsch bestätigen (`AF_RIG_PRUEFMODELLE` legt sie fest); bis dahin qwen3.5:27b. Das zweite
+  Modell fragt nur Zeilen, die das erste bestätigt hat. Antworten werden je Bild gespeichert, ein Neustart setzt fort.
+* **Vorrang:** Während die Wochentabelle geprüft wird, pausiert die Messung (sonst lädt Ollama bei jeder Frage zwei
+  Modelle im Wechsel). Ein neues Programmpaket beendet die Messung des alten Pakets; sie setzt mit gespeicherten
+  Antworten fort.
+* **Fehler in der Auswertung 0.9.4 behoben:** Sammelzeilen der Referenz („Kochtopf ab 19,99“, „Taschen ab 2,99“) zählten
+  als falsch zugeordnet, obwohl sie richtig sind. Dadurch erschienen drei Bestätigungen als Fehler (Fehlerquote 3,5 %
+  statt 0 %). Sie zählen jetzt weder richtig noch falsch, wie in `pruefstand/csv_messung.py`. Neue Regel „woche“ in der
+  Auswertung entspricht genau der Wochenprüfung.
+* **Seitenauswahl:** Reichen die unbenutzten Angebotsseiten eines Händlers nicht, werden bereits verwendete Seiten der
+  aktuellen Prospekte erneut gewählt (KW49: vorher nur ALDI und Kaufland, weil die übrigen Seiten in Testläufen
+  verbraucht waren).
+
 # Änderungen 0.9.3 → 0.9.4
 
 **Rig-Messung der großen Bildmodelle.** Die beiden kleinen Modelle auf dem Jetson treffen 68–79 %; für die

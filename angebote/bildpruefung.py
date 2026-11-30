@@ -22,7 +22,7 @@ import json
 import time
 from pathlib import Path
 
-VERSION = '0.9.4'
+VERSION = '0.9.5'
 # Längste Bildkante. Der Jetson rechnet den Bildteil der Modelle auf der CPU (aus dem Ausgangsstand übernommen);
 # gemessen 275 s für ein 896er-Bild. Die Rechenzeit wächst mit der Bildpunktzahl stärker als linear, 576 Bildpunkte
 # halten 7,5-pt-Schrift noch lesbar.
@@ -115,7 +115,7 @@ def promotable(row):
     return row['status'] != 'bestaetigt' and set(row['gruende']) <= LAYOUT_REASONS
 
 
-def plan(state, fitz, table=None, gegenpruefung=None):
+def plan(state, fitz, table=None, gegenpruefung=None, edge=None, frame=None):
     """Erzeugt die Aufgaben für den Jetson. Liefert (plan, dateien) oder (None, {}), wenn nichts zu prüfen ist.
     plan['tasks'] geht an den Jetson; die Zuordnung Aufgabe -> Tabellenzeile bleibt auf dem Pi.
 
@@ -157,8 +157,8 @@ def plan(state, fitz, table=None, gegenpruefung=None):
             by_price = _options(prices, lambda x: euro(x['cents']))
             p_clip = region(r['preis_box'], [c['box'] for c in r['kandidaten']], pw, ph)
             n_clip = region(r['text_box'], [c['box'] for c in prices], pw, ph)
-            p_img = crop(fitz, page, p_clip, r['preis_box'])
-            n_img = crop(fitz, page, n_clip, r['text_box'])
+            p_img = crop(fitz, page, p_clip, r['preis_box'], edge=edge, frame=frame)
+            n_img = crop(fitz, page, n_clip, r['text_box'], edge=edge, frame=frame)
             files[tid + '-p.jpg'], files[tid + '-n.jpg'] = p_img, n_img
             want = lambda opts: next(o['key'] for o in opts if o['eigen'])
             confirmed = r['status'] == 'bestaetigt'
@@ -207,7 +207,15 @@ def verdict(task, answers, models):
         return bool(models) and all(ok(by.get((m, q))) and by[(m, q)]['antwort'] == expected[q] for m in models for q in qids)
     price_q = [q for q in expected if q.startswith('p')]
     against = [by.get((m, q)) for m in models for q in price_q]
-    return {'einig': agree, 'widerspricht': disagree, 'ungueltig': invalid,
+    # Rig-Regel (Messung 0.9.4, qwen3.5:27b auf 100 offenen Referenzzeilen: 89 von 92 richtigen bestätigt, 0 falsche):
+    # beide Reihenfolgen der Preisfrage zeigen bei jedem Modell auf die eigene Beschreibung, die Gegenfrage nennt
+    # keinen anderen Preis ("X – nicht erkennbar" ist erlaubt: auf Kaufland-Seiten steht die Beschreibung oft zwischen
+    # zwei Preisen, der Ausschnitt um die Beschreibung entscheidet das nicht).
+    name_q = [q for q in expected if q.startswith('n')]
+    rig_ok = bool(models) and bool(price_q) and all(ok(by.get((m, q))) and by[(m, q)]['antwort'] == expected[q] for m in models for q in price_q) \
+        and all(ok(by.get((m, q))) and by[(m, q)]['antwort'] in (expected[q], 'X') for m in models for q in name_q)
+    rig_against = any(ok(a) and a['antwort'] not in (expected[a['frage']], 'X') for a in against if a is not None)
+    return {'einig': agree, 'widerspricht': disagree, 'ungueltig': invalid, 'rig_ok': rig_ok, 'rig_dagegen': rig_against,
             'erste_runde_einig': all_agree([q for q in expected if rounds[q] == 0]),
             'alle_einig': all_agree(list(expected)),
             'einstimmig_dagegen': len(price_q) >= 2 and bool(models) and all(ok(a) and a['antwort'] != expected[a['frage']] for a in against)}
@@ -223,8 +231,12 @@ def label(v):
     return text
 
 
-def apply(state, report):
-    """Wertet den Jetson-Bericht aus und aktualisiert Tabelle, CSV, HTML und Datenbank. Liefert die Zusammenfassung."""
+def apply(state, report, regel='jetson'):
+    """Wertet den Bericht aus (Jetson oder Rig) und aktualisiert Tabelle, CSV, HTML und Datenbank. Liefert die Zusammenfassung.
+
+    regel='rig': große Modelle auf dem Rig (angebote/rig.py). Hochgestuft wird eine nur wegen der Lage offene Zeile, wenn
+    jedes Modell die Rig-Regel erfüllt (verdict['rig_ok']); eine 'wahrscheinliche' Zeile wird ausgeblendet, sobald ein
+    Modell in der Preisfrage eine andere Beschreibung wählt."""
     from .wochentabelle import write_outputs
     state = Path(state)
     saved = _read(state / 'bildpruefung-plan.json')
@@ -249,6 +261,19 @@ def apply(state, report):
         v = verdict(task, answers, models)
         counts['geprueft'] += 1
         note = label(v)
+        if regel == 'rig':
+            if promotable(row) and v['rig_ok']:
+                row['status'] = 'bestaetigt'
+                row['pruefungen'] = [c for c in row['pruefungen'] if c != 'bildpruefung'] + ['bildpruefung']
+                row['gruende'] = []
+                counts['hochgestuft'] += 1
+            elif row['status'] == 'wahrscheinlich' and v['rig_dagegen']:
+                row['status'] = 'unsicher'
+                row['gruende'] = row['gruende'] + ['bildpruefung_widerspricht']
+                counts['herabgestuft'] += 1
+                counts['widerspruch'] += 1
+            row['bildpruefung'] = label(v)
+            continue
         if promotable(row) and v['alle_einig'] and len(models) >= 2:
             row['status'] = 'bestaetigt'
             row['pruefungen'] = [c for c in row['pruefungen'] if c != 'bildpruefung'] + ['bildpruefung']
@@ -274,6 +299,6 @@ def apply(state, report):
     summary = table['zusammenfassung']
     for key in ('bestaetigt', 'wahrscheinlich', 'unsicher'):
         summary[key] = sum(r['status'] == key for r in rows)
-    summary['bildpruefung'] = dict(counts, modelle=models, zeit=time.time())
+    summary['bildpruefung'] = dict(counts, modelle=models, regel=regel, zeit=time.time())
     write_outputs(state, table)
     return summary

@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parent
 # Angebotsdatenbank, verwendete Seiten und gespeicherte Bildmodell-Belege weiter gelten.
 VERSION='0.6.0'
 # RELEASE: Paketversion (ZIP-Name, Startseite, Webansicht, Terminal). Wird mit jedem ausgelieferten Paket erhöht.
-RELEASE='0.9.4'
+RELEASE='0.9.5'
 STATE=Path(os.environ.get('AF060_STATE',str(Path.home()/'angebotsfinder-mehrseiten-060/zustand'))).resolve()
 WORK=STATE/'work'
 def digest(data):return hashlib.sha256(data).hexdigest()

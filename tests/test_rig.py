@@ -27,6 +27,7 @@ class FakeOllama:
         self.models = {m: {'name': m, 'digest': 'sha256:' + m.replace(':', '') * 2, 'size': 5 * 10**9,
                            'details': {'parameter_size': '27B', 'quantization_level': 'Q4_K_M'}} for m in models}
         self.no_think, self.full_disk = set(no_think), set(full_disk)
+        self.picker = None  # picker(chat-Anfrage) -> Antwort-Dict; sonst erste Option bzw. fester Text
         self.chats, self.pulls, self.deleted = [], [], []
         outer = self
 
@@ -79,7 +80,9 @@ class FakeOllama:
                         return self.reply(400, {'error': f'"{data["model"]}" does not support thinking'})
                     outer.chats.append(data)
                     schema = data['format']
-                    if 'antwort' in schema['properties']:
+                    if outer.picker:
+                        content = outer.picker(data)
+                    elif 'antwort' in schema['properties']:
                         content = {'antwort': 'Bratpfanne Aluguss'}
                     else:
                         content = {'answer': schema['properties']['answer']['enum'][0]}
@@ -231,7 +234,93 @@ class Suche(unittest.TestCase):
             self.assertIn('Kein Rig gefunden', json.loads((Path(tmp) / 'rig' / 'status.json').read_text())['text'])
 
 
+@unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+class Wochenpruefung(unittest.TestCase):
+    """Die Wochentabelle wird auf dem Rig geprüft: Rig-Regel hochstufen, Widerspruch ausblenden."""
+
+    def setUp(self):
+        from test_bildpruefung import flyer
+        from angebote.wochentabelle import build
+        self.tmp = tempfile.TemporaryDirectory()
+        self.state = Path(self.tmp.name)
+        pdf = self.state / 'test.pdf'
+        flyer(pdf)
+        (self.state / 'selected-sources-plan.json').write_text(json.dumps({'plan_id': 't', 'pages': [
+            {'retailer': 'TEST', 'pdf_path': str(pdf), 'pdf_page_1based': 1, 'valid_from': '2026-11-30', 'valid_to': '2026-12-05'}]}))
+        build(self.state, fitz)
+        self.fake = FakeOllama(models=['qwen3.5:27b'])
+
+    def tearDown(self):
+        self.fake.close()
+        self.tmp.cleanup()
+
+    def rows(self):
+        return {r['preis_cent']: r for r in json.loads((self.state / 'angebotstabelle.json').read_text())['angebote']}
+
+    def test_rig_promotes_own_answers_and_hides_contradicted_rows(self):
+        def picker(data):
+            text = data['messages'][1]['content']
+            keys = data['format']['properties']['answer']['enum']
+            if 'Which price' in text:
+                return {'answer': 'X'}  # Gegenfrage: "nicht erkennbar" ist erlaubt
+            pan = next((line[0] for line in text.splitlines() if line[:2] in ('A:', 'B:', 'C:') and 'Bratpfanne' in line), keys[0])
+            return {'answer': pan}   # Preisfrage: immer die Bratpfanne
+        self.fake.picker = picker
+        before = self.rows()
+        self.assertNotEqual(before[1999]['status'], 'bestaetigt')
+        summary = rig.weekly_check(self.state, fitz, env={'AF_RIG': self.fake.url}, say=lambda t: None)
+        after = self.rows()
+        self.assertEqual(after[1999]['status'], 'bestaetigt')          # Pfanne: beide Reihenfolgen eigene Beschreibung
+        self.assertIn('bildpruefung', after[1999]['pruefungen'])
+        self.assertNotEqual(after[2499]['status'], 'bestaetigt')       # Topf: Modell wählt die Pfanne -> nicht bestätigt
+        self.assertEqual(summary['bildpruefung']['regel'], 'rig')
+        self.assertEqual(summary['bildpruefung']['modelle'], ['qwen3.5:27b'])
+        self.assertFalse(rig.priority_active(self.state))             # Vorrang wieder freigegeben
+        # Neustart: alle Antworten aus dem Speicher, keine neue Anfrage
+        asked = len(self.fake.chats)
+        build_again = __import__('angebote.wochentabelle', fromlist=['build']).build
+        build_again(self.state, fitz)
+        rig.weekly_check(self.state, fitz, env={'AF_RIG': self.fake.url}, say=lambda t: None)
+        self.assertEqual(len(self.fake.chats), asked)
+
+    def test_unreachable_rig_raises(self):
+        self.assertRaises(rig.RigGone, rig.weekly_check, self.state, fitz, env={'AF_RIG': 'http://127.0.0.1:1'}, say=lambda t: None)
+
+
+class Vorrang(unittest.TestCase):
+    def test_priority_pauses_measurement_only_while_owner_lives(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            self.assertFalse(rig.priority_active(state))
+            rig.claim_priority(state)
+            self.assertTrue(rig.priority_active(state))
+            (state / 'rig' / 'vorrang.json').write_text(json.dumps({'zeit': __import__('time').time(), 'pid': 999999}))
+            self.assertFalse(rig.priority_active(state))             # Prozess gibt es nicht mehr
+            rig.claim_priority(state)
+            rig.release_priority(state)
+            self.assertFalse(rig.priority_active(state))
+
+    def test_check_models_from_measurement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            self.assertEqual(rig.check_models(state, env={})[0], ['qwen3.5:27b'])
+            rule = lambda ok, bad: {'regeln': {'woche': {'bestaetigt_richtig': ok, 'bestaetigt_falsch': bad, 'richtige_zeilen': 400,  # noqa: E731
+                                                          'fehlerquote': bad / max(1, ok + bad)}}, 'offene_zeilen_fertig': 410}
+            (state / 'rig' / 'auswertung.json').write_text(json.dumps({'offen': 412, 'modelle': {
+                'a:1': rule(380, 1), 'b:1': rule(390, 9), 'c:1': rule(300, 0), 'd:1': dict(rule(399, 0), offene_zeilen_fertig=50)}}))
+            self.assertEqual(rig.check_models(state, env={})[0], ['a:1', 'c:1'])     # b zu viele Fehler, d nicht fertig gemessen
+            self.assertEqual(rig.check_models(state, env={'AF_RIG_PRUEFMODELLE': 'x:1, y:2'})[0], ['x:1', 'y:2'])
+
+
 class Auswertung(unittest.TestCase):
+    def test_collective_reference_rows_are_neutral(self):
+        offers = [{'name': 'kochtopf', 'preis': 1999, 'sammel': True}, {'name': 'wokpfanne', 'preis': 1999}]
+        info = {'artikel': 'Kochtopf', 'beschreibung': 'aus Aluminium', 'preis_cent': 1999, 'app_preis_cent': None,
+                'kandidaten': ['Kochtopf aus Aluminium', 'Wokpfanne'], 'eigener_kandidat': 0}
+        self.assertTrue(rig.is_collective(info, offers))
+        self.assertFalse(rig.truth(info, offers)[0])  # zählt nicht als richtig – und wegen is_collective auch nicht als falsch
+        self.assertFalse(rig.is_collective(dict(info, preis_cent=999), offers))
+
     def test_truth_and_judge(self):
         offers = [{'name': 'Bratpfanne', 'preis': 1999}, {'name': 'Kochtopf', 'preis': 2499}]
         info = {'artikel': 'Kochtopf', 'beschreibung': 'Edelstahl', 'preis_cent': 1999, 'app_preis_cent': None,

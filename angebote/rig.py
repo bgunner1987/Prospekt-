@@ -36,7 +36,8 @@ from pathlib import Path
 from . import bildpruefung as B
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.9.4'
+VERSION = '0.9.5'
+KEY_VERSION = '0.9.4'  # Schlüssel gespeicherter Antworten: bleibt, solange Fragen und Bilder gleich sind (Messung setzt fort)
 PORT = 11434
 REFERENCE = ROOT / 'pruefstand' / 'rig_referenz.json'
 # Reihenfolge: zuerst die vielversprechenden Modelle, die sicher in 56 GB passen; das 72B-Modell (48,7 GB) danach, weil
@@ -390,7 +391,34 @@ def load_answers(d, model):
 
 
 def key_of(digest, task, q, system, user):
-    return _sha(json.dumps([VERSION, digest, task['id'], q['id'], q['sha256'], system, user], sort_keys=True).encode())
+    return _sha(json.dumps([KEY_VERSION, digest, task['id'], q['id'], q['sha256'], system, user], sort_keys=True).encode())
+
+
+# ---------------------------------------------------------------- Vorrang der Wochenprüfung vor der Messung
+
+def _priority_path(state):
+    return rig_dir(state) / 'vorrang.json'
+
+
+def claim_priority(state):
+    _write(_priority_path(state), {'zeit': time.time(), 'pid': os.getpid()})
+
+
+def release_priority(state):
+    _priority_path(state).unlink(missing_ok=True)
+
+
+def priority_active(state, max_age=900):
+    """Läuft gerade die Bildprüfung der Wochentabelle auf dem Rig? Dann pausiert die Messung (sonst lädt Ollama bei jeder
+    Frage abwechselnd zwei Modelle)."""
+    info = _read(_priority_path(state))
+    if not info or time.time() - info.get('zeit', 0) > max_age:
+        return False
+    try:
+        os.kill(int(info.get('pid')), 0)
+    except (OSError, TypeError, ValueError):
+        return False
+    return True
 
 
 def ensure_model(state, url, model, say):
@@ -453,6 +481,12 @@ def measure_model(state, url, model, job, say, evaluate_every=100):
             key = key_of(digest, t, q, system, user)
             if key in done:
                 continue
+            paused = False
+            while priority_active(state):
+                if not paused:
+                    status(state, 'pausiert', 'Pause: das Rig prüft gerade die Wochentabelle (Vorrang); die Messung geht danach weiter.')
+                    paused = True
+                time.sleep(15)
             image = (d / 'bilder' / q['bild']).read_bytes()
             first = new == 0
             started = time.monotonic()
@@ -570,6 +604,114 @@ def main(state, load_fitz, env=None):
     return True
 
 
+# ---------------------------------------------------------------- Bildprüfung der Wochentabelle auf dem Rig
+
+DEFAULT_CHECK = ('qwen3.5:27b',)   # gemessen 0.9.4: 2,5 s je Antwort, keine falsche Bestätigung auf den ersten 100 offenen Zeilen
+MAX_ERROR = .01                    # höchstens 1 % falsch bestätigte Zeilen auf den Referenzseiten (Zielrichtung 99 %)
+
+
+def known_rig(state, env=None):
+    """Adresse des Rigs: AF_RIG, sonst die von der Messung gefundene, sonst Suche im Heimnetz. None, wenn keins antwortet."""
+    env = os.environ if env is None else env
+    if env.get('AF_RIG'):
+        url = normalize(env['AF_RIG'])
+        return url if probe(url, timeout=5) else None
+    saved = (_read(rig_dir(state) / 'status.json', {}) or {}).get('rig')
+    if saved and probe(saved, timeout=5):
+        return saved
+    found = discover()
+    return found[0][0] if found else None
+
+
+def check_models(state, env=None):
+    """Modelle für die Wochenprüfung. AF_RIG_PRUEFMODELLE legt sie fest; sonst die (bis zu zwei) besten fertig gemessenen
+    Modelle, deren Wochenregel auf den Referenzseiten höchstens 1 % falsch bestätigt; ohne Messung DEFAULT_CHECK."""
+    env = os.environ if env is None else env
+    if env.get('AF_RIG_PRUEFMODELLE'):
+        return [m.strip() for m in env['AF_RIG_PRUEFMODELLE'].split(',') if m.strip()], 'festgelegt (AF_RIG_PRUEFMODELLE)'
+    report = _read(rig_dir(state) / 'auswertung.json', {}) or {}
+    good = []
+    for model, r in (report.get('modelle') or {}).items():
+        rule = (r.get('regeln') or {}).get('woche') or {}
+        done = r.get('offene_zeilen_fertig', 0) >= .9 * max(1, report.get('offen', 1))
+        confirmed = rule.get('bestaetigt_richtig', 0) + rule.get('bestaetigt_falsch', 0)
+        if done and confirmed and rule.get('fehlerquote', 1) <= MAX_ERROR:
+            good.append((rule['bestaetigt_richtig'] / max(1, rule.get('richtige_zeilen', 1)), model))
+    if good:
+        chosen = [m for _, m in sorted(good, reverse=True)[:2]]
+        return chosen, 'nach Messung auf den Referenzseiten'
+    return list(DEFAULT_CHECK), 'Standard (noch keine fertige Messung)'
+
+
+def weekly_check(state, fitz, env=None, say=print):
+    """Bildprüfung der Wochentabelle auf dem Rig: Ausschnitte mit 896 Bildpunkten, Fragen wie auf dem Jetson, Entscheidung
+    nach der Rig-Regel (bildpruefung.apply(regel='rig')). Antworten werden je Bild gespeichert, ein Neustart setzt fort.
+    Liefert die Zusammenfassung der Tabelle oder None, wenn keine Zeile zu prüfen ist."""
+    env = os.environ if env is None else env
+    url = known_rig(state, env)
+    if not url:
+        raise RigGone('Rig nicht erreichbar (Ollama auf Port 11434)')
+    models, why = check_models(state, env)
+    job, files = B.plan(state, fitz, edge=EDGE, frame=FRAME)
+    if not job:
+        return None
+    F = _fragen()
+    d = rig_dir(state) / 'woche'
+    d.mkdir(exist_ok=True)
+    answers, started = [], time.time()
+    claim_priority(state)
+    try:
+        for mi, model in enumerate(models):
+            meta = ensure_model(state, url, model, say)
+            digest = meta.get('digest', '')
+            path = d / (re.sub(r'[^A-Za-z0-9._-]', '_', model) + '.jsonl')
+            cache = {}
+            if path.is_file():
+                for line in path.read_text(encoding='utf-8').splitlines():
+                    try:
+                        a = json.loads(line)
+                        cache[a['key']] = a
+                    except (ValueError, KeyError, TypeError):
+                        continue
+            # Das zweite Modell fragt nur Zeilen, die das erste schon bestätigt hat (sonst ist keine Hochstufung möglich)
+            todo = [(t, q) for t in job['tasks'] if mi == 0 or B.verdict(t, answers, models[:mi])['rig_ok'] for q in t['fragen']]
+            times = []
+            with path.open('a', encoding='utf-8') as out:
+                for n, (t, q) in enumerate(todo):
+                    claim_priority(state)
+                    system, user = F.SYSTEM[q['art']], F.question(q)
+                    key = _sha(json.dumps([KEY_VERSION, 'woche', digest, q['sha256'], system, user], sort_keys=True).encode())
+                    record = cache.get(key)
+                    if record is None:
+                        t0 = time.monotonic()
+                        try:
+                            reply = ask(url, model, system, user, files[q['bild']], F.schema(q), 80 if q['art'] in F.FREE else 24,
+                                        3600 if not times else 900, say)
+                            content = (reply.get('message') or {}).get('content', '')
+                            try:
+                                record = {'status': 'observed', 'antwort': F.parse(content, q)}
+                            except (ValueError, TypeError, KeyError) as exc:
+                                record = {'status': 'invalid_reply', 'antwort': None, 'fehler': str(exc)[:200]}
+                        except ModelFailure as exc:
+                            record = {'status': 'invalid_reply', 'antwort': None, 'fehler': str(exc)[:200]}
+                        record.update(key=key, sekunden=round(time.monotonic() - t0, 1))
+                        out.write(json.dumps(record, ensure_ascii=False) + '\n')
+                        out.flush()
+                        times.append(record['sekunden'])
+                    answers.append({'aufgabe': t['id'], 'frage': q['id'], 'modell': model, 'antwort': record.get('antwort'),
+                                    'status': record.get('status'), 'fehler': record.get('fehler')})
+                    pace = sorted(times)[len(times) // 2] if times else 0
+                    say(f'Bildprüfung auf dem Rig · {model} ({mi + 1}/{len(models)}) · {n + 1}/{len(todo)} Fragen'
+                        + (f' · {pace:.1f} s je Antwort' if pace else ''))
+        report = {'antworten': answers, 'rig': url, 'modelle': models, 'auswahl': why, 'sekunden': round(time.time() - started)}
+        _write(d / 'bericht.json', report)
+        summary = B.apply(state, report, regel='rig')
+        summary['bildpruefung'].update(rig=url, auswahl=why)
+        return summary
+    finally:
+        release_priority(state)
+
+
 # ---------------------------------------------------------------- Auswertung gegen die Referenz
 
 STOP = {'je', 'oder', 'und', 'versch', 'sorten', 'mit', 'der', 'die', 'das', 'den', 'für', 'aus', 'von', 'vom', 'im', 'in', 'ca', 'stück',
@@ -622,12 +764,22 @@ def _reference_offers(index):
             refs[name] = _read(ROOT / 'pruefstand' / name, {}) or {}
     for name, data in refs.items():
         for page in data.get('seiten', []):
-            out.setdefault((name, page['haendler'], page['seite']), []).extend(o for o in page['angebote'] if not o.get('sammel'))
+            out.setdefault((name, page['haendler'], page['seite']), []).extend(page['angebote'])
     return out
+
+
+def is_collective(info, offers):
+    """Zeile entspricht einer Sammelzeile der Referenz ("Kochtopf ab 19,99"): darf vorkommen, zählt weder richtig noch falsch
+    (wie pruefstand/csv_messung.py). 0.9.4 hatte sie als falsch gezählt und so drei Fehlbestätigungen vorgetäuscht."""
+    t = norm(info['artikel'] + ' ' + info['beschreibung'])
+    prices = (info['preis_cent'], info.get('app_preis_cent'))
+    return any(o.get('sammel') and o['preis'] in prices and all(w in t for w in norm(o['name']).split()) for o in offers)
 
 
 def truth(info, offers):
     """Richtigkeit der eigenen Zuordnung, jeder Alternative (gleicher Preis) und die richtigen Preise der eigenen Beschreibung."""
+    offers = [o for o in offers if not o.get('sammel')]
+
     def matches(text):
         t = norm(text)
         return [o for o in offers if all(w in t for w in norm(o['name']).split())]
@@ -668,6 +820,9 @@ def _own(q, answer, info):
     return answer == q['erwartet']
 
 
+WEEK_RULE = ('p1', 'p2', 'n1/X')
+
+
 def evaluate(state):
     d = rig_dir(state)
     job = _read(d / 'plan.json')
@@ -675,11 +830,14 @@ def evaluate(state):
         return None
     index, tasks = job['index'], {t['id']: t for t in job['tasks']}
     offers = _reference_offers(index)
-    facts = {}
+    facts, collective = {}, set()
     for tid, info in index.items():
-        own_ok, alt, right_prices = truth(info, offers.get((info.get('referenz'), info['haendler'], info['seite']), []))
+        page_offers = offers.get((info.get('referenz'), info['haendler'], info['seite']), [])
+        own_ok, alt, right_prices = truth(info, page_offers)
         facts[tid] = (own_ok, alt, right_prices)
-    open_ids = [tid for tid in index if index[tid]['status'] != 'bestaetigt']
+        if is_collective(info, page_offers):
+            collective.add(tid)
+    open_ids = [tid for tid in index if index[tid]['status'] != 'bestaetigt' and tid not in collective]
     open_right = sum(1 for tid in open_ids if facts[tid][0])
     states = _read(d / 'modelle.json', {}) or {}
     answered = {}
@@ -691,7 +849,8 @@ def evaluate(state):
               'offen_falsch': len(open_ids) - open_right, 'fehlende_seiten': len(job.get('fehlende_seiten', [])), 'modelle': {}, 'paare': {}}
     lines = [f"Rig-Messung · {len(index)} Angebote auf {len({(i['sha256'], i['seite']) for i in index.values()})} Referenzseiten"
              f" ({report['fehlende_seiten']} Seiten fehlen im Archiv des Pi)",
-             f"Offene Zeilen (ohne Rechenprobe): {len(open_ids)}, davon laut Referenz richtig zugeordnet {open_right}, falsch {len(open_ids) - open_right}",
+             f"Offene Zeilen (ohne Rechenprobe): {len(open_ids)}, davon laut Referenz richtig zugeordnet {open_right}, falsch {len(open_ids) - open_right}"
+             f" ({len(collective)} Sammelzeilen wie „Kochtopf ab 19,99“ nicht gezählt)",
              '']
 
     def answer_of(model, tid, qid):
@@ -700,6 +859,11 @@ def evaluate(state):
 
     def rule_ok(model, tid, qids):
         task = tasks[tid]
+        if qids == WEEK_RULE:  # wie die Wochenprüfung (bildpruefung.verdict 'rig_ok'): Gegenfrage darf "X" sagen
+            price = [q for q in task['fragen'] if q['art'] == 'preis']
+            name = [q for q in task['fragen'] if q['art'] == 'name']
+            return bool(price) and all(answer_of(model, tid, q['id']) == q['erwartet'] for q in price) \
+                and all(answer_of(model, tid, q['id']) in (q['erwartet'], 'X') for q in name)
         need = [q for q in task['fragen'] if q['id'] in qids]
         return bool(need) and all(_own(q, answer_of(model, tid, q['id']), index[tid]) for q in need)
 
@@ -720,7 +884,7 @@ def evaluate(state):
                 per_q[f"{q['id']}_{group}"][v] += 1
         rules = {}
         done_open = [tid for tid in open_ids if complete(model, tid)]
-        for name, qids in (('p1+p2+n1', ('p1', 'p2', 'n1')), ('p1+p2+n1+l1', ('p1', 'p2', 'n1', 'l1')), ('p1+p2', ('p1', 'p2'))):
+        for name, qids in (('woche', WEEK_RULE), ('p1+p2+n1', ('p1', 'p2', 'n1')), ('p1+p2+n1+l1', ('p1', 'p2', 'n1', 'l1')), ('p1+p2', ('p1', 'p2'))):
             ok = sum(1 for tid in done_open if facts[tid][0] and rule_ok(model, tid, qids))
             bad = sum(1 for tid in done_open if not facts[tid][0] and rule_ok(model, tid, qids))
             right = sum(1 for tid in done_open if facts[tid][0])
@@ -750,7 +914,7 @@ def evaluate(state):
         for tid in done_open:
             if index[tid]['status'] != 'wahrscheinlich':
                 continue
-            if any(answer_of(model, tid, qid) not in (None, q['erwartet']) for q in tasks[tid]['fragen'] for qid in (q['id'],) if q['art'] == 'preis'):
+            if any(answer_of(model, tid, q['id']) not in (None, q['erwartet'], 'X') for q in tasks[tid]['fragen'] if q['art'] == 'preis'):
                 if facts[tid][0]:
                     hide_right += 1
                 else:
@@ -761,7 +925,7 @@ def evaluate(state):
                                     'fragen': per_q, 'regeln': rules,
                                     'korrektur': {'richtig': fix_ok, 'falsch': fix_bad, 'auf_richtiger_zeile': fix_harm},
                                     'ausblenden_wahrscheinlich': {'richtige_zeilen_verloren': hide_right, 'falsche_zeilen_ausgeblendet': hide_wrong}}
-        r = rules['p1+p2+n1']
+        r = rules['woche']
         acc = lambda k: (lambda c: f"{100 * c.get('richtig', 0) / max(1, sum(c.values())):.1f} %" if c else '–')(per_q.get(k, {}))  # noqa: E731
         lines += [f"{model}  [{info.get('zustand') or '?'}{' – ' + info['grund'] if info.get('grund') else ''}]",
                   f"  {len(got)} Antworten · {'?' if info.get('sekunden_je_antwort') is None else info['sekunden_je_antwort']} s je Antwort"
@@ -785,15 +949,15 @@ def evaluate(state):
             both = [tid for tid in open_ids if complete(m1, tid) and complete(m2, tid)]
             if not both:
                 continue
-            ok = sum(1 for tid in both if facts[tid][0] and rule_ok(m1, tid, ('p1', 'p2', 'n1')) and rule_ok(m2, tid, ('p1', 'p2', 'n1')))
-            bad = sum(1 for tid in both if not facts[tid][0] and rule_ok(m1, tid, ('p1', 'p2', 'n1')) and rule_ok(m2, tid, ('p1', 'p2', 'n1')))
+            ok = sum(1 for tid in both if facts[tid][0] and rule_ok(m1, tid, WEEK_RULE) and rule_ok(m2, tid, WEEK_RULE))
+            bad = sum(1 for tid in both if not facts[tid][0] and rule_ok(m1, tid, WEEK_RULE) and rule_ok(m2, tid, WEEK_RULE))
             right = sum(1 for tid in both if facts[tid][0])
             report['paare'][f'{m1} + {m2}'] = {'bestaetigt_richtig': ok, 'richtige_zeilen': right, 'bestaetigt_falsch': bad,
                                                'falsche_zeilen': len(both) - right, 'fehlerquote_obergrenze_95': round(upper_bound(bad, ok + bad), 4)}
             lines.append(f"Paar {m1} + {m2}: bestätigt {ok} von {right} richtigen, fälschlich {bad} von {len(both) - right} falschen "
                          f"(95-%-Obergrenze {100 * upper_bound(bad, ok + bad):.1f} %)")
     if best:
-        r = report['modelle'][best[0]]['regeln']['p1+p2+n1']
+        r = report['modelle'][best[0]]['regeln']['woche']
         report['kurz'] = (f"Bestes Einzelmodell {best[0]}: {r['bestaetigt_richtig']} von {r['richtige_zeilen']} richtigen offenen Zeilen bestätigt, "
                           f"{r['bestaetigt_falsch']} falsch bestätigt.")
     _write(d / 'auswertung.json', report)

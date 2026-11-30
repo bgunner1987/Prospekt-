@@ -1,4 +1,4 @@
-# Angebotsfinder 0.9.4 – Angebotstabelle aus den Prospekt-PDFs, Bildprüfung auf dem Jetson, Messung großer Bildmodelle auf dem Rig
+# Angebotsfinder 0.9.5 – Angebotstabelle aus den Prospekt-PDFs, Bildprüfung auf dem Jetson, Messung großer Bildmodelle auf dem Rig
 
 Der Server-Pi ruft die aktuellen Prospekte selbst ab (örtliche Zeitungsbeilagen), archiviert sie und wählt je Händler
 3 Angebotsseiten aus. Die Angebote werden **direkt aus der Textebene der Original-PDFs** gelesen: Preise, Namen, Mengen
@@ -76,6 +76,11 @@ Bildprüfung mit 896er-Ausschnitten, lädt die Modelle auf das Rig (`AF_RIG_MODE
 `angebote/rig.py`) und misst eins nach dem anderen. Läuft im Hintergrund, setzt nach Unterbrechungen fort, Stand auf
 der Fortschrittsseite. Ergebnis `zustand/rig/auswertung.txt` (auch in der Kurzdiagnose): Treffer je Frage und für
 Regeln wie „p1, p2 und n1 bestätigen“ die Fehlerquote mit 95-%-Obergrenze. Die Wochentabelle bleibt unverändert.
+
+Ab 0.9.5 prüft das Rig auch die Wochentabelle, sobald es erreichbar ist (statt des Jetson): nur wegen der Lage offene
+Zeilen werden bestätigt, wenn jedes Modell in beiden Reihenfolgen der Preisfrage die eigene Beschreibung wählt und die
+Gegenfrage keinen anderen Preis nennt. Die Modelle wählt der Pi nach der Messung (höchstens 1 % falsch bestätigt auf den
+Referenzseiten), bis dahin qwen3.5:27b. Während der Wochenprüfung pausiert die Messung.
 
 Messen: `python3 pruefstand/csv_messung.py angebotstabelle.csv pruefstand/pdf_referenz_….json --fehler` zählt eine
 Pi-Tabelle gegen eine von Hand geprüfte Referenz, einschließlich richtiger und falscher Hochstufungen.

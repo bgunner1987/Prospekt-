@@ -632,6 +632,18 @@ class ReselectionTests(unittest.TestCase):
         self.assertFalse({p['pdf_page_1based'] for p in again} & set(numbers))
         self.assertTrue({p['pdf_page_1based'] for p in again} <= offers)
 
+    def test_used_pages_fill_up_when_no_fresh_offer_pages_remain(self):
+        pages = [{'retailer': 'LIDL', 'pdf_sha256': 'a' * 64, 'pdf_page_1based': n} for n in range(1, 11)]
+        offers = {2, 5, 8}
+        notes = []
+        chosen = woche.select({'seiten': pages}, 'stichprobe', 3, done={('a' * 64, n) for n in range(1, 11)},
+                              density=lambda p: 12 if p['pdf_page_1based'] in offers else 0, log=notes.append)
+        self.assertEqual({p['pdf_page_1based'] for p in chosen}, offers)
+        self.assertIn('davon 3 schon früher verwendet', notes[0])
+        mixed = woche.select({'seiten': pages}, 'stichprobe', 3, done={('a' * 64, 2), ('a' * 64, 5)},
+                             density=lambda p: 12 if p['pdf_page_1based'] in offers else 0)
+        self.assertEqual({p['pdf_page_1based'] for p in mixed}, offers)  # erst die neue Seite 8, dann zwei bekannte
+
     def test_retailer_without_offer_pages_contributes_nothing(self):
         pages = [{'retailer': 'ROSSMANN', 'pdf_sha256': 'b' * 64, 'pdf_page_1based': n} for n in range(1, 6)]
         self.assertEqual(woche.select({'seiten': pages}, 'stichprobe', 3, density=lambda p: 1), [])
