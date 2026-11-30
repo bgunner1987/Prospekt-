@@ -824,6 +824,16 @@ def _week_pages(state, fitz=None):
     return {"id": week + "-" + _sha(json.dumps(sorted(seen)).encode())[:10], "woche": week, "seiten": pages}
 
 
+def selection_choice(config, env=None):
+    """Seitenauswahl aus quellen.json/quellen-eigene.json; AF_ALLE_SEITEN=1 im Startblock wertet alle Angebotsseiten der
+    Woche aus (0.9.8), ohne eine Datei zu bearbeiten."""
+    env = os.environ if env is None else env
+    choice = dict(config.get("auswahl", {}))
+    if env.get("AF_ALLE_SEITEN") == "1":
+        choice["modus"] = "alle"
+    return choice
+
+
 def prefer_week(pages, today):
     """Je Händler nur die Prospekte der passendsten Woche: laufend (heute gültig) vor der Folgewoche vor einem Prospekt,
     der heute endet (Samstagabend: die Angebote ab Montag sind nützlicher), vor abgelaufenen. Seiten ohne Datum gelten
@@ -869,7 +879,9 @@ def prepare_weekly_sources(code_root, state, progress=None, fetch=None, engine_f
         today = (os.environ.get("AF_HEUTE") or datetime.date.today().isoformat())[:10]
         job = dict(job, seiten=prefer_week(job["seiten"], today))
         used = {(p["pdf_sha256"], p["pdf_page_1based"]) for p in _json(state / "verwendete-seiten.json", [])}
-        choice = config.get("auswahl", {})
+        choice = selection_choice(config)
+        if choice.get("modus") == "alle":
+            used = set()  # vollständige Wochentabelle: auch schon in Stichproben verwendete Seiten
         if engine_factory is None:
             holder = {}
 

@@ -677,12 +677,14 @@ def weekly_check(state, fitz, env=None, say=print):
     if not url:
         raise RigGone('Rig nicht erreichbar (Ollama auf Port 11434)')
     models, why = check_models(state, env)
-    job, files = B.plan(state, fitz, edge=EDGE, frame=FRAME)
+    d = rig_dir(state) / 'woche'
+    d.mkdir(exist_ok=True)
+    for old in (d / 'bilder').glob('z*-*.jpg') if (d / 'bilder').is_dir() else []:
+        old.unlink()
+    job, files = B.plan(state, fitz, edge=EDGE, frame=FRAME, out_dir=d / 'bilder')
     if not job:
         return None
     F = _fragen()
-    d = rig_dir(state) / 'woche'
-    d.mkdir(exist_ok=True)
     answers, started = [], time.time()
     claim_priority(state)
     try:
@@ -710,7 +712,9 @@ def weekly_check(state, fitz, env=None, say=print):
                     if record is None:
                         t0 = time.monotonic()
                         try:
-                            reply = ask(url, model, system, user, files[q['bild']], F.schema(q), 80 if q['art'] in F.FREE else 24,
+                            image = files[q['bild']]
+                            image = image.read_bytes() if isinstance(image, Path) else image
+                            reply = ask(url, model, system, user, image, F.schema(q), 80 if q['art'] in F.FREE else 24,
                                         3600 if not times else 900, say)
                             content = (reply.get('message') or {}).get('content', '')
                             try:

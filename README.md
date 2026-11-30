@@ -1,4 +1,4 @@
-# Angebotsfinder 0.9.7 – Angebotstabelle aus den Prospekt-PDFs, Bildprüfung auf dem Jetson, Messung großer Bildmodelle auf dem Rig
+# Angebotsfinder 0.9.8 – Angebotstabelle aus den Prospekt-PDFs, Bildprüfung auf dem Jetson, Messung großer Bildmodelle auf dem Rig
 
 Der Server-Pi ruft die aktuellen Prospekte selbst ab (örtliche Zeitungsbeilagen), archiviert sie und wählt je Händler
 3 Angebotsseiten aus. Die Angebote werden **direkt aus der Textebene der Original-PDFs** gelesen: Preise, Namen, Mengen
@@ -85,7 +85,8 @@ Referenzseiten), bis dahin qwen3.5:27b. Während der Wochenprüfung pausiert die
 Messen: `python3 pruefstand/csv_messung.py angebotstabelle.csv pruefstand/pdf_referenz_….json --fehler` zählt eine
 Pi-Tabelle gegen eine von Hand geprüfte Referenz, einschließlich richtiger und falscher Hochstufungen.
 
-Seitenauswahl: Standard 3 Angebotsseiten je Händler (über den Prospekt verteilt). Alle Seiten:
+Seitenauswahl: Standard 3 Angebotsseiten je Händler (über den Prospekt verteilt). Ganze Woche einmalig:
+`AF_ALLE_SEITEN=1` vor den Startblock setzen. Dauerhaft alle Seiten:
 `{"auswahl": {"modus": "alle"}}` in `~/angebotsfinder-mehrseiten-060/zustand/quellen-eigene.json`.
 
 ## Versionen

@@ -115,7 +115,7 @@ def promotable(row):
     return row['status'] != 'bestaetigt' and set(row['gruende']) <= LAYOUT_REASONS
 
 
-def plan(state, fitz, table=None, gegenpruefung=None, edge=None, frame=None):
+def plan(state, fitz, table=None, gegenpruefung=None, edge=None, frame=None, out_dir=None):
     """Erzeugt die Aufgaben für den Jetson. Liefert (plan, dateien) oder (None, {}), wenn nichts zu prüfen ist.
     plan['tasks'] geht an den Jetson; die Zuordnung Aufgabe -> Tabellenzeile bleibt auf dem Pi.
 
@@ -159,7 +159,13 @@ def plan(state, fitz, table=None, gegenpruefung=None, edge=None, frame=None):
             n_clip = region(r['text_box'], [c['box'] for c in prices], pw, ph)
             p_img = crop(fitz, page, p_clip, r['preis_box'], edge=edge, frame=frame)
             n_img = crop(fitz, page, n_clip, r['text_box'], edge=edge, frame=frame)
-            files[tid + '-p.jpg'], files[tid + '-n.jpg'] = p_img, n_img
+            if out_dir:  # viele Zeilen (ganze Woche): Ausschnitte auf die Platte statt in den Arbeitsspeicher des Pi
+                Path(out_dir).mkdir(parents=True, exist_ok=True)
+                for name, raw in ((tid + '-p.jpg', p_img), (tid + '-n.jpg', n_img)):
+                    (Path(out_dir) / name).write_bytes(raw)
+                    files[name] = Path(out_dir) / name
+            else:
+                files[tid + '-p.jpg'], files[tid + '-n.jpg'] = p_img, n_img
             want = lambda opts: next(o['key'] for o in opts if o['eigen'])
             confirmed = r['status'] == 'bestaetigt'
             questions = [{'id': 'p1', 'art': 'preis', 'bild': tid + '-p.jpg', 'sha256': _sha(p_img), 'runde': 0,

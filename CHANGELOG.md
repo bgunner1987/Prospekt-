@@ -1,3 +1,12 @@
+# Änderungen 0.9.7 → 0.9.8
+
+* **Ganze Woche auswerten:** `AF_ALLE_SEITEN=1` im Startblock wertet alle Angebotsseiten der aktuell gültigen
+  Prospekte aus statt der Stichprobe von 3 Seiten je Händler – auch Seiten, die in früheren Testläufen schon verwendet
+  wurden. (Bisher ließ der Modus „alle“ bereits verwendete Seiten weg.) Seiten ohne Textebene (bei Lidl der größte Teil
+  des Hauptprospekts) bleiben weiterhin außen vor.
+* Die Ausschnitte für die Rig-Prüfung liegen auf der SD-Karte/SSD des Pi statt im Arbeitsspeicher (bei einer ganzen
+  Woche mehrere hundert Zeilen).
+
 # Änderungen 0.9.6 → 0.9.7
 
 Befund 0.9.6 (30.11., 140 Artikel, 131 angezeigt, 9 ausgeblendet). Am Seitenbild geprüft: 78 angezeigte Zeilen auf

@@ -644,6 +644,13 @@ class ReselectionTests(unittest.TestCase):
                              density=lambda p: 12 if p['pdf_page_1based'] in offers else 0)
         self.assertEqual({p['pdf_page_1based'] for p in mixed}, offers)  # erst die neue Seite 8, dann zwei bekannte
 
+    def test_whole_week_mode_from_start_block(self):
+        import quellen
+        self.assertEqual(quellen.selection_choice({'auswahl': {'modus': 'stichprobe'}}, env={})['modus'], 'stichprobe')
+        self.assertEqual(quellen.selection_choice({'auswahl': {'modus': 'stichprobe'}}, env={'AF_ALLE_SEITEN': '1'})['modus'], 'alle')
+        pages = [{'retailer': 'LIDL', 'pdf_sha256': 'a' * 64, 'pdf_page_1based': n} for n in range(1, 6)]
+        self.assertEqual(len(woche.select({'seiten': pages}, 'alle', 3, done=(), density=lambda p: 12)), 5)
+
     def test_retailer_without_offer_pages_contributes_nothing(self):
         pages = [{'retailer': 'ROSSMANN', 'pdf_sha256': 'b' * 64, 'pdf_page_1based': n} for n in range(1, 6)]
         self.assertEqual(woche.select({'seiten': pages}, 'stichprobe', 3, density=lambda p: 1), [])

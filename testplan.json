@@ -1,5 +1,5 @@
 {
-  "algorithm_sha256": "997cd78b9e14c846941dbea8940511277d4c43676019cedef1d2828fd1d118b2",
+  "algorithm_sha256": "4dbcc8c8e2863929f25e536e14a3c7f83a230b8e8b8f325952a44a77027c3a47",
   "execution": {
     "overnight_authorized": true,
     "paperless_windows": [
@@ -11,10 +11,10 @@
   },
   "frozen_code_sha256": {
     "angebote/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "angebote/bildpruefung.py": "ca2175abb3684bace4709928343644b4a9e0cb8ebde93dc06f243b8e70d874bd",
+    "angebote/bildpruefung.py": "b94f4c581683a9e785ec0a1536dc99f3831693ec99f7fddbfda9e37ec68a2567",
     "angebote/messlauf.py": "82b58cecf8d5ff7908972456bae60d469de5fad039dc70adf6f355d3c45858ae",
     "angebote/pdfleser.py": "308df253d2775fcadfff020d0b5756af3b50b73a8fc8493fa2ff0143c3df3387",
-    "angebote/rig.py": "a06048b7261e7b1caacf3e5928ba75806b2f72fb9605cecc8acd071074ab6a42",
+    "angebote/rig.py": "b54a33f84a51676fab6e2818b5e2877685468092082cef6faeea0f7f612b5311",
     "angebote/wochentabelle.py": "cdc71d2c64f7db20fb78de1fb0d4199e9675d47ebba22065fb019df10ef32dbe",
     "autonomy/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "autonomy/activity.py": "7bec98096977776144e36090e2caacfb37f28cf50eac125269066c8a3734ea0e",
@@ -70,11 +70,11 @@
     "pruefstand/lauf.py": "47f36ea3a00371785b6aef30c0ed8c890707c378675d9a1b1407e8765a953973",
     "pruefstand/messlauf_auswertung.py": "955f92aea60e015205f30d30d91edc6c535decd5f83037a9081a54be8e44c65b",
     "pruefstand/pdf_messung.py": "65f73aa77cc538ed19c284024ab2cd8fe8e4878946965fc5ef3157790b168e43",
-    "quellen.py": "9f1ee162fcfeb6a05890ebf85a387cd11525b0d90897209de9d782e084c5b934",
+    "quellen.py": "2807bdef004f4948e22ca14b204fa1a9b3ea0a2089b76ff0fce0a3ae890d0492",
     "quellenplan.json": "0bcc555951a37ac1f585bfb01e57c1d25122dd229ffcc2532672aee475cba26f",
     "selection.json": "0b03ed15a44bc45104323e2572ae9ee8f6317ed90369086a37f102218a5d319f",
     "start.py": "1cf88e317b68b4b5c28f2d4ce6f8bfbd09842bc563a243869df275d035c0be44",
-    "tests/test_060.py": "02f9911bab1a539f4348d9d1042bc336f8e4c5d369e1024a367e43e9715ec5c5",
+    "tests/test_060.py": "48c3a5228679c086885d13e6f16af9902f58103e3b11259ee29e41c8e93e7780",
     "tests/test_autonomy.py": "0183054f1c007cd79066c272a10417ae9675aa24689095569501143481514ede",
     "tests/test_bildpruefung.py": "61e114019d496fb5f23c5a3e35f7154eddc963bb4695b75aa8279bdfdc18d0f6",
     "tests/test_bootstrap.py": "b15b0f93127a1916355b7354fd6c50fa1f80e5e68d84d6e761714037e3b53bfe",
@@ -91,7 +91,7 @@
     "tests/test_retry.py": "922556964801df4244181d2950061daba99d866f353912d2e9a7ed2daaf17598",
     "tests/test_rig.py": "ba9a373f52e9f7e9bbb3cda30fb328853d8791b469c60e8edf69a4e391751f2a",
     "tests/test_variants.py": "5dc7ef495d171f4ea63274d41136d7d4d3ff1aaf505184810cbd62d18c88d31f",
-    "util.py": "643fd106d3e177b787f13a44d634dcd51e8c6676bf482e2a3673f8b5c1af9574"
+    "util.py": "17022fb5b79a27456a555ea125cd8ea280459a4f5eeb6a3531fea8459e4288a3"
   },
   "models": {
     "gemma4:e2b-it-qat": "07ea59a474013479c8b6b802bef095c40e964a1d776ba02f264c0e30e1aede0c",
