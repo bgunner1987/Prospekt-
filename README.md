@@ -1,4 +1,4 @@
-# Angebotsfinder 0.9.14 – Angebotstabelle aus den Prospekt-PDFs, Bildprüfung auf dem Jetson, Messung großer Bildmodelle auf dem Rig
+# Angebotsfinder 0.9.15 – Angebotstabelle aus den Prospekt-PDFs, Bildprüfung auf dem Jetson, Messung großer Bildmodelle auf dem Rig
 
 Der Server-Pi ruft die aktuellen Prospekte selbst ab (örtliche Zeitungsbeilagen), archiviert sie und wählt je Händler
 3 Angebotsseiten aus. Die Angebote werden **direkt aus der Textebene der Original-PDFs** gelesen: Preise, Namen, Mengen
@@ -120,6 +120,12 @@ auftaucht, behält seine Begriffe, auch wenn das Rig aus ist; gefragt werden nur
 nicht je Tag – Prospektpreise gelten eine Woche. Wochen ohne Angebot stehen als „kein Angebot“ darin; dasselbe Angebot
 mehrfach erfasst zählt einmal. Vollständig wird der Verlauf ab den Wochen, die der Wochenlauf ganz auswertet (frühere
 Läufe waren Stichproben).
+
+**Preisliste** (`preisliste.csv`, ab 0.9.15, neben der Angebotstabelle): je Begriff der typische Angebots-Grundpreis
+(Median, €/kg bzw. €/l) aus allen Wochen der Datenbank, dazu der Normalpreis (aus Streichpreisen, wenn mindestens zwei
+glaubhafte vorliegen). Gezählt werden nur Artikel, die genau das Produkt sind (Treffer ist das letzte Wort des
+Artikelnamens, nichts mit „mit/oder/und“), mindestens zwei Angebote, Ausreißer (Faktor 3) weg. Home Assistant schätzt
+damit die Gesamtkosten von Rezepten.
 
 Seitenauswahl: Standard 3 Angebotsseiten je Händler (über den Prospekt verteilt). Ganze Woche einmalig:
 `AF_ALLE_SEITEN=1` vor den Startblock setzen. Dauerhaft alle Seiten:

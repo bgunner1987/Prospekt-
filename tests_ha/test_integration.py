@@ -24,7 +24,7 @@ def zeile(haendler, artikel, preis, status="bestaetigt", anzeige="verlässlich")
 
 CSV = "\n".join([KOPF,
                  zeile("PENNY", "M&M'S Peanut", "1,99"),
-                 zeile("PENNY", "Kerrygold Original Irische Butter", "2,22"),
+                 f"PENNY;1;Kerrygold Original Irische Butter;;250 g;2,22;;2,99;;8,88 €/kg;{VON};{BIS};bestaetigt;;;;verlässlich",
                  zeile("LIDL", "FIN CARRÉ Tafelschokolade", "0,75"),
                  zeile("REWE", "Ferrero Küsschen", "2,49"),
                  zeile("PENNY", "Original-Tamagotchi", "14,99", "unsicher", "bitte prüfen")]).encode("utf-8-sig")
@@ -250,12 +250,20 @@ async def test_recipe_suggestions_from_cookidoo_lists(hass, aioclient_mock):
     await hass.services.async_call("button", "press", {"entity_id": "button.angebote_wunschliste_rezept_auf_die_einkaufsliste"},
                                    blocking=True)
     assert added == ["r1", "r1"]
-    # Markdown-Karte aus HOMEASSISTANT.md rendert die Vorschläge
+    # Dashboard-Karte aus HOMEASSISTANT.md: als YAML gelesen (wie Home Assistant) und mit dessen Vorlagen gerendert
+    text = karte_rendern(hass)
+    assert "| 2 | [Zwiebelkuchen](https://cookidoo.de/recipes/recipe/de-DE/r1) | 1/1 | 2,22 € | 0,44 € | 0,11 € |" in text, text
+    assert "- **Butter** 50 g: Kerrygold Penny 2,22 (fürs Rezept 0,44 €)" in text
+    assert "<details><summary><b>Zwiebelkuchen</b> · 1 von 1 im Angebot · 0,77 € gespart · 45 min</summary>" in text
+
+
+def karte_rendern(hass):
+    import yaml
+    from pathlib import Path
+
     from homeassistant.helpers.template import Template
     doku = (Path(__file__).resolve().parents[1] / "HOMEASSISTANT.md").read_text()
-    inhalt = doku.split("content: >\n", 1)[1].split("\n```", 1)[0]
-    inhalt = "\n".join(z[2:] if z.startswith("  ") else z for z in inhalt.splitlines())
-    text = Template(inhalt, hass).async_render(parse_result=False)
-    assert "[Zwiebelkuchen](https://cookidoo.de/recipes/recipe/de-DE/r1)" in text
-    assert "1 von 1 Zutaten im Angebot" in text and "Butter (50 g): Kerrygold Penny 2,22" in text
-    assert "an der Kasse 2,22 €" in text
+    block = doku.split("```yaml\ntype: vertical-stack", 1)[1].split("\n```", 1)[0]
+    karte = yaml.safe_load("type: vertical-stack" + block)
+    assert karte["cards"][1]["entities"][1]["entity"] == "button.angebote_wunschliste_rezept_auf_die_einkaufsliste"
+    return Template(karte["cards"][0]["content"], hass).async_render(parse_result=False)

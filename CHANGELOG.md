@@ -1,3 +1,18 @@
+# Angebotsfinder 0.9.14 → 0.9.15 und Home-Assistant-Integration 0.6.0 → 0.7.0
+
+* **Gesamtkosten je Gericht** (Wunsch): Der Pi schreibt `preisliste.csv` (Richtpreise je Begriff aus den Prospekten
+  aller Wochen der Datenbank: typischer Angebots-Grundpreis, Normalpreis aus Streichpreisen). Nur Artikel, die genau
+  das Produkt sind („Hähnchen-Gyros mit Zwiebeln“ zählt nicht für Zwiebeln, „Milchreis“ nicht für Reis), mindestens
+  zwei Angebote, Ausreißer und unglaubhafte Streichpreise („statt 49,00“ für Tomaten) weg. Geprüft an der echten
+  Datenbank vom 30.11. (2746 Angebote): 54 Begriffe mit Richtpreis.
+* Home Assistant liest die Preisliste neben der Angebotstabelle und rechnet je Rezept `gesamt` (Angebote anteilig +
+  Zutaten ohne Angebot zum typischen Prospektpreis × Rezeptmenge) und `pro_portion`; was keinen Preis hat, steht unter
+  `ohne_preis` und die Summe gilt als „ca.“.
+* **Neue Dashboard-Karte** (HOMEASSISTANT.md): Tabelle mit Rang, Rezept (Link), Angeboten, Kasse, gesamt, pro Portion;
+  die fünf besten zum Aufklappen mit jeder Zutat; Auswahl und Knopf „Auf die Einkaufsliste“. Im Test wird die Karte
+  als YAML gelesen und mit der Vorlagen-Engine von Home Assistant gerendert (die bisherige Karte nutzte `content: >`;
+  YAML faltet dabei Zeilen zusammen – Überschriften und Listen liefen ineinander).
+
 # Home-Assistant-Integration 0.5.0 → 0.6.0
 
 * **Merkliste** als Quelle für Rezeptvorschläge (Cookidoo „Meine Rezepte → Merkliste“). Die Cookidoo-Bibliothek von

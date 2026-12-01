@@ -18,6 +18,7 @@ from __future__ import annotations
 import datetime
 import html
 import json
+import re
 import time
 from collections import Counter
 from pathlib import Path
@@ -47,6 +48,7 @@ def angebote_aus_db(state):
     for r in rows:
         a = Angebot(haendler=r['haendler'] or '', artikel=r['artikel'], preis_cent=r['preis_cent'], variante=r['variante'] or '',
                     beschreibung=r['beschreibung'] or '', app_preis_cent=r['app_preis_cent'], grundpreis_cent=r['grundpreis_cent'],
+                    streichpreis_cent=r['streichpreis_cent'],
                     grundpreis_einheit=r['grundpreis_einheit'], gueltig_von=_datum(r['gueltig_von']), gueltig_bis=_datum(r['gueltig_bis']),
                     status=r['status'] or 'offen',
                     suchbegriffe=begriffe.get(_tag_key({'artikel': r['artikel'], 'beschreibung': r['beschreibung'] or ''}), []))
@@ -109,6 +111,69 @@ def verlauf(angebote, wb=None, heute=None):
     return out
 
 
+def _median(werte):
+    werte = sorted(werte)
+    n = len(werte)
+    return None if not n else (werte[n // 2] if n % 2 else round((werte[n // 2 - 1] + werte[n // 2]) / 2))
+
+
+def _ist_das_produkt(a, wort):
+    """Das Angebot ist der Begriff selbst, nicht etwas damit: Treffer ist das letzte Wort des Artikelnamens (vor dem
+    ersten Komma) und der Name verbindet nichts („Hähnchen-Gyros mit Zwiebeln“, „Kakao oder Vollmilch“, „Milchreis“
+    für Reis zählen nicht)."""
+    name = re.split(r',(?!\d)', a.artikel or '')[0]
+    woerter = [abgleich.flach(w) for w in re.findall(r"[\wÄÖÜäöüß]+(?:[-'][\wÄÖÜäöüß]+)*", name)]
+    woerter = [w for w in woerter if w and not re.fullmatch(r'\d+\w{0,3}', w) and w not in ('je', 'ca', 'versch', 'sorten')]
+    if not woerter or {'mit', 'oder', 'und'} & set(woerter):
+        return False
+    return woerter[-1] == wort or woerter[-1].endswith(wort)
+
+
+def preisliste(angebote, wb=None):
+    """Richtpreise je Begriff aus allen Wochen der Datenbank (für die Gesamtkosten von Rezepten in Home Assistant):
+    {begriff: {'einheit', 'normal', 'angebot', 'guenstigst', 'anzahl', 'zuletzt'}} in Cent je kg bzw. l.
+    normal: Median der Normalpreise (Grundpreis × Streichpreis ÷ Angebotspreis, wo der Prospekt einen Streichpreis
+    nennt); angebot: Median der Angebots-Grundpreise (untere Grenze, wenn kein Normalpreis bekannt ist)."""
+    wb = wb or abgleich.Woerterbuch.laden()
+    cache, out = {}, {}
+    for b in wb.begriffe:
+        suche = abgleich.suche_bauen(b.name, wb)
+        # nur das Produkt selbst (gleiches Wort im Artikelnamen: „Vollmilch“, „Markenbutter“), keine Zusammensetzungen
+        # wie Milchschnitte, Eierlikör oder Röstzwiebeln – die verzerren den Richtpreis
+        treffer = [t.angebot for t in abgleich.treffer_finden(suche, angebote, wb, cache)
+                   if t.staerke >= 2 and t.guete >= 3 and _ist_das_produkt(t.angebot, t.wort)]
+        treffer = [a for a in treffer if a.grundpreis_cent and a.grundpreis_einheit in ('kg', 'l')]
+        if len(treffer) < 2:  # ein einzelnes Angebot ist kein Richtpreis
+            continue
+        einheit = Counter(a.grundpreis_einheit for a in treffer).most_common(1)[0][0]
+        treffer = [a for a in treffer if a.grundpreis_einheit == einheit]
+        mitte = _median([a.grundpreis_cent for a in treffer])
+        treffer = [a for a in treffer if mitte / 3 <= a.grundpreis_cent <= mitte * 3]  # Ausreißer (Lesefehler) weg
+        if len(treffer) < 2:
+            continue
+        # Normalpreis nur bei glaubhaftem Rabatt (höchstens die Hälfte); „statt 49,00“ für Tomaten ist ein Lesefehler
+        normal = [round(a.grundpreis_cent * a.streichpreis_cent / a.preis_cent) for a in treffer
+                  if a.streichpreis_cent and a.preis_cent and a.preis_cent < a.streichpreis_cent <= 2 * a.preis_cent]
+        out[b.name] = {'einheit': einheit, 'normal': _median(normal) if len(normal) >= 2 else None,
+                       'angebot': _median([a.grundpreis_cent for a in treffer]),
+                       'guenstigst': min(a.grundpreis_cent for a in treffer), 'anzahl': len(treffer),
+                       'zuletzt': max(getattr(a, 'woche', '') for a in treffer)}
+    return out
+
+
+def preisliste_csv(liste):
+    import csv
+    import io
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=';')
+    w.writerow(['Begriff', 'Einheit', 'Normalpreis €/Einheit', 'Angebotspreis typisch €/Einheit', 'Angebot günstigst €/Einheit',
+                'Angebote', 'zuletzt'])
+    for name in sorted(liste):
+        e = liste[name]
+        w.writerow([name, e['einheit'], _euro(e['normal']), _euro(e['angebot']), _euro(e['guenstigst']), e['anzahl'], e['zuletzt']])
+    return '\ufeff' + buf.getvalue()
+
+
 def schreiben(state, heute=None):
     """Erzeugt zustand/preisverlauf.html. Liefert die Anzahl der Begriffe mit Verlauf."""
     state = Path(state)
@@ -131,6 +196,9 @@ def schreiben(state, heute=None):
     tmp = state / '.preisverlauf.html.neu'
     tmp.write_text(seite, encoding='utf-8')
     tmp.replace(state / 'preisverlauf.html')
+    tmp = state / '.preisliste.csv.neu'  # Richtpreise für die Gesamtkosten von Rezepten (Home Assistant)
+    tmp.write_text(preisliste_csv(preisliste(angebote)), encoding='utf-8')
+    tmp.replace(state / 'preisliste.csv')
     return len(daten)
 
 

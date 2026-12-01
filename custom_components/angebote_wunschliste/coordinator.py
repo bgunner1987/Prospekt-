@@ -43,6 +43,7 @@ class WunschKoordinator(DataUpdateCoordinator):
         self._aktuell = []
         self._rezept_aufgabe = None  # Laden der Rezepte im Hintergrund (Merkliste: einige hundert Rezepte)
         self._rezept_fehler = None
+        self._preise = {}  # preisliste.csv vom Pi (Richtpreise für Gesamtkosten); bleibt bei Abruffehlern
         self._wb = None
 
     @property
@@ -187,8 +188,14 @@ class WunschKoordinator(DataUpdateCoordinator):
             laedt = True
         liste = cookidoo_quelle.aus_zwischenspeicher(zwischenspeicher)
         vorrat = rezepte.vorrat_lesen(einst.get(CONF_VORRAT, DEFAULT_VORRAT))
+        try:  # Richtpreise liegen neben der Angebotstabelle (Angebotsfinder ab 0.9.15)
+            roh = await csv_holen(self.hass, einst[CONF_URL].rsplit("/", 1)[0] + "/preisliste.csv")
+            self._preise = await self.hass.async_add_executor_job(rezepte.preisliste_lesen, roh)
+        except Exception as exc:  # noqa: BLE001 – ohne Preisliste fehlen nur die Gesamtkosten
+            _LOGGER.debug("Preisliste nicht abrufbar: %s", exc)
+        preise = self._preise
         vorschlaege = await self.hass.async_add_executor_job(
-            lambda: rezepte.bewerten(liste, self._aktuell, heute, self._wb, vorrat=vorrat))
+            lambda: rezepte.bewerten(liste, self._aktuell, heute, self._wb, vorrat=vorrat, preise=preise))
         return {"rezepte": vorschlaege, "rezepte_gesamt": len(liste), "rezepte_fehler": self._rezept_fehler,
                 "rezepte_laden": laedt}
 

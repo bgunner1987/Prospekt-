@@ -46,13 +46,17 @@ Wunsch: Tamagotchi / Original-Tamagotchi Penny 14,99 (unsicher)
 Rezepte aus eurer **Merkliste** und euren Cookidoo-Listen werden jede Woche nach den Angeboten bewertet: Je Rezept
 steht, **wie viele Zutaten im Angebot sind**, was diese Angebote **an der Kasse** kosten (ganze Packungen, so viele
 wie das Rezept braucht; App-Preis, wenn günstiger), was davon **anteilig aufs Rezept** entfällt (Rezeptmenge ×
-Grundpreis; steht die Menge nicht in g, kg, ml oder l, zählt die Packung und es heißt „ca.“), wie viel ihr gegenüber
+Grundpreis; steht die Menge nicht in g, kg, ml oder l, zählt die Packung und es heißt „ca.“), was das **ganze
+Gericht** ungefähr kostet und **pro Portion** (Zutaten ohne Angebot zum üblichen Prospektpreis der letzten Wochen aus
+der Preisliste des Angebotsfinders, ab 0.9.15; fehlt ein Preis, steht die Zutat unter „ohne Preis“), wie viel ihr gegenüber
 dem Streichpreis **spart** und welche Zutaten **nicht im Angebot** sind. Oben steht das Rezept, mit dem ihr am
 meisten Angebote nutzt. Was ihr immer im Haus habt, tragt ihr unter **„Vorrat“** ein (Standard: Wasser, Salz, Pfeffer,
 Eiswürfel); „Öl“ gilt dabei auch für Olivenöl.
 
-Was ein Rezept insgesamt kostet, lässt sich nicht ehrlich ausrechnen: Die Angebotstabelle kennt nur Angebotspreise,
-keine Normalpreise der übrigen Zutaten. Deshalb stehen die Zutaten ohne Angebot einzeln da.
+Die Gesamtkosten sind eine **Schätzung**: Für Zutaten ohne Angebot gibt es keinen Ladenpreis, nur die Prospekte der
+letzten Wochen (`preisliste.csv` auf dem Pi: je Begriff der typische Angebots-Grundpreis, nur aus Artikeln, die genau
+das sind – „Hähnchen-Gyros mit Zwiebeln“ zählt nicht für Zwiebeln). Wenige Wochen Daten = wenige Preise; die Liste
+wird mit jedem Wochenlauf vollständiger. Gewürze, Vanille usw. stehen oft unter „ohne Preis“.
 
 **Einrichten:** Die Cookidoo-Integration von Home Assistant muss eingerichtet sein (sie liefert die Anmeldung, es gibt
 keine zweite). Dann *Angebote-Wunschliste → Konfigurieren → „Cookidoo-Listen für Rezeptvorschläge“* und die Listen
@@ -65,34 +69,63 @@ erstellte Rezepte („Meine Kreationen“) werden nicht gelesen.
 Danach gibt es:
 
 * Sensor `sensor.angebote_wunschliste_rezeptvorschlage` (Anzahl Rezepte mit Zutaten im Angebot; Attribut `rezepte`:
-  die besten 10 mit allen Angaben). Listen werden höchstens alle 6 Stunden neu gelesen, neue Rezepte dann nachgeladen.
+  die besten 10 mit allen Angaben, darunter `gesamt` und `pro_portion`). Listen werden höchstens alle 6 Stunden neu gelesen, neue Rezepte dann nachgeladen.
 * Auswahl `select.angebote_wunschliste_rezept_wahlen` und Knopf `button.angebote_wunschliste_rezept_auf_die_einkaufsliste`:
   Rezept wählen, Knopf drücken – die Zutaten kommen auf die Cookidoo-Einkaufsliste. Ist die Zutatenliste eingerichtet
   (siehe oben), holt die Integration die Zutaten im Angebot danach mit Preis in „Zusätzliche Einkäufe“.
 * Aktion `angebote_wunschliste.rezept_einkaufen` mit `rezept_id` (für Automationen).
 
-**Dashboard-Karte** (*Dashboard bearbeiten → Karte hinzufügen → Manuell*), dazu eine Karte mit der Auswahl und dem Knopf:
+**Dashboard-Karte** (*Dashboard bearbeiten → Karte hinzufügen → Manuell*, alles einfügen): oben die Übersicht als
+Tabelle (Angebote, an der Kasse, Gesamtkosten, pro Portion), darunter zum Aufklappen die fünf besten Rezepte mit jeder
+Zutat, darunter Auswahl und Knopf „Rezept auf die Einkaufsliste“.
 
 ```yaml
-type: markdown
-title: Rezeptvorschläge der Woche
-content: >
-  {% set rs = state_attr('sensor.angebote_wunschliste_rezeptvorschlage', 'rezepte') or [] %}
-  {% for r in rs %}
-  ### [{{ r.name }}]({{ r.link }})
-  **{{ r.im_angebot }} von {{ r.zutaten }} Zutaten im Angebot** · an der Kasse {{ r.summe }} € · fürs Rezept {% if r.anteilig_geschaetzt %}ca. {% endif %}{{ r.anteilig }} €{% if r.ersparnis %} · gespart ca. {{ r.ersparnis }} €{% endif %}{% if r.zeit %} · {{ r.zeit }} min{% endif %}
+type: vertical-stack
+cards:
+  - type: markdown
+    title: Rezeptideen der Woche
+    content: |
+      {%- set s = 'sensor.angebote_wunschliste_rezeptvorschlage' -%}
+      {%- set rs = state_attr(s, 'rezepte') or [] -%}
+      {%- if state_attr(s, 'rezepte_werden_geladen') %}
+      <ha-alert alert-type="info">Rezepte werden aus Cookidoo geladen …</ha-alert>
+      {%- endif %}
+      {%- if state_attr(s, 'fehler') %}
+      <ha-alert alert-type="warning">{{ state_attr(s, 'fehler') }}</ha-alert>
+      {%- endif %}
+      {%- if rs %}
 
-  {% for a in r.angebote %}- {{ a.zutat }}{% if a.menge %} ({{ a.menge }}){% endif %}: {{ a.text }}
-  {% endfor %}{% if r.ohne_angebot %}*ohne Angebot: {{ r.ohne_angebot | join(', ') }}*{% endif %}
+      | | Rezept | Angebote | Kasse | gesamt | Portion |
+      |:-:|:--|:-:|--:|--:|--:|
+      {%- for r in rs %}
+      | {{ loop.index }} | [{{ r.name }}]({{ r.link }}) | {{ r.im_angebot }}/{{ r.zutaten }} | {{ r.summe }} € | {{ '' if r.gesamt_vollstaendig else 'ca. ' }}{{ r.gesamt }} € | {{ (r.pro_portion ~ ' €') if r.pro_portion else '–' }} |
+      {%- endfor %}
 
-  {% else %}Keine Rezepte mit Zutaten im Angebot.{% endfor %}
-```
+      <small>Kasse: Angebote dieser Woche, ganze Packungen. gesamt: fürs Rezept anteilig, Zutaten ohne Angebot zum
+      üblichen Prospektpreis; „ca.“, wenn Mengen oder Preise fehlen.</small>
+      {%- for r in rs[:5] %}
 
-```yaml
-type: entities
-entities:
-  - select.angebote_wunschliste_rezept_wahlen
-  - button.angebote_wunschliste_rezept_auf_die_einkaufsliste
+      <details><summary><b>{{ r.name }}</b> · {{ r.im_angebot }} von {{ r.zutaten }} im Angebot{% if r.ersparnis %} · {{ r.ersparnis }} € gespart{% endif %}{% if r.zeit %} · {{ r.zeit }} min{% endif %}</summary>
+
+      {% for a in r.angebote -%}
+      - **{{ a.zutat }}** {{ a.menge }}: {{ a.text }}{% if a.anteilig %} (fürs Rezept {{ a.anteilig }} €){% endif %}
+      {% endfor -%}
+      {% for p in r.richtpreise -%}
+      - {{ p.zutat }} {{ p.menge }}: ca. {{ p.preis }} € ({{ p.quelle }})
+      {% endfor -%}
+      {% if r.ohne_preis %}- ohne Preis: {{ r.ohne_preis | join(', ') }}{% endif %}
+
+      </details>
+      {%- endfor %}
+      {%- else %}
+      Keine Rezepte mit Zutaten im Angebot.
+      {%- endif %}
+  - type: entities
+    entities:
+      - entity: select.angebote_wunschliste_rezept_wahlen
+        name: Rezept
+      - entity: button.angebote_wunschliste_rezept_auf_die_einkaufsliste
+        name: Auf die Einkaufsliste
 ```
 
 ## Voraussetzungen

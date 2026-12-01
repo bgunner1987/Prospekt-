@@ -1,5 +1,5 @@
 {
-  "algorithm_sha256": "a5bd23bac971bfbe5ce2b144627e1d9a8c213f7eab54ef207d50d1e000da79cc",
+  "algorithm_sha256": "49c68c5f390574e51333ad90d61d9efb4986ec7e0548033fa092af1b5ff29270",
   "execution": {
     "overnight_authorized": true,
     "paperless_windows": [
@@ -13,11 +13,11 @@
     "angebote/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "angebote/bildpruefung.py": "7d9d3cdc49e984cee64cc8649671bd3e4bad885c1f1a3e8499543712459b543b",
     "angebote/einkauf/__init__.py": "6432ae1cacff07701516ef19cbb5e4fe88b6516a6e65c21031b3b8c24e11ab14",
-    "angebote/einkauf/abgleich.py": "47e1493071701c7977740d36d2f3381a8e14ff57ffe5b69c3642ebcc348f6627",
+    "angebote/einkauf/abgleich.py": "e8f59de664295f7163333b9f2176f6b7edc5aee1ddc2ea99071dd18c487be0ce",
     "angebote/einkauf/angebotsdatei.py": "f81c6b06f974aa5f5f282b547d80a0bcda06c92dfadacdca885eee7893d87770",
     "angebote/messlauf.py": "82b58cecf8d5ff7908972456bae60d469de5fad039dc70adf6f355d3c45858ae",
     "angebote/pdfleser.py": "308df253d2775fcadfff020d0b5756af3b50b73a8fc8493fa2ff0143c3df3387",
-    "angebote/preisverlauf.py": "45d066f5f8bc6403cf24e0e30e5731145320700cb1df5ce9c1730ec7d7d8df83",
+    "angebote/preisverlauf.py": "382437c8754cbcd115ae0286649c698421fd954a695fb43fabb7e25ac5e2c331",
     "angebote/rig.py": "1a3e9d4183a3ee6dbac4d36e074cf58dc772c969766121be898a377b63128278",
     "angebote/wochentabelle.py": "1e0a6bf3b3923f3a951ed00c742e9d60c586d22474058e42c597e4840ccf33bd",
     "autonomy/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -42,9 +42,9 @@
     "beschaffung/portale.py": "b27460aaa8582ae6bda194d6ab2cf1ee37cc21bca0222dc02dc64aac25fbfde1",
     "beschaffung/woche.py": "be854cf2bdbb6326bf35e9532fb06fb1978cb6ca5a5fa887736e97d6f7c233b2",
     "beschaffung/zeitplan.py": "f26197b71bb564454241bc1eaae7854636f4415580ab3d9c1ba5e3d01a30609d",
-    "build.py": "0c3177258280872ae06792fbe2d7af5905aa9b9f65b14ac4d34d62193f9c9c27",
+    "build.py": "6058d01179b2ccfcf029a0cc04049edcb47be25ba7dac10fa82d20b85a241258",
     "client.py": "6dd1589ad759ae8cc40df76f5295a2261f4fb938bd0af7121ff3def1d36ccafa",
-    "core/server.py": "71cbb6553fa704fb6bfea39fc5f57373452b6fc0d7640cd3cba81a1acf6f5875",
+    "core/server.py": "a928c4db03149f04fa6055e88a757cf9c5c497c975b3fdbf5834dca09f2069c6",
     "datenbank.py": "5be53f97e1b0046a72ffbbee24d1fb2235612af6f46d17a5c567694e5d24f85e",
     "fresh.py": "b8ae0b89fd0dbec723757ea2cfeae58e7ccc9bd7913f56f66a89fb352781c841",
     "jetson/base_worker.py": "a5606064fa84b95820e30b2dd2a00b95c4e4159f92dba48d6ece22a3c202ff9b",
@@ -91,13 +91,13 @@
     "tests/test_multimodal.py": "eac7dd28ca4862ea81075e9152ed494f9ab87d73e1fcd662ae667628381f9674",
     "tests/test_night.py": "7c3f12138c4d096782c846019590b606cfb7dbcc183b26f54b9414f4a93bf722",
     "tests/test_pdfleser.py": "fb772061e81080d9039fbe47a2d716016681b0e07e586d4ce76e0e471e486997",
-    "tests/test_preisverlauf.py": "a10c012bf4c1eeed1f0fc2d20faed61b899f08d9f30853619a6791861ace94da",
+    "tests/test_preisverlauf.py": "b8463e3d89151aa7e37bf3a72f22d37a4f08779ac17d3cb6370e97abda9439c6",
     "tests/test_quellen.py": "41144463703cd477c43e98c67ab4cc891c72dc72c8e1870714c1d8d42ffcd68b",
     "tests/test_retry.py": "922556964801df4244181d2950061daba99d866f353912d2e9a7ed2daaf17598",
     "tests/test_rig.py": "50a1f66fd436180e22374f28db764cb846546fb9aa982ce5ad3f8a24332607a6",
     "tests/test_variants.py": "5dc7ef495d171f4ea63274d41136d7d4d3ff1aaf505184810cbd62d18c88d31f",
     "tests/test_wochenlauf.py": "9347b2f44efa977de45782d08f54d1f5f2844c8d7e652db25e0b151305db9cd2",
-    "util.py": "922af3ccb56ac9b78648410215eae30dab827fd44693b43be9d9b835452d84db"
+    "util.py": "0357336d7913ab41a7fedb87c8230e61e4b758a707024d34cf9e2d3ae26c7f88"
   },
   "models": {
     "gemma4:e2b-it-qat": "07ea59a474013479c8b6b802bef095c40e964a1d776ba02f264c0e30e1aede0c",

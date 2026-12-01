@@ -62,6 +62,21 @@ class Bewertung(unittest.TestCase):
         out = rezepte.bewerten([rezept('r6', 'Sahnesoße', ('Sahne', '1 Becher'))], self.aktuell, HEUTE)
         self.assertEqual((out[0]['summe'], out[0]['anteilig'], out[0]['anteilig_geschaetzt']), ('0,69', '0,69', True))
 
+    def test_total_and_per_portion_with_reference_prices(self):
+        preise = rezepte.preisliste_lesen(('\ufeffBegriff;Einheit;Normalpreis €/Einheit;Angebotspreis typisch €/Einheit;'
+                                           'Angebot günstigst €/Einheit;Angebote;zuletzt\nNudeln;kg;3,78;2,58;1,18;5;2026-KW49\n'
+                                           'Zucker;kg;2,98;;2,58;2;2026-KW48\n').encode('utf-8-sig'))
+        liste = [rezept('r7', 'Nudelauflauf', ('Butter', '50 g'), ('Nudeln', '500 g'), ('Zucker', '1 Prise'),
+                        ('Muskat', '1 Prise'))]
+        z = rezepte.bewerten(liste, self.aktuell, HEUTE, preise=preise)[0]
+        self.assertEqual(z['richtpreise'], [{'zutat': 'Nudeln', 'menge': '500 g', 'preis': '1,29',
+                                             'quelle': 'Prospektpreis (5 Angebote)'}])       # typischer Angebotspreis
+        self.assertEqual(z['ohne_preis'], ['Zucker', 'Muskat'])                          # „1 Prise“: keine Menge in g
+        self.assertEqual((z['anteilig'], z['gesamt'], z['pro_portion']), ('0,44', '1,73', '0,43'))
+        self.assertFalse(z['gesamt_vollstaendig'])
+        ohne = rezepte.bewerten(liste, self.aktuell, HEUTE)[0]                             # ohne Preisliste
+        self.assertEqual((ohne['gesamt'], ohne['richtpreise']), ('0,44', []))
+
     def test_quantities(self):
         self.assertEqual(rezepte.menge_lesen('600 g'), (0.6, 'kg'))
         self.assertEqual(rezepte.menge_lesen('1 - 2 l'), (2, 'l'))

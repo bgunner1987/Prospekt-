@@ -1,9 +1,9 @@
 {
  "software": "Angebotsfinder",
- "version": "0.9.14",
+ "version": "0.9.15",
  "date": "2026-11-29",
  "validation": "automated_checks_required_before_delivery",
- "test_count": 324,
+ "test_count": 341,
  "tests_command": "python3 -W ignore::DeprecationWarning -B -m unittest discover -s tests -q",
  "previous_version_tests_passing": true,
  "recorded_real_pages_anchor_oracle": "35/35 (sechs echte Altseiten PENNY/REWE/EDEKA)",

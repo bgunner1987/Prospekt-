@@ -14,7 +14,7 @@ from __future__ import annotations
 import math
 import re
 
-from . import abgleich, logik
+from . import abgleich, angebotsdatei, logik
 
 VORRAT_STANDARD = 'Wasser, Salz, Pfeffer, Eiswürfel'
 ANZAHL = 10  # so viele Rezepte stehen im Sensor
@@ -75,11 +75,45 @@ def kosten(menge, angebot, preis):
     return packungen, packungen * preis, round(gp * bedarf * preis / angebot.preis_cent)
 
 
-def bewerten(rezepte, aktuell, heute, wb=None, anzahl=ANZAHL, vorrat=None):
+def preisliste_lesen(raw):
+    """preisliste.csv vom Angebotsfinder (Richtpreise je Begriff aus den Prospekten vergangener Wochen) ->
+    {begriff: {'einheit': 'kg'|'l', 'normal': Cent|None, 'angebot': Cent|None}}."""
+    import csv
+    import io
+    text = (raw.decode('utf-8-sig') if isinstance(raw, bytes) else raw).lstrip('\ufeff')
+    out = {}
+    for z in csv.DictReader(io.StringIO(text), delimiter=';'):
+        cent = lambda k: angebotsdatei.euro_cent(z.get(k) or '')  # noqa: E731
+        if z.get('Begriff') and z.get('Einheit') in ('kg', 'l'):
+            out[z['Begriff']] = {'einheit': z['Einheit'], 'normal': cent('Normalpreis €/Einheit'),
+                                 'angebot': cent('Angebotspreis typisch €/Einheit'),
+                                 'anzahl': int(z['Angebote']) if (z.get('Angebote') or '').isdigit() else None}
+    return out
+
+
+def richtpreis(name, menge, preise, wb):
+    """(Cent, Quelle) für eine Zutat ohne Angebot aus der Preisliste, oder None (Begriff unbekannt, keine Menge in
+    g/kg/ml/l, kein Preis)."""
+    if not preise:
+        return None
+    eintrag = preise.get(abgleich.suche_bauen(name, wb).begriff or '')
+    m = menge_lesen(menge)
+    if not eintrag or not m:
+        return None
+    # typischer Angebots-Grundpreis aus den Prospekten der letzten Wochen: so kauft ihr meist ein; die Normalpreise
+    # in Prospekten sind oft Markenpreise und läge zu hoch
+    cent = eintrag.get('angebot') or eintrag.get('normal')
+    if not cent:
+        return None
+    return round(cent * m[0]), f"Prospektpreis ({eintrag.get('anzahl') or '?'} Angebote)"
+
+
+def bewerten(rezepte, aktuell, heute, wb=None, anzahl=ANZAHL, vorrat=None, preise=None):
     """rezepte: [{'id', 'name', 'link', 'portionen', 'zeit', 'zutaten': [{'name', 'menge'}]}]
     Liefert die Rezepte mit Angebotszutaten, bestes zuerst: meiste Zutaten im Angebot, dann größter Anteil, dann
     größte Ersparnis. Je Rezept: 'summe' (an der Kasse: ganze Packungen) und 'anteilig' (nur die Rezeptmenge, über
-    den Grundpreis; wo das nicht geht, zählt die Packung – dann 'anteilig_geschaetzt')."""
+    den Grundpreis; wo das nicht geht, zählt die Packung – dann 'anteilig_geschaetzt'). Mit preise (preisliste.csv):
+    'gesamt' = anteilig + Richtpreise der Zutaten ohne Angebot, 'pro_portion', 'ohne_preis' (fehlt in der Rechnung)."""
     wb = wb or abgleich.Woerterbuch.laden()
     vorrat = vorrat_lesen(VORRAT_STANDARD) if vorrat is None else vorrat
     index = logik.haendler_index(aktuell)
@@ -87,6 +121,7 @@ def bewerten(rezepte, aktuell, heute, wb=None, anzahl=ANZAHL, vorrat=None):
     cache, ergebnis, merk = {}, [], {}
     for r in rezepte:
         angebote, ohne, summe, anteilig, ersparnis, n, geschaetzt = [], [], 0, 0, 0, 0, False
+        richt, ohne_preis, rest = [], [], 0
         for z in r.get('zutaten', []):
             name = zutat_name(z.get('name'))
             if not name or ist_vorrat(name, vorrat):
@@ -97,6 +132,12 @@ def bewerten(rezepte, aktuell, heute, wb=None, anzahl=ANZAHL, vorrat=None):
             vorschlaege = merk[name]
             if not vorschlaege:
                 ohne.append(name)
+                r_preis = richtpreis(name, z.get('menge'), preise, wb)
+                if r_preis:
+                    rest += r_preis[0]
+                    richt.append({'zutat': name, 'menge': z.get('menge') or '', 'preis': _euro(r_preis[0]), 'quelle': r_preis[1]})
+                else:
+                    ohne_preis.append(name)
                 continue
             v = vorschlaege[0]
             a = je_schluessel.get(v.angebot_schluessel)
@@ -117,6 +158,9 @@ def bewerten(rezepte, aktuell, heute, wb=None, anzahl=ANZAHL, vorrat=None):
                          'anteil': round(len(angebote) / n, 2) if n else 0, 'summe': _euro(summe),
                          'anteilig': _euro(anteilig), 'anteilig_geschaetzt': geschaetzt,
                          'ersparnis': _euro(ersparnis) if ersparnis else None, 'angebote': angebote, 'ohne_angebot': ohne,
+                         'gesamt': _euro(anteilig + rest), 'gesamt_vollstaendig': not geschaetzt and not ohne_preis,
+                         'pro_portion': _euro(round((anteilig + rest) / r['portionen'])) if r.get('portionen') else None,
+                         'richtpreise': richt, 'ohne_preis': ohne_preis,
                          '_rang': (-len(angebote), -(len(angebote) / n if n else 0), -ersparnis, r['name'])})
     ergebnis.sort(key=lambda x: x['_rang'])
     for x in ergebnis:
