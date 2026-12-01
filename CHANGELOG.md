@@ -1,3 +1,19 @@
+# Änderungen 0.9.13 → 0.9.14
+
+* **Wochenlauf sonntags für die kommende Woche** (Wunsch: REWE veröffentlicht bis Samstagabend, sonntags früh liegen
+  alle Prospekte vor): crontab sonntags stündlich 07:30–21:30, Stichtag der kommende Montag. Abgelaufene Prospekte
+  zählen nie (ein Händler ohne neuen Prospekt fehlt, statt mit der Vorwoche zu erscheinen). Erscheint im Laufe des
+  Sonntags noch ein Prospekt für die Woche, wird neu ausgewertet; Rig-Antworten und Suchbegriffe kommen dabei aus dem
+  Speicher. Ohne Prospekt für die neue Woche startet nichts (der Lauf der Vorwoche bleibt stehen).
+* **Keine Seitenbilder mehr für die Textebene:** Bisher renderte jeder Lauf alle ausgewählten Seiten als Bild und
+  Einzel-PDF („Neue Seite rendern · 37/400“), obwohl die Angebotstabelle direkt aus der PDF-Textebene liest. Gerendert
+  wird nur noch, wenn wirklich der OCR-Weg für reine Bildprospekte gebraucht wird.
+* **Neues Paket ohne neuen Abruf:** War die Woche fertig aus der Textebene ausgewertet, wertet ein neues Programmpaket
+  dieselben Prospektseiten mit dem neuen Programm aus (Sekunden) statt neu abzurufen und auszuwählen. Rig-Antworten
+  und Suchbegriffe kommen aus dem Speicher.
+* Der Wochenlauf aus der crontab wartet nie auf Uploads und startet nie den OCR-/Jetson-Weg (niemand am Terminal);
+  er versucht es eine Stunde später erneut.
+
 # Änderungen 0.9.12 → 0.9.13
 
 * **Wochenlauf ohne Startblock:** Die crontab des Pi startet montags ab 07:30 die Auswertung der ganzen Woche (alle

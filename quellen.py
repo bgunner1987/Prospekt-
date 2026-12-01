@@ -854,11 +854,28 @@ def prefer_week(pages, today):
             and (rank(p) != 1 or (p.get("valid_from") or "") == nearest[p["retailer"]])]
 
 
-def prepare_weekly_sources(code_root, state, progress=None, fetch=None, engine_factory=None):
+def target_pages(pages, today, only_valid=False):
+    """Seiten der passenden Prospektwoche (prefer_week). only_valid (Wochenlauf, 0.9.14): abgelaufene Prospekte nie –
+    sonst stünde sonntags für einen Händler ohne neuen Prospekt noch die Vorwoche in der Tabelle."""
+    if only_valid:
+        pages = [p for p in pages if (p.get("valid_to") or "9999") >= today]
+    return prefer_week(pages, today) if pages else []
+
+
+def zielprospekte(state, today, fitz=None):
+    """Prüfsummen der Prospekte, die für den Stichtag (Wochenlauf: Montag der Zielwoche) gelten."""
+    job = _week_pages(Path(state), fitz)
+    return sorted({p["pdf_sha256"] for p in target_pages(job["seiten"], today, True)}) if job else []
+
+
+def prepare_weekly_sources(code_root, state, progress=None, fetch=None, engine_factory=None, render=True):
     """Ruft aktuelle Prospekte selbst ab, wählt Seiten aus und friert die Auswahl ein.
 
     Liefert dasselbe Format wie prepare_sources oder None, wenn kein Abruf eine
     verwendbare neue Seite ergab (dann greift der bisherige Rückfallweg).
+    render=False (0.9.14): Seitenbilder nicht rendern – die Angebotstabelle liest die PDF-Textebene direkt; Bilder braucht
+    nur der OCR-Weg für reine Bildprospekte (dann erneut mit render=True aufrufen).
+    AF_ABRUF_ERLEDIGT=1: der Wochenlauf hat gerade abgerufen; dessen Ergebnis wird verwendet statt neu abzurufen.
     """
     code_root, state = Path(code_root).resolve(), Path(state).resolve()
     plan = _load_weekly(state)
@@ -868,6 +885,8 @@ def prepare_weekly_sources(code_root, state, progress=None, fetch=None, engine_f
         sys.path.insert(0, str(code_root))
         from beschaffung import woche
         config = woche.load_config(state, code_root / "beschaffung" / "quellen.json")
+        if fetch is None and os.environ.get("AF_ABRUF_ERLEDIGT") == "1":
+            fetch = lambda st, log=None: _json(Path(st) / "archiv" / "letzter-abruf.json", {}) or {}  # noqa: E731
         _emit(progress, "Aktuelle Prospekte der Händler selbstständig abrufen")
         report = (fetch or woche.run)(state, log=lambda text: _emit(progress, text))
         fitz_density = _fitz(code_root, state, progress)
@@ -877,7 +896,10 @@ def prepare_weekly_sources(code_root, state, progress=None, fetch=None, engine_f
                   weekly_fetch={r: e["status"] for r, e in report.get("haendler", {}).items()})
             return None
         today = (os.environ.get("AF_HEUTE") or datetime.date.today().isoformat())[:10]
-        job = dict(job, seiten=prefer_week(job["seiten"], today))
+        job = dict(job, seiten=target_pages(job["seiten"], today, os.environ.get("AF_WOCHENLAUF") == "1"))
+        if not job["seiten"]:
+            _emit(progress, "Noch kein Prospekt für die Woche ab " + today)
+            return None
         used = {(p["pdf_sha256"], p["pdf_page_1based"]) for p in _json(state / "verwendete-seiten.json", [])}
         choice = selection_choice(config)
         if choice.get("modus") == "alle":
@@ -910,6 +932,10 @@ def prepare_weekly_sources(code_root, state, progress=None, fetch=None, engine_f
         plan["plan_id"] = _selected_digest(plan)
         _atomic(state / "selected-sources-plan.json", plan)
         _emit(progress, f"{len(pages)} neue Seiten von {len(plan['retailers'])} Händlern ausgewählt und eingefroren", done=0, total=len(pages))
+    if not render:
+        return {"pages": [], "unrendered": True, "plan_id": plan["plan_id"], "mode": "weekly_download",
+                "selected_plan_path": str(state / "selected-sources-plan.json"),
+                "source_inventory": {"job_id": plan["job_id"], "week": plan["week"]}}
     fitz = _fitz(code_root, state, progress)
     output = state / "work/inputs"
     output.mkdir(parents=True, exist_ok=True)

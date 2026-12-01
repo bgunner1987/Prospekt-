@@ -388,19 +388,44 @@ def _suchbegriffe(rig,say):
         return ' Suchbegriffe nicht ergänzt: '+str(exc)[:120]
 
 
-def weekly_run():
-    """Wochenlauf (crontab, montags stündlich 07:30–21:30): die ganze Woche neu auswerten, Bildprüfung und Suchbegriffe
-    auf dem Rig. Ohne Terminal und ohne Jetson-Passwort, deshalb ohne Jetson-Weg (der Jetson macht tagsüber Spracherkennung).
-    Ist die Woche ausgewertet und vom Rig geprüft, tut ein weiterer Versuch nichts; fehlt nur die Bildprüfung (Rig war
-    aus), wird sie nachgeholt."""
+def target_monday(today):
+    """Stichtag des Wochenlaufs: samstags und sonntags der kommende Montag (Prospekte der nächsten Woche), sonst heute."""
     import datetime
-    os.environ['AF_ALLE_SEITEN']='1';os.environ['AF_OHNE_JETSON']='1'
-    week=datetime.date.today().strftime('%G-KW%V');now=time.strftime('%d.%m. %H:%M')
-    state=weekly_state(STATE,week)
+    return today+datetime.timedelta(days=7-today.weekday()) if today.weekday()>=5 else today
+
+
+def weekly_run():
+    """Wochenlauf (crontab, Standard sonntags stündlich 07:30–21:30): die Prospekte der kommenden Woche abrufen, alle Seiten
+    auswerten, Bildprüfung und Suchbegriffe auf dem Rig. Ohne Terminal und ohne Jetson (tagsüber Spracherkennung).
+    Ist die Woche ausgewertet und vom Rig geprüft, tut ein weiterer Versuch nichts; fehlt nur die Bildprüfung (Rig war
+    aus), wird sie nachgeholt; erscheint später noch ein Prospekt für die Woche (Nachzügler), wird neu ausgewertet –
+    gespeicherte Rig-Antworten und Suchbegriffe werden dabei wiederverwendet."""
+    import datetime
+    monday=target_monday(datetime.date.today());week=monday.strftime('%G-KW%V')
+    os.environ.update(AF_ALLE_SEITEN='1',AF_OHNE_JETSON='1',AF_WOCHENLAUF='1',AF_HEUTE=monday.isoformat())
+    now=time.strftime('%d.%m. %H:%M')
+    try:
+        from beschaffung import woche
+        from quellen import _fitz,zielprospekte
+        report=woche.run(STATE,log=lambda text:None)  # bekannte Prospekte werden erkannt, nicht neu ausgewertet
+        os.environ['AF_ABRUF_ERLEDIGT']='1'
+        pdfs=zielprospekte(STATE,monday.isoformat(),_fitz(ROOT,STATE,progress))
+        print(now+' Wochenlauf '+week+': Abruf '+str(report.get('neue_seiten',0))+' neue Seiten, '+str(len(pdfs))+
+              ' Prospekte gelten ab '+monday.strftime('%d.%m.'),flush=True)
+    except Exception as exc:
+        print(now+' Wochenlauf '+week+': Abruf fehlgeschlagen ('+str(exc)[:200]+'), neuer Versuch in einer Stunde.',flush=True)
+        return 'abruf_fehler'
+    if not pdfs:
+        print(now+' Wochenlauf '+week+': noch kein Prospekt für diese Woche, neuer Versuch in einer Stunde.',flush=True)
+        return 'warten'
+    state=weekly_state(STATE,week,pdfs)
     if state=='fertig':
         print(now+' Wochenlauf: '+week+' ist ausgewertet und vom Rig geprüft.',flush=True);return state
     if state=='neu':
-        print(now+' Wochenlauf '+week+': ganze Woche neu auswerten.',flush=True)
+        known=set((read(STATE/'wochenlauf.json',{}) or {}).get('pdfs') or []) if (read(STATE/'wochenlauf.json',{}) or {}).get('woche')==week else set()
+        print(now+' Wochenlauf '+week+': '+('weitere Prospekte erschienen, Woche neu auswerten' if known else 'ganze Woche auswerten')+
+              ' (gespeicherte Rig-Antworten werden wiederverwendet).',flush=True)
+        atomic(STATE/'wochenlauf.json',{'woche':week,'stichtag':monday.isoformat(),'pdfs':pdfs,'zeit':time.time()})
         atomic(STATE/'neue-auswahl-angefordert',{'angefordert':time.time(),'grund':'Wochenlauf '+week})
     else:
         print(now+' Wochenlauf '+week+': Tabelle steht, Bildprüfung auf dem Rig nachholen.',flush=True)
@@ -408,11 +433,15 @@ def weekly_run():
     return state
 
 
-def weekly_state(state,week):
-    """'fertig' (Woche ganz ausgewertet und geprüft), 'pruefen' (ausgewertet, Bildprüfung fehlt) oder 'neu'."""
+def weekly_state(state,week,pdfs):
+    """'fertig' (Woche ganz ausgewertet und geprüft), 'pruefen' (ausgewertet, Bildprüfung fehlt) oder 'neu' (noch nicht
+    ausgewertet, oder seitdem ist ein weiterer Prospekt für die Woche erschienen)."""
     plan=read(state/'selected-sources-plan.json',{}) or {}
     done=read(state/'complete.json',{}) or {}
-    if not done or plan.get('week')!=week or plan.get('selection_method')!='alle' or done.get('version')!=VERSION:
+    last=read(state/'wochenlauf.json',{}) or {}
+    if not done or last.get('woche')!=week or plan.get('selection_method')!='alle' or done.get('version')!=VERSION:
+        return 'neu'
+    if set(pdfs)-set(last.get('pdfs') or []):
         return 'neu'
     return 'fertig' if done.get('bildpruefung') else 'pruefen'
 
@@ -459,6 +488,22 @@ def week_table(url):
     return True
 
 
+def new_package_run():
+    """Ein neues Programmpaket setzt nie den Lauf eines anderen fort (sonst zeigt es alte Ergebnisse). 0.9.14: War die
+    Woche fertig aus der Textebene ausgewertet, wertet es aber dieselben Seiten neu aus (Sekunden) statt neu abzurufen
+    und auszuwählen; Rig-Antworten und Suchbegriffe kommen aus dem Speicher. Liefert (Archivordner, wiederverwendet)."""
+    from laufwechsel import archive_run
+    same=(read(STATE/'complete.json',{}) or {}).get('modus')=='pdf_textebene' and \
+        (read(STATE/'selected-sources-plan.json',{}) or {}).get('mode')=='weekly_download'
+    moved=archive_run(STATE,reason='Neues Programmpaket '+RELEASE,force=True,mark_used=(STATE/'complete.json').is_file(),
+                      release_unfinished=True)
+    if same and (moved/'selected-sources-plan.json').is_file() and not (STATE/'selected-sources-plan.json').exists():
+        import shutil
+        shutil.copy2(moved/'selected-sources-plan.json',STATE/'selected-sources-plan.json')
+        return moved,True
+    return moved,False
+
+
 def main():
     if os.geteuid()==0:raise RuntimeError('Auf dem Server-Pi als user ohne sudo starten')
     register(STATE,'client')
@@ -471,10 +516,14 @@ def main():
     elif foreign_run(STATE,RELEASE,code):
         # Ein neues Programmpaket setzt nie den Lauf eines anderen Pakets fort (sonst zeigt es alte Seiten und Ergebnisse).
         # Abgeschlossene Läufe sperren ihre Seiten (Ergebnis steht in der Datenbank); abgebrochene geben sie frei.
-        moved=archive_run(STATE,reason='Neues Programmpaket '+RELEASE,force=True,mark_used=(STATE/'complete.json').is_file(),
-                          release_unfinished=True)
-        print('NEUES PROGRAMMPAKET '+RELEASE+': Lauf des vorherigen Pakets archiviert unter '+str(moved),flush=True)
-        progress('Neues Programmpaket '+RELEASE+' · Prospekte werden neu abgerufen und ausgewählt',state='starting')
+        moved,reused=new_package_run()
+        if reused:
+            print('NEUES PROGRAMMPAKET '+RELEASE+': dieselben Prospektseiten werden mit dem neuen Programm ausgewertet (kein neuer '
+                  'Abruf, gespeicherte Rig-Antworten werden wiederverwendet). Vorheriger Lauf: '+str(moved),flush=True)
+            progress('Neues Programmpaket '+RELEASE+' · dieselben Seiten werden neu ausgewertet',state='starting')
+        else:
+            print('NEUES PROGRAMMPAKET '+RELEASE+': Lauf des vorherigen Pakets archiviert unter '+str(moved),flush=True)
+            progress('Neues Programmpaket '+RELEASE+' · Prospekte werden neu abgerufen und ausgewählt',state='starting')
     claim_run(STATE,RELEASE,code)
     (STATE/'fehler.json').unlink(missing_ok=True)  # Fehler eines früheren Startversuchs (steckt in dessen Kurzdiagnose)
     if not read(STATE/'complete.json'):
@@ -518,14 +567,23 @@ def main():
             # 0.6.0: zuerst selbstständiger Abruf aktueller Prospekte; nur wenn dieser
             # keine verwendbare neue Seite liefert, greift der bisherige Archivweg.
             sources=None
-            try:sources=prepare_weekly_sources(ROOT,STATE,progress)
+            weekly=os.environ.get('AF_WOCHENLAUF')=='1'
+            try:sources=prepare_weekly_sources(ROOT,STATE,progress,render=False)
             except Exception as exc:
                 atomic(STATE/'weekly-error.json',{'error':str(exc)[:1500],'time':time.time()})
                 print('Wochenabruf nicht möglich: '+str(exc)[:300],flush=True)
+            if sources is None and weekly:
+                # Wochenlauf aus der crontab: nie auf Uploads warten (niemand am Terminal); nächster Versuch in einer Stunde
+                progress('Wochenlauf: keine Prospekte für die Woche gefunden · neuer Versuch in einer Stunde',state='complete')
+                print('WOCHENLAUF: keine auswertbaren Prospekte für die Woche, neuer Versuch in einer Stunde.',flush=True);return
             if sources is None:sources=prepare_sources(ROOT,STATE,progress)
             # 0.8.0: Angebotstabelle zuerst aus der exakten Textebene. Haben alle Seiten Text, ist der Lauf damit fertig;
-            # die langsame Bild-OCR läuft nur noch für reine Bildprospekte.
+            # die langsame Bild-OCR läuft nur noch für reine Bildprospekte. 0.9.14: Seitenbilder erst rendern, wenn
+            # dieser Weg wirklich gebraucht wird.
             if sources.get('mode')=='weekly_download' and week_table(url):return
+            if weekly:
+                print('WOCHENLAUF: Angebotstabelle nicht erstellt (Einzelheiten auf der Fortschrittsseite).',flush=True);return
+            if sources.get('unrendered'):sources=prepare_weekly_sources(ROOT,STATE,progress)
             prepare_observations(ROOT,STATE,sources['pages'],progress)
             plan=dict(read(ROOT/'testplan.json'),pages=sources['pages'],execution={'overnight_authorized':True,'paperless_windows':[{'start':'01:55','end':'04:15'}]})
             plan['source_selection']={'mode':sources.get('mode','fixed_original_sources'),'plan_id':sources['plan_id']}
@@ -536,6 +594,7 @@ def main():
             # Seiten gelten erst als verwendet, wenn der Lauf abgeschlossen oder eine Neuauswahl angefordert ist
             # (laufwechsel.archive_run). Ein abgebrochener Lauf sperrt seine Seiten nicht.
         except SourceUnavailable as exc:
+            if os.environ.get('AF_WOCHENLAUF')=='1':raise  # crontab: niemand lädt etwas hoch, nicht ewig warten
             progress('Vollständige Originalprospekte noch nicht gefunden. Die Webansicht zeigt fehlende Quellen und nimmt PDF/ZIP-Uploads an.',state='waiting_for_sources',details=exc.details)
             print('QUELLEN FEHLEN: '+str(exc)+'. Fortschrittsseite öffnen; Quellen können dort hochgeladen werden.',flush=True)
             while not (STATE/'sources-changed').exists():time.sleep(2)

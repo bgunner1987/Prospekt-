@@ -1,4 +1,5 @@
 """0.9.13: Wochenlauf aus der crontab (montags, ganze Woche, Bildprüfung und Suchbegriffe auf dem Rig)."""
+import contextlib
 import json
 import sys
 import tempfile
@@ -14,11 +15,11 @@ class Zeitplan(unittest.TestCase):
     def test_cron_line_for_weekly_run_with_hourly_retries_and_state(self):
         from beschaffung import zeitplan
         plan = json.loads((ROOT / 'beschaffung' / 'quellen.json').read_text())['zeitplan']
-        self.assertEqual(plan['wochenlauf'], 'Mo 07:30-21:30')
+        self.assertEqual(plan['wochenlauf'], 'So 07:30-21:30')
         lines = zeitplan.lines_for(ROOT, '/home/user/zustand', plan, python='/usr/bin/python3')
         self.assertEqual(len(lines), 3)
         week = lines[-1]
-        self.assertTrue(week.startswith('30 7-21 * * 1 AF060_STATE=/home/user/zustand /usr/bin/python3 -I -B '), week)
+        self.assertTrue(week.startswith('30 7-21 * * 0 AF060_STATE=/home/user/zustand /usr/bin/python3 -I -B '), week)
         self.assertIn('client.py wochenlauf >> /home/user/zustand/wochenlauf.log 2>&1', week)
         self.assertTrue(all(line.endswith(zeitplan.MARK) for line in lines))       # wird beim nächsten Einrichten ersetzt
         self.assertEqual(zeitplan.wochenlauf_line(ROOT, '/z', 'So 08:15'), zeitplan.wochenlauf_line(ROOT, '/z', 'So 08:15'))
@@ -28,38 +29,107 @@ class Zeitplan(unittest.TestCase):
 
 
 class Wochenlauf(unittest.TestCase):
-    def test_state_decides_new_run_catch_up_or_nothing(self):
+    def test_sunday_targets_next_week(self):
+        import datetime
+        import client
+        self.assertEqual(client.target_monday(datetime.date(2026, 12, 6)), datetime.date(2026, 12, 7))   # Sonntag
+        self.assertEqual(client.target_monday(datetime.date(2026, 12, 5)), datetime.date(2026, 12, 7))   # Samstag
+        self.assertEqual(client.target_monday(datetime.date(2026, 12, 1)), datetime.date(2026, 12, 1))   # Dienstag: heute
+
+    def test_state_decides_new_run_catch_up_late_flyer_or_nothing(self):
         import client
         from autonomy.common import VERSION
         with tempfile.TemporaryDirectory() as tmp:
             state = Path(tmp)
-            self.assertEqual(client.weekly_state(state, '2026-KW49'), 'neu')
+            self.assertEqual(client.weekly_state(state, '2026-KW50', ['a']), 'neu')
+            (state / 'wochenlauf.json').write_text(json.dumps({'woche': '2026-KW50', 'pdfs': ['a', 'b']}))
             (state / 'selected-sources-plan.json').write_text(json.dumps({'week': '2026-KW49', 'selection_method': 'stichprobe'}))
             (state / 'complete.json').write_text(json.dumps({'version': VERSION}))
-            self.assertEqual(client.weekly_state(state, '2026-KW49'), 'neu')              # nur Stichprobe: ganze Woche fehlt
+            self.assertEqual(client.weekly_state(state, '2026-KW50', ['a', 'b']), 'neu')       # nur Stichprobe: ganze Woche fehlt
             (state / 'selected-sources-plan.json').write_text(json.dumps({'week': '2026-KW49', 'selection_method': 'alle'}))
-            self.assertEqual(client.weekly_state(state, '2026-KW49'), 'pruefen')          # Rig war aus: Bildprüfung nachholen
+            self.assertEqual(client.weekly_state(state, '2026-KW50', ['a', 'b']), 'pruefen')   # Rig war aus: nachholen
             (state / 'complete.json').write_text(json.dumps({'version': VERSION, 'bildpruefung': {'rig': True}}))
-            self.assertEqual(client.weekly_state(state, '2026-KW49'), 'fertig')
-            self.assertEqual(client.weekly_state(state, '2026-KW50'), 'neu')              # neue Woche
+            self.assertEqual(client.weekly_state(state, '2026-KW50', ['a', 'b']), 'fertig')
+            self.assertEqual(client.weekly_state(state, '2026-KW50', ['a', 'b', 'c']), 'neu')  # Nachzügler-Prospekt
+            self.assertEqual(client.weekly_state(state, '2026-KW51', ['a', 'b']), 'neu')       # neue Woche
+
+    def run_weekly(self, state, pdfs, weekly_state=None):
+        import os
+        import client
+        import quellen
+        from beschaffung import woche
+        patches = [unittest.mock.patch.object(client, 'STATE', state), unittest.mock.patch.object(client, 'main'),
+                   unittest.mock.patch.object(woche, 'run', return_value={'neue_seiten': 3}),
+                   unittest.mock.patch.object(quellen, 'zielprospekte', return_value=pdfs),
+                   unittest.mock.patch.object(quellen, '_fitz', return_value=None),
+                   unittest.mock.patch.dict(os.environ, {}, clear=False)]
+        if weekly_state:
+            patches.append(unittest.mock.patch.object(client, 'weekly_state', return_value=weekly_state))
+        with contextlib.ExitStack() as stack:
+            mocks = [stack.enter_context(p) for p in patches]
+            result = client.weekly_run()
+            return result, mocks[1], dict(os.environ)
 
     def test_weekly_run_requests_new_selection_without_jetson(self):
-        import os
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            result, main, env = self.run_weekly(state, ['a', 'b'])
+            self.assertEqual(result, 'neu')
+            main.assert_called_once()
+            self.assertTrue((state / 'neue-auswahl-angefordert').is_file())
+            self.assertEqual(json.loads((state / 'wochenlauf.json').read_text())['pdfs'], ['a', 'b'])
+            self.assertEqual((env['AF_ALLE_SEITEN'], env['AF_OHNE_JETSON'], env['AF_WOCHENLAUF'], env['AF_ABRUF_ERLEDIGT']),
+                             ('1', '1', '1', '1'))                                         # Jetson macht tagsüber Spracherkennung
+            result, main, _ = self.run_weekly(state, ['a', 'b'], weekly_state='fertig')
+            self.assertEqual(result, 'fertig')
+            main.assert_not_called()
+
+    def test_no_flyer_for_next_week_yet_starts_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            result, main, _ = self.run_weekly(state, [])
+            self.assertEqual(result, 'warten')
+            main.assert_not_called()
+            self.assertFalse((state / 'neue-auswahl-angefordert').exists())              # alter Lauf bleibt stehen
+
+    def test_expired_flyers_never_count_in_weekly_run(self):
+        import quellen
+        pages = [{'retailer': 'REWE', 'valid_from': '2026-11-30', 'valid_to': '2026-12-05', 'pdf_sha256': 'alt'},
+                 {'retailer': 'EDEKA', 'valid_from': '2026-11-30', 'valid_to': '2026-12-05', 'pdf_sha256': 'alt2'},
+                 {'retailer': 'EDEKA', 'valid_from': '2026-12-07', 'valid_to': '2026-12-12', 'pdf_sha256': 'neu'},
+                 {'retailer': 'KAUFLAND', 'valid_from': '2026-12-03', 'valid_to': '2026-12-09', 'pdf_sha256': 'kl'}]
+        sel = {p['pdf_sha256'] for p in quellen.target_pages(pages, '2026-12-07', only_valid=True)}
+        self.assertEqual(sel, {'neu', 'kl'})                       # REWE ohne neuen Prospekt: nicht die Vorwoche
+        self.assertIn('alt', {p['pdf_sha256'] for p in quellen.target_pages(pages, '2026-12-07')})   # sonst wie bisher
+
+    def test_new_package_reevaluates_same_pages_of_finished_text_run(self):
         import client
         with tempfile.TemporaryDirectory() as tmp:
             state = Path(tmp)
-            with unittest.mock.patch.object(client, 'STATE', state), unittest.mock.patch.object(client, 'main') as main, \
-                    unittest.mock.patch.dict(os.environ, {}, clear=False):
-                self.assertEqual(client.weekly_run(), 'neu')
-                main.assert_called_once()
-                self.assertTrue((state / 'neue-auswahl-angefordert').is_file())
-                self.assertEqual(os.environ['AF_ALLE_SEITEN'], '1')
-                self.assertEqual(os.environ['AF_OHNE_JETSON'], '1')                     # Jetson macht tagsüber Spracherkennung
-            with unittest.mock.patch.object(client, 'STATE', state), unittest.mock.patch.object(client, 'main') as main, \
-                    unittest.mock.patch.object(client, 'weekly_state', return_value='fertig'), \
-                    unittest.mock.patch.dict(os.environ, {}, clear=False):
-                self.assertEqual(client.weekly_run(), 'fertig')
-                main.assert_not_called()
+            plan = {'mode': 'weekly_download', 'week': '2026-KW49', 'pages': [], 'plan_id': 'x'}
+            (state / 'selected-sources-plan.json').write_text(json.dumps(plan))
+            (state / 'complete.json').write_text(json.dumps({'modus': 'pdf_textebene'}))
+            (state / 'angebotstabelle.json').write_text('{}')
+            (state / 'wochenlauf.json').write_text('{"woche": "2026-KW50"}')
+            with unittest.mock.patch.object(client, 'STATE', state):
+                moved, reused = client.new_package_run()
+            self.assertTrue(reused)
+            self.assertEqual(json.loads((state / 'selected-sources-plan.json').read_text()), plan)  # gleiche Seiten, kein Abruf
+            self.assertFalse((state / 'complete.json').exists())                                    # wird neu ausgewertet
+            self.assertTrue((moved / 'angebotstabelle.json').is_file())
+            self.assertTrue((state / 'wochenlauf.json').is_file())                                  # bleibt über Laufwechsel
+            # Lauf aus dem OCR-Weg oder nicht fertig: wie bisher neu abrufen und auswählen
+            (state / 'complete.json').write_text(json.dumps({'modus': 'ocr'}))
+            with unittest.mock.patch.object(client, 'STATE', state):
+                moved, reused = client.new_package_run()
+            self.assertFalse(reused)
+            self.assertFalse((state / 'selected-sources-plan.json').exists())
+
+    def test_text_path_does_not_render_page_images(self):
+        source = (ROOT / 'client.py').read_text()
+        self.assertIn('prepare_weekly_sources(ROOT,STATE,progress,render=False)', source)
+        self.assertIn("if sources.get('unrendered'):sources=prepare_weekly_sources(ROOT,STATE,progress)", source)
+        self.assertIn("if os.environ.get('AF_WOCHENLAUF')=='1':raise", source)          # crontab wartet nie auf Uploads
 
     def test_rig_check_adds_search_terms_and_survives_their_failure(self):
         source = (ROOT / 'client.py').read_text()
