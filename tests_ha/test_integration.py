@@ -24,6 +24,7 @@ def zeile(haendler, artikel, preis, status="bestaetigt", anzeige="verlässlich")
 
 CSV = "\n".join([KOPF,
                  zeile("PENNY", "M&M'S Peanut", "1,99"),
+                 zeile("PENNY", "Kerrygold Original Irische Butter", "2,22"),
                  zeile("LIDL", "FIN CARRÉ Tafelschokolade", "0,75"),
                  zeile("REWE", "Ferrero Küsschen", "2,49"),
                  zeile("PENNY", "Original-Tamagotchi", "14,99", "unsicher", "bitte prüfen")]).encode("utf-8-sig")
@@ -68,10 +69,12 @@ async def einrichten(hass, aioclient_mock, csv=CSV):
 async def test_wishes_on_offer_go_to_shopping_list_and_stay_on_wish_list(hass, aioclient_mock):
     await listen(hass)
     await wuensche(hass, "M&M's", "Ferrero Rocher", "Schokolade", "Tamagotchi", "Raclette-Käse")
-    await hass.services.async_call(TODO, "add_item", {"entity_id": "todo.einkaufsliste", "item": "Milch"}, blocking=True)
+    for t in ("Milch", "Butter"):
+        await hass.services.async_call(TODO, "add_item", {"entity_id": "todo.einkaufsliste", "item": t}, blocking=True)
     await einrichten(hass, aioclient_mock)
     liste = await eintraege(hass, "todo.einkaufsliste")
-    assert "Milch" in liste
+    assert "Milch" in liste                                               # ohne Angebot: unverändert
+    assert "Butter / Kerrygold Penny 2,22" in liste                     # normaler Eintrag mit Angebot ergänzt
     assert "Wunsch: M&M's / Peanut Penny 1,99" in liste                   # spezieller Wunsch: nur genau dieser Artikel
     assert not any(t.startswith("Wunsch: Ferrero Rocher") for t in liste)  # Küsschen sind keine Rocher
     assert any(t.startswith("Wunsch: Schokolade / ") and "Lidl 0,75" in t for t in liste)  # allgemeiner Wunsch
@@ -125,3 +128,41 @@ async def test_setup_rejects_unreachable_url_and_same_list(hass, aioclient_mock)
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {
         "url": URL, "wunschliste": "todo.wunschliste", "einkaufsliste": "todo.wunschliste"})
     assert r["errors"] == {"base": "gleiche_liste"}
+
+
+async def test_shopping_items_annotated_restored_and_synced_right_after_a_change(hass, aioclient_mock):
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    await listen(hass)
+    entry = await einrichten(hass, aioclient_mock)
+    # neuer Eintrag auf der Einkaufsliste: ohne Warten auf das Intervall nach wenigen Sekunden ergänzt
+    await hass.services.async_call(TODO, "add_item", {"entity_id": "todo.einkaufsliste", "item": "Butter"}, blocking=True)
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=6))
+    await hass.async_block_till_done()
+    assert "Butter / Kerrygold Penny 2,22" in await eintraege(hass, "todo.einkaufsliste")
+    # neuer Wunsch: ebenso sofort
+    await wuensche(hass, "M&M's")
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=12))
+    await hass.async_block_till_done()
+    assert "Wunsch: M&M's / Peanut Penny 1,99" in await eintraege(hass, "todo.einkaufsliste")
+    # Angebot vorbei: wieder nur „Butter“
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, content="\n".join(l for l in CSV.decode("utf-8-sig").splitlines() if "Kerrygold" not in l).encode())
+    await hass.services.async_call(DOMAIN, "abgleichen", {}, blocking=True)
+    await hass.async_block_till_done()
+    assert "Butter" in await eintraege(hass, "todo.einkaufsliste")
+    # ausgeschaltet: eigene Ergänzungen werden zurückgenommen, nichts Neues ergänzt
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, content=CSV)
+    await hass.services.async_call(DOMAIN, "abgleichen", {}, blocking=True)
+    await hass.async_block_till_done()
+    assert "Butter / Kerrygold Penny 2,22" in await eintraege(hass, "todo.einkaufsliste")
+    hass.config_entries.async_update_entry(entry, options={**entry.data, "einkauf_ergaenzen": False})
+    await hass.async_block_till_done()
+    liste = await eintraege(hass, "todo.einkaufsliste")
+    assert "Butter" in liste and not any(t.startswith("Butter /") for t in liste)
+    assert "Wunsch: M&M's / Peanut Penny 1,99" in liste                 # Wünsche laufen weiter

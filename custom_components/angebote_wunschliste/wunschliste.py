@@ -26,7 +26,7 @@ from . import abgleich, listeneintrag
 
 @dataclass
 class Aktion:
-    art: str                       # hinzufuegen | aendern | entfernen | wunsch_beschreibung
+    art: str                       # hinzufuegen | aendern | entfernen | wunsch_beschreibung | ergaenzen (Einkaufsliste)
     wunsch_uid: str
     text: str | None = None        # neuer Text auf der Einkaufsliste
     alt: str | None = None         # bisheriger Text

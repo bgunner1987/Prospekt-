@@ -12,7 +12,10 @@ Regeln (aus der Einkaufsliste 0.2.0 übernommen, siehe wunschliste.py und abglei
 """
 from __future__ import annotations
 
-from . import abgleich, angebotsdatei, wunschliste
+import re
+
+from . import abgleich, angebotsdatei, listeneintrag, wunschliste
+from .wunschliste import Aktion
 
 ANZEIGE = {'trenner': ' / ', 'zwischen': ' · ', 'max_zeichen': 100, 'app_preis': True}
 VORSCHAU_TAGE = 3
@@ -45,7 +48,7 @@ def wunsch_treffer(text, angebote, wb, heute, cache, index):
     return suche, abgleich.auswaehlen(suche, treffer, None, 5, heute)
 
 
-def planen(wuensche, einkauf_offen, alle, aktuell, gedaechtnis, einst, heute, wb=None):
+def planen(wuensche, einkauf_offen, alle, aktuell, gedaechtnis, einst, heute, wb=None, originale=None):
     """Liefert (aktionen, neues_gedaechtnis, übersicht) wie wunschliste.planen.
 
     wuensche:      offene Einträge der Wunschliste [{'uid', 'summary', ...}]
@@ -57,7 +60,47 @@ def planen(wuensche, einkauf_offen, alle, aktuell, gedaechtnis, einst, heute, wb
     cache = {}
     treffer_je = {w['uid']: wunsch_treffer(w['summary'], aktuell, wb, heute, cache, index) for w in wuensche}
     praefix = einst.get('praefix', 'Wunsch: ')
-    normale = {abgleich.suche_bauen(abgleich.bereinigen(e['summary']), wb).schluessel for e in einkauf_offen.values()
-               if not wunschliste.ist_wunsch_eintrag(e, gedaechtnis, praefix)}
+    originale = originale or {}
+    normale = {abgleich.suche_bauen(abgleich.bereinigen(originale.get(e['uid'], e['summary'])), wb).schluessel
+               for e in einkauf_offen.values() if not wunschliste.ist_wunsch_eintrag(e, gedaechtnis, praefix)}
     return wunschliste.planen(wuensche, treffer_je, einkauf_offen, gedaechtnis, einst, heute, {a.schluessel for a in alle},
                               normale, mit_beschreibung=False, wunsch_beschreibung=False, **ANZEIGE)
+
+
+def haendler_namen(angebote):
+    return {abgleich.haendler_name(a.haendler, None) for a in angebote} | set(abgleich.HAENDLER_NAMEN.values())
+
+
+def einkauf_planen(einkauf_offen, alle, aktuell, gedaechtnis, wunsch_gedaechtnis, einst, heute, wb=None):
+    """Normale Einträge der Einkaufsliste mit Angeboten ergänzen: „Butter“ -> „Butter / Kerrygold Penny 2,22“
+    (Einkaufsliste 0.2.0). Angebot vorbei: wieder „Butter“. Von Hand geändert: der neue Text gilt als Eintrag.
+    Wunsch-Einträge („Wunsch: …“) bleiben außen vor. Text nach einem Komma ist eine Notiz, keine Suchbedingung
+    („Kartoffeln, kleines Netz“ sucht Kartoffeln).
+
+    gedaechtnis: {uid: {'original', 'geschrieben'}} aus dem letzten Lauf.
+    Liefert (aktionen mit art 'ergaenzen', neues_gedaechtnis, übersicht, originale {uid: ursprünglicher Text})."""
+    wb = wb or abgleich.Woerterbuch.laden()
+    index = haendler_index(aktuell)
+    namen = haendler_namen(alle)
+    praefix = einst.get('praefix', 'Wunsch: ')
+    anzahl = int(einst.get('max_vorschlaege', 2))
+    trenner, zwischen = ANZEIGE['trenner'], ANZEIGE['zwischen']
+    cache, aktionen, neu, uebersicht, originale = {}, [], {}, [], {}
+    for uid, e in einkauf_offen.items():
+        if wunschliste.ist_wunsch_eintrag(e, wunsch_gedaechtnis, praefix):
+            continue
+        summary = e['summary']
+        original = listeneintrag.ursprung(summary, uid, gedaechtnis, trenner, namen, zwischen)
+        originale[uid] = original
+        such_text = re.split(r',(?!\d)', original)[0].strip() or original
+        _, vorschlaege = wunsch_treffer(such_text, aktuell, wb, heute, cache, index)
+        zusatz = abgleich.zusatztext(vorschlaege[:anzahl], heute, zwischen, ANZEIGE['max_zeichen'], ANZEIGE['app_preis'])
+        nachher = listeneintrag.neuer_text(original, zusatz, trenner)
+        if nachher != summary:
+            aktionen.append(Aktion('ergaenzen', '', text=nachher, alt=summary, uid=uid))
+        if nachher != original:
+            neu[uid] = {'original': original, 'geschrieben': nachher}
+        if vorschlaege:
+            uebersicht.append({'eintrag': original, 'text': nachher,
+                               'angebote': [v.text(heute) for v in vorschlaege[:anzahl]]})
+    return aktionen, neu, uebersicht, originale

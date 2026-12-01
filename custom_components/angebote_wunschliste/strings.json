@@ -3,18 +3,20 @@
     "step": {
       "user": {
         "title": "Offer wish list",
-        "description": "Wishes are added to the shopping list as \"Wunsch: …\" while they are on offer. The wish stays on the wish list.",
+        "description": "Wishes are added to the shopping list as \"Wunsch: …\" while they are on offer; regular shopping list items get the matching offer appended. The wish stays on the wish list.",
         "data": {
           "url": "Offer table URL (Pi)",
           "wunschliste": "Wish list",
           "einkaufsliste": "Shopping list (e.g. Cookidoo additional purchases)",
           "praefix": "Prefix for wishes",
           "max_vorschlaege": "Offers per wish (max.)",
-          "intervall": "Check every … minutes"
+          "intervall": "Check every … minutes",
+          "einkauf_ergaenzen": "Add offers to shopping list items (\"Butter\" -> \"Butter / Kerrygold Penny 2,22\")"
         },
         "data_description": {
           "url": "Link to angebotstabelle.csv from the Angebotsfinder progress page",
-          "einkaufsliste": "List that receives \"Wunsch: …\" entries. For Cookidoo use the additional purchases list."
+          "einkaufsliste": "List that receives \"Wunsch: …\" entries. For Cookidoo use the additional purchases list.",
+          "einkauf_ergaenzen": "Regular shopping list items get the matching offer appended; when the offer ends the item is restored. Sync every … minutes and shortly after every change to the lists."
         }
       }
     },
@@ -31,18 +33,20 @@
     "step": {
       "init": {
         "title": "Offer wish list",
-        "description": "Wishes are added to the shopping list as \"Wunsch: …\" while they are on offer. The wish stays on the wish list.",
+        "description": "Wishes are added to the shopping list as \"Wunsch: …\" while they are on offer; regular shopping list items get the matching offer appended. The wish stays on the wish list.",
         "data": {
           "url": "Offer table URL (Pi)",
           "wunschliste": "Wish list",
           "einkaufsliste": "Shopping list (e.g. Cookidoo additional purchases)",
           "praefix": "Prefix for wishes",
           "max_vorschlaege": "Offers per wish (max.)",
-          "intervall": "Check every … minutes"
+          "intervall": "Check every … minutes",
+          "einkauf_ergaenzen": "Add offers to shopping list items (\"Butter\" -> \"Butter / Kerrygold Penny 2,22\")"
         },
         "data_description": {
           "url": "Link to angebotstabelle.csv from the Angebotsfinder progress page",
-          "einkaufsliste": "List that receives \"Wunsch: …\" entries. For Cookidoo use the additional purchases list."
+          "einkaufsliste": "List that receives \"Wunsch: …\" entries. For Cookidoo use the additional purchases list.",
+          "einkauf_ergaenzen": "Regular shopping list items get the matching offer appended; when the offer ends the item is restored. Sync every … minutes and shortly after every change to the lists."
         }
       }
     },

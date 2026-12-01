@@ -3,18 +3,20 @@
     "step": {
       "user": {
         "title": "Angebote-Wunschliste",
-        "description": "Wünsche von der Wunschliste kommen als „Wunsch: …“ auf die Einkaufsliste, sobald sie im Angebot sind. Der Wunsch bleibt auf der Wunschliste.",
+        "description": "Wünsche von der Wunschliste kommen als „Wunsch: …“ auf die Einkaufsliste, sobald sie im Angebot sind; normale Einträge der Einkaufsliste werden mit dem Angebot ergänzt. Der Wunsch bleibt auf der Wunschliste.",
         "data": {
           "url": "Adresse der Angebotstabelle (Pi)",
           "wunschliste": "Wunschliste",
           "einkaufsliste": "Einkaufsliste (z. B. Cookidoo „Zusätzliche Einkäufe“)",
           "praefix": "Vorsatz vor Wünschen",
           "max_vorschlaege": "Angebote je Wunsch (höchstens)",
-          "intervall": "Abgleich alle … Minuten"
+          "intervall": "Abgleich alle … Minuten",
+          "einkauf_ergaenzen": "Einkaufsliste mit Angeboten ergänzen („Butter“ -> „Butter / Kerrygold Penny 2,22“)"
         },
         "data_description": {
           "url": "Link „angebotstabelle.csv“ von der Fortschrittsseite des Angebotsfinders, z. B. http://192.168.178.120:45745/…/angebotstabelle.csv",
-          "einkaufsliste": "Die Liste, auf die „Wunsch: …“-Einträge geschrieben werden. Bei Cookidoo nur „Zusätzliche Einkäufe“ (die Zutatenliste nimmt keine neuen Einträge an)."
+          "einkaufsliste": "Die Liste, auf die „Wunsch: …“-Einträge geschrieben werden. Bei Cookidoo nur „Zusätzliche Einkäufe“ (die Zutatenliste nimmt keine neuen Einträge an).",
+          "einkauf_ergaenzen": "Auch normale Einträge der Einkaufsliste werden mit dem passenden Angebot ergänzt; ist das Angebot vorbei, steht wieder nur „Butter“ da. Abgleich alle … Minuten und kurz nach jeder Änderung an den Listen."
         }
       }
     },
@@ -31,18 +33,20 @@
     "step": {
       "init": {
         "title": "Angebote-Wunschliste",
-        "description": "Wünsche von der Wunschliste kommen als „Wunsch: …“ auf die Einkaufsliste, sobald sie im Angebot sind. Der Wunsch bleibt auf der Wunschliste.",
+        "description": "Wünsche von der Wunschliste kommen als „Wunsch: …“ auf die Einkaufsliste, sobald sie im Angebot sind; normale Einträge der Einkaufsliste werden mit dem Angebot ergänzt. Der Wunsch bleibt auf der Wunschliste.",
         "data": {
           "url": "Adresse der Angebotstabelle (Pi)",
           "wunschliste": "Wunschliste",
           "einkaufsliste": "Einkaufsliste (z. B. Cookidoo „Zusätzliche Einkäufe“)",
           "praefix": "Vorsatz vor Wünschen",
           "max_vorschlaege": "Angebote je Wunsch (höchstens)",
-          "intervall": "Abgleich alle … Minuten"
+          "intervall": "Abgleich alle … Minuten",
+          "einkauf_ergaenzen": "Einkaufsliste mit Angeboten ergänzen („Butter“ -> „Butter / Kerrygold Penny 2,22“)"
         },
         "data_description": {
           "url": "Link „angebotstabelle.csv“ von der Fortschrittsseite des Angebotsfinders, z. B. http://192.168.178.120:45745/…/angebotstabelle.csv",
-          "einkaufsliste": "Die Liste, auf die „Wunsch: …“-Einträge geschrieben werden. Bei Cookidoo nur „Zusätzliche Einkäufe“ (die Zutatenliste nimmt keine neuen Einträge an)."
+          "einkaufsliste": "Die Liste, auf die „Wunsch: …“-Einträge geschrieben werden. Bei Cookidoo nur „Zusätzliche Einkäufe“ (die Zutatenliste nimmt keine neuen Einträge an).",
+          "einkauf_ergaenzen": "Auch normale Einträge der Einkaufsliste werden mit dem passenden Angebot ergänzt; ist das Angebot vorbei, steht wieder nur „Butter“ da. Abgleich alle … Minuten und kurz nach jeder Änderung an den Listen."
         }
       }
     },

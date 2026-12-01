@@ -33,6 +33,7 @@ class WuenscheImAngebot(CoordinatorEntity, SensorEntity):
             "im_angebot": [{"wunsch": w["wunsch"], "auf_der_liste": w["auf_der_liste"], "text": w["text"],
                             "angebote": [v["text"] for v in w["vorschlaege"]]} for w in wuensche if w.get("vorschlaege")],
             "ohne_angebot": [w["wunsch"] for w in wuensche if not w.get("vorschlaege")],
+            "einkaufsliste_im_angebot": [{"eintrag": e["eintrag"], "angebote": e["angebote"]} for e in daten.get("einkaufsliste", [])],
             "angebote_gelesen": daten.get("angebote"),
             "angebote_gueltig": daten.get("aktuell"),
             "fehler": daten.get("fehler", []),

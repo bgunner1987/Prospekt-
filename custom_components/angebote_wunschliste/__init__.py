@@ -13,16 +13,44 @@ PLATFORMS = ["sensor"]
 async def async_setup_entry(hass, entry):
     from .coordinator import WunschKoordinator
 
+    from homeassistant.core import callback
+    from homeassistant.helpers.event import async_call_later, async_track_state_change_event
+
+    from .const import CONF_SHOPPING, CONF_WISHLIST, SOFORT_SEKUNDEN
+
     koordinator = WunschKoordinator(hass, entry)
     await koordinator.async_config_entry_first_refresh()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = koordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_neu_laden))
 
+    # Kurz nach jeder Änderung an Wunsch- oder Einkaufsliste abgleichen (nicht erst beim nächsten Intervall). Mehrere
+    # Änderungen kurz hintereinander ergeben einen Abgleich; die eigenen Änderungen lösen höchstens einen weiteren aus,
+    # der nichts mehr zu tun findet.
+    einst = {**entry.data, **entry.options}
+    geplant = {}
+
+    @callback
+    def _faellig(_jetzt):
+        geplant.pop("abbrechen", None)
+        hass.async_create_task(koordinator.async_request_refresh())
+
+    @callback
+    def _liste_geaendert(event):
+        alt, neu = event.data.get("old_state"), event.data.get("new_state")
+        if alt is None or neu is None or alt.state == neu.state:
+            return
+        if "abbrechen" not in geplant:
+            geplant["abbrechen"] = async_call_later(hass, SOFORT_SEKUNDEN, _faellig)
+
+    entry.async_on_unload(async_track_state_change_event(
+        hass, [einst[CONF_WISHLIST], einst[CONF_SHOPPING]], _liste_geaendert))
+    entry.async_on_unload(lambda: geplant.pop("abbrechen", lambda: None)())
+
     if not hass.services.has_service(DOMAIN, "abgleichen"):
         async def _abgleichen(call):
             for k in hass.data.get(DOMAIN, {}).values():
-                await k.async_request_refresh()
+                await k.async_refresh()  # „Jetzt abgleichen“: sofort, ohne Wartezeit nach dem letzten Abgleich
         hass.services.async_register(DOMAIN, "abgleichen", _abgleichen)
     return True
 

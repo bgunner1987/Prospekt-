@@ -1,3 +1,17 @@
+# Home-Assistant-Integration 0.2.1 → 0.3.0
+
+* **Normale Einträge der Einkaufsliste werden mit Angeboten ergänzt** (wie in „Einkaufsliste 0.2.0“): „Butter“ ->
+  „Butter / Kerrygold Penny 2,22“. Angebot vorbei: wieder „Butter“. Text nach einem Komma ist eine Notiz („Kartoffeln,
+  kleines Netz“ sucht Kartoffeln). Von Hand geänderte Einträge: der neue Text gilt. Wunsch-Einträge bleiben außen vor;
+  steht ein Wunsch schon normal auf der Liste, wird der normale Eintrag ergänzt statt ein zweiter angelegt. Gleiche
+  Regeln wie bei Wünschen (nur Treffer im Artikelnamen oder über die Suchbegriffe vom Rig). Option „Einkaufsliste mit
+  Angeboten ergänzen“ (Standard an); ausgeschaltet nimmt sie die eigenen Ergänzungen zurück.
+* **Abgleich kurz nach jeder Änderung** an Wunsch- oder Einkaufsliste (neuer oder gelöschter Eintrag, nach etwa
+  5 Sekunden), zusätzlich wie bisher alle 15 Minuten. „Jetzt abgleichen“ läuft sofort, ohne Wartezeit.
+* Sensor-Attribut `einkaufsliste_im_angebot`: normale Einträge mit Angeboten.
+* Getestet gegen echtes Home Assistant 2026.2 (zwei lokale To-do-Listen): ergänzen, sofort nach neuem Eintrag,
+  Angebot vorbei, Option aus.
+
 # Home-Assistant-Integration 0.2.0 → 0.2.1
 
 * **Kein irreführender Hersteller bei speziellen Wünschen** (gemeldet: „Wunsch: Duplo / Ferrero Penny 1,99 · Kinder

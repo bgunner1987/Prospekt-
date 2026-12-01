@@ -96,6 +96,50 @@ class Kurzname(unittest.TestCase):
         self.assertFalse(listeneintrag.ist_unser_zusatz('bei Lidl 1,99 gesehen, lecker', ['Lidl']))
 
 
+class Einkaufsliste(unittest.TestCase):
+    """0.3.0: normale Einträge der Einkaufsliste werden mit Angeboten ergänzt („Butter“ -> „Butter / Kerrygold …“)."""
+
+    def lauf(self, eintraege, raw, gedaechtnis=None, wunsch_gedaechtnis=None):
+        alle, aktuell = logik.angebote_lesen(raw, HEUTE)
+        offen = {str(i): {'uid': str(i), 'summary': s} for i, s in enumerate(eintraege)}
+        return logik.einkauf_planen(offen, alle, aktuell, gedaechtnis or {}, wunsch_gedaechtnis or {},
+                                    {'praefix': 'Wunsch: ', 'max_vorschlaege': 2}, HEUTE)
+
+    def test_annotate_keep_notes_skip_wishes_and_undo(self):
+        raw = tabelle(('PENNY', 'Kerrygold Original Irische Butter', '2,22', 'bestaetigt'),
+                      ('LIDL', 'Speisekartoffeln festkochend 2,5 kg', '1,99', 'bestaetigt'),
+                      ('ALDI_NORD', 'Gemüsemais 3er-Pack', '1,49', 'unsicher'))
+        eintraege = ['Butter', 'Kartoffeln, kleines Netz', 'Mais, Dosen', 'Handschuhe einmal gr M', 'Milch 3,5%',
+                     'Wunsch: Duplo / Penny 1,99']
+        aktionen, neu, uebersicht, originale = self.lauf(eintraege, raw)
+        texte = {a.alt: a.text for a in aktionen}
+        self.assertEqual(texte['Butter'], 'Butter / Kerrygold Penny 2,22')
+        self.assertEqual(texte['Kartoffeln, kleines Netz'], 'Kartoffeln, kleines Netz / festkochend Lidl 1,99')  # Notiz bleibt
+        self.assertEqual(texte['Mais, Dosen'], 'Mais, Dosen / Gemüsemais Aldi 1,49 (unsicher)')
+        self.assertEqual(set(texte), {'Butter', 'Kartoffeln, kleines Netz', 'Mais, Dosen'})  # ohne Angebot / Wunsch: unberührt
+        self.assertEqual(len(uebersicht), 3)
+        # nächster Lauf mit den neuen Texten: nichts zu tun
+        geschrieben = [texte.get(e, e) for e in eintraege]
+        aktionen2, neu2, _, originale2 = self.lauf(geschrieben, raw, neu)
+        self.assertEqual(aktionen2, [])
+        self.assertEqual(originale2['0'], 'Butter')
+        # Angebot vorbei: wieder nur „Butter“
+        leer = tabelle(('LIDL', 'Speisekartoffeln festkochend 2,5 kg', '1,99', 'bestaetigt'))
+        aktionen3, _, _, _ = self.lauf(geschrieben, leer, neu2)
+        self.assertIn(('Butter / Kerrygold Penny 2,22', 'Butter'), {(a.alt, a.text) for a in aktionen3})
+
+    def test_edited_by_hand_counts_as_new_entry(self):
+        raw = tabelle(('PENNY', 'Kerrygold Original Irische Butter', '2,22', 'bestaetigt'))
+        _, neu, _, _ = self.lauf(['Butter'], raw)
+        # „2x“ davor geschrieben, unser Zusatz blieb stehen: Zusatz wird erkannt, Eintrag ist „2x Butter“
+        aktionen, _, _, originale = self.lauf(['2x Butter / Kerrygold Penny 2,22'], raw, neu)
+        self.assertEqual(originale['0'], '2x Butter')
+        self.assertEqual(aktionen, [])
+        # ganz neu geschrieben, ohne Angebot: bleibt, wie es ist
+        aktionen, _, _, originale = self.lauf(['Hafermilch'], raw, neu)
+        self.assertEqual((aktionen, originale['0']), ([], 'Hafermilch'))
+
+
 class Wunschabgleich(unittest.TestCase):
     def plan(self, wuensche, raw, einkauf=None, gedaechtnis=None):
         alle, aktuell = logik.angebote_lesen(raw, HEUTE)

@@ -7,8 +7,8 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from . import angebotsdatei
-from .const import (CONF_INTERVAL, CONF_MAX, CONF_PREFIX, CONF_SHOPPING, CONF_URL, CONF_WISHLIST, DEFAULT_INTERVAL,
-                    DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
+from .const import (CONF_ERGAENZEN, CONF_INTERVAL, CONF_MAX, CONF_PREFIX, CONF_SHOPPING, CONF_URL, CONF_WISHLIST,
+                    DEFAULT_ERGAENZEN, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
 
 
 def _schema(werte):
@@ -18,6 +18,7 @@ def _schema(werte):
         vol.Required(CONF_WISHLIST, default=werte.get(CONF_WISHLIST, vol.UNDEFINED)): todo,
         vol.Required(CONF_SHOPPING, default=werte.get(CONF_SHOPPING, vol.UNDEFINED)): todo,
         vol.Optional(CONF_PREFIX, default=werte.get(CONF_PREFIX, DEFAULT_PREFIX)): str,
+        vol.Optional(CONF_ERGAENZEN, default=werte.get(CONF_ERGAENZEN, DEFAULT_ERGAENZEN)): bool,
         vol.Optional(CONF_MAX, default=werte.get(CONF_MAX, DEFAULT_MAX)): vol.All(vol.Coerce(int), vol.Range(min=1, max=5)),
         vol.Optional(CONF_INTERVAL, default=werte.get(CONF_INTERVAL, DEFAULT_INTERVAL)):
             vol.All(vol.Coerce(int), vol.Range(min=5, max=1440)),

@@ -23,6 +23,14 @@ Wunsch: Tamagotchi / Original-Tamagotchi Penny 14,99 (unsicher)
   nicht wieder, beim nächsten Angebot (nächste Woche, anderer Händler) schon. Angebot vorbei: Der Eintrag
   verschwindet. Von Hand geändert: Er gehört euch und wird nicht mehr angefasst. Steht der Artikel schon normal auf der
   Einkaufsliste, kommt kein zweiter Eintrag. Wunsch auf der Wunschliste abhaken oder löschen = nicht mehr gewünscht.
+* **Normale Einträge der Einkaufsliste** (ab 0.3.0) bekommen das Angebot angehängt: „Butter“ wird zu
+  „Butter / Kerrygold Penny 2,22“, „Mais, Dosen“ zu „Mais, Dosen / Gemüsemais Aldi 1,49“. Text nach einem Komma ist
+  eine Notiz und keine Suchbedingung („Kartoffeln, kleines Netz“ sucht Kartoffeln). Ist das Angebot vorbei, steht
+  wieder nur „Butter“ da. Von Hand geändert: Der neue Text gilt als Eintrag (steht unser Zusatz noch dahinter, wird er
+  erkannt). Ohne Angebot bleibt der Eintrag, wie er ist. Abschaltbar in den Optionen.
+* **Wann:** alle 15 Minuten (einstellbar) und **wenige Sekunden nach jeder Änderung** an Wunsch- oder Einkaufsliste
+  (neuer oder gelöschter Eintrag). „Jetzt abgleichen“ (Aktion `angebote_wunschliste.abgleichen`) gleicht sofort ab.
+  Die Angebote selbst ändern sich einmal je Woche (Wochenlauf des Angebotsfinders, sonntags).
 * **Ohne Angebotstabelle passiert nichts:** Ist der Pi nicht erreichbar, bleibt die Einkaufsliste, wie sie ist.
 
 ## Voraussetzungen
@@ -33,7 +41,8 @@ Wunsch: Tamagotchi / Original-Tamagotchi Penny 14,99 (unsicher)
 2. **Eine Wunschliste:** *Einstellungen → Geräte & Dienste → Integration hinzufügen → „Lokale To-do-Liste“*, Name
    „Wunschliste“.
 3. **Die Einkaufsliste:** Bei **Cookidoo** die Liste **„Zusätzliche Einkäufe“** wählen. Die Zutatenliste von Cookidoo
-   nimmt keine neuen Einträge an (Home Assistant kann dort nur abhaken).
+   nimmt keine neuen Einträge an und lässt sich nicht umbenennen (Home Assistant kann dort nur abhaken); Zutaten aus
+   Rezepten werden deshalb nicht ergänzt.
 
 ## Installation
 
@@ -54,7 +63,8 @@ dem Add-on *File editor* oder *Samba*) und Home Assistant neu starten.
 | Wunschliste | `todo.wunschliste` |
 | Einkaufsliste | Cookidoo „Zusätzliche Einkäufe“ |
 | Vorsatz | `Wunsch: ` |
-| Angebote je Wunsch | 2 |
+| Einkaufsliste mit Angeboten ergänzen | an |
+| Angebote je Wunsch | 2 (gilt auch für normale Einträge; 1 = nur das günstigste) |
 | Abgleich alle … Minuten | 15 |
 
 Danach gibt es den Sensor `sensor.angebote_wunschliste_wunsche_im_angebot` (Anzahl der Wünsche im Angebot; Attribute:
