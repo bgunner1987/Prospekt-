@@ -192,3 +192,61 @@ async def test_recipe_ingredients_on_offer_move_to_shopping_list(hass, aioclient
     await hass.services.async_call(DOMAIN, "abgleichen", {}, blocking=True)
     await hass.async_block_till_done()
     assert sorted(await eintraege(hass, "todo.zutaten")) == ["Butter", "Zucker"]
+
+
+async def test_recipe_suggestions_from_cookidoo_lists(hass, aioclient_mock):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
+    from test_rezepte import FakeCookidoo
+
+    from homeassistant.data_entry_flow import FlowResultType as T
+    await listen(hass)
+    fake = FakeCookidoo()
+    koord = type("K", (), {"cookidoo": fake, "refreshed": 0})()
+
+    async def _refresh():
+        koord.refreshed += 1
+    koord.async_request_refresh = _refresh
+    added = []
+
+    async def _add(ids):
+        added.extend(ids)
+    fake.add_ingredient_items_for_recipes = _add
+    cookidoo_entry = MockConfigEntry(domain="cookidoo", data={})
+    cookidoo_entry.add_to_hass(hass)
+    cookidoo_entry.runtime_data = koord
+    entry = await einrichten(hass, aioclient_mock)
+    # Optionen: die Listen aus Cookidoo stehen zur Auswahl
+    r = await hass.config_entries.options.async_init(entry.entry_id)
+    assert r["type"] is T.FORM
+    werte = {**entry.data, "rezeptlisten": ["eigen:c1"]}
+    r = await hass.config_entries.options.async_configure(r["flow_id"], werte)
+    assert r["type"] is T.CREATE_ENTRY, r
+    await hass.async_block_till_done()
+    zustand = hass.states.get("sensor.angebote_wunschliste_rezeptvorschlage")
+    assert zustand is not None and zustand.state == "2", zustand
+    rezepte = zustand.attributes["rezepte"]
+    assert [x["name"] for x in rezepte] == ["Butterbrot", "Zwiebelkuchen"]     # Butterbrot: 1 von 1 Zutaten im Angebot
+    assert rezepte[1]["angebote"][0]["text"] == "Kerrygold Penny 2,22"
+    assert rezepte[1]["ohne_angebot"] == ["Zwiebeln"]
+    # Rezept auf die Cookidoo-Einkaufsliste: per Aktion
+    await hass.services.async_call(DOMAIN, "rezept_einkaufen", {"rezept_id": "r1"}, blocking=True)
+    assert added == ["r1"] and koord.refreshed == 1
+    # … oder im Dashboard: Rezept wählen, Knopf drücken
+    wahl = "select.angebote_wunschliste_rezept_wahlen"
+    assert hass.states.get(wahl).attributes["options"] == ["Butterbrot (1/1 im Angebot)", "Zwiebelkuchen (1/2 im Angebot)"]
+    await hass.services.async_call("select", "select_option", {"entity_id": wahl, "option": "Zwiebelkuchen (1/2 im Angebot)"},
+                                   blocking=True)
+    await hass.services.async_call("button", "press", {"entity_id": "button.angebote_wunschliste_rezept_auf_die_einkaufsliste"},
+                                   blocking=True)
+    assert added == ["r1", "r1"]
+    # Markdown-Karte aus HOMEASSISTANT.md rendert die Vorschläge
+    from homeassistant.helpers.template import Template
+    doku = (Path(__file__).resolve().parents[1] / "HOMEASSISTANT.md").read_text()
+    inhalt = doku.split("content: >\n", 1)[1].split("\n```", 1)[0]
+    inhalt = "\n".join(z[2:] if z.startswith("  ") else z for z in inhalt.splitlines())
+    text = Template(inhalt, hass).async_render(parse_result=False)
+    assert "[Zwiebelkuchen](https://cookidoo.de/recipes/recipe/de-DE/r1)" in text
+    assert "1 von 2 Zutaten im Angebot" in text and "Butter (50 g): Kerrygold Penny 2,22" in text
+    assert "ohne Angebot: Zwiebeln" in text

@@ -44,13 +44,15 @@
           "max_vorschlaege": "Angebote je Wunsch (höchstens)",
           "intervall": "Abgleich alle … Minuten",
           "einkauf_ergaenzen": "Einkaufsliste mit Angeboten ergänzen („Butter“ -> „Butter / Kerrygold Penny 2,22“)",
-          "zutatenliste": "Cookidoo-Zutatenliste (optional): Zutaten im Angebot in die Einkaufsliste holen"
+          "zutatenliste": "Cookidoo-Zutatenliste (optional): Zutaten im Angebot in die Einkaufsliste holen",
+          "rezeptlisten": "Cookidoo-Listen für Rezeptvorschläge"
         },
         "data_description": {
           "url": "Link „angebotstabelle.csv“ von der Fortschrittsseite des Angebotsfinders, z. B. http://192.168.178.120:45745/…/angebotstabelle.csv",
           "einkaufsliste": "Die Liste, auf die „Wunsch: …“-Einträge geschrieben werden. Bei Cookidoo nur „Zusätzliche Einkäufe“ (die Zutatenliste nimmt keine neuen Einträge an).",
           "einkauf_ergaenzen": "Auch normale Einträge der Einkaufsliste werden mit dem passenden Angebot ergänzt; ist das Angebot vorbei, steht wieder nur „Butter“ da. Abgleich alle … Minuten und kurz nach jeder Änderung an den Listen.",
-          "zutatenliste": "Zutaten aus Rezepten, die im Angebot sind, kommen mit Preis in die Einkaufsliste (z. B. „Butter, 250 g / Kerrygold Penny 2,22“) und werden in der Zutatenliste abgehakt, damit nichts doppelt dasteht. Ist das Angebot vorbei, bleibt „Butter, 250 g“ auf der Einkaufsliste. Braucht „Einkaufsliste mit Angeboten ergänzen“."
+          "zutatenliste": "Zutaten aus Rezepten, die im Angebot sind, kommen mit Preis in die Einkaufsliste (z. B. „Butter, 250 g / Kerrygold Penny 2,22“) und werden in der Zutatenliste abgehakt, damit nichts doppelt dasteht. Ist das Angebot vorbei, bleibt „Butter, 250 g“ auf der Einkaufsliste. Braucht „Einkaufsliste mit Angeboten ergänzen“.",
+          "rezeptlisten": "Rezepte aus diesen Listen (z. B. „Ideen“) werden nach den Angeboten der Woche bewertet: Sensor „Rezeptvorschläge“. Erscheint nur, wenn die Cookidoo-Integration eingerichtet ist."
         }
       }
     },
@@ -64,6 +66,16 @@
     "abgleichen": {
       "name": "Jetzt abgleichen",
       "description": "Wunschliste sofort mit den Angeboten abgleichen."
+    },
+    "rezept_einkaufen": {
+      "name": "Rezept auf die Einkaufsliste",
+      "description": "Zutaten eines Cookidoo-Rezepts auf die Cookidoo-Einkaufsliste setzen; Zutaten im Angebot holt die Integration danach mit Preis hoch.",
+      "fields": {
+        "rezept_id": {
+          "name": "Rezept-ID",
+          "description": "ID aus dem Sensor „Rezeptvorschläge“ (z. B. r123456)."
+        }
+      }
     }
   }
 }

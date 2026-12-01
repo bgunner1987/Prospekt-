@@ -1,1 +1,8 @@
 abgleichen:
+rezept_einkaufen:
+  fields:
+    rezept_id:
+      required: true
+      example: r123456
+      selector:
+        text:

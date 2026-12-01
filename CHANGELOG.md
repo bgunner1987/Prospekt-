@@ -1,3 +1,17 @@
+# Home-Assistant-Integration 0.4.0 → 0.5.0
+
+* **Rezeptvorschläge aus Cookidoo-Listen** (Wunsch: aus der Ideen-Liste Rezepte vorschlagen, die möglichst viele
+  Angebote nutzen). In den Optionen Cookidoo-Listen wählen (eigene Listen und gespeicherte Sammlungen; die Anmeldung
+  kommt von der Cookidoo-Integration). Sensor „Rezeptvorschläge“: je Rezept Zutaten im Angebot (mit Angebot), Summe der
+  Angebotspreise, Ersparnis gegenüber dem Streichpreis, Zutaten ohne Angebot; die meisten Angebotszutaten zuerst.
+  Auswahl „Rezept wählen“ und Knopf „Rezept auf die Einkaufsliste“ (setzt die Zutaten auf die Cookidoo-Einkaufsliste);
+  Aktion `rezept_einkaufen`. Markdown-Karte in HOMEASSISTANT.md. Rezeptdetails werden zwischengespeichert, Listen
+  höchstens alle 6 Stunden neu gelesen.
+* Grenzen: Gesamtkosten eines Rezepts sind nicht berechenbar (keine Normalpreise); Lesezeichen und selbst erstellte
+  Rezepte liest die Cookidoo-Schnittstelle nicht.
+* Getestet gegen echtes Home Assistant mit simuliertem Cookidoo (Listen, Rezeptdetails, abgelaufene Anmeldung,
+  Auswahl und Knopf, Karte mit der Vorlagen-Engine von Home Assistant gerendert). Gegen das echte Cookidoo nicht.
+
 # Home-Assistant-Integration 0.3.0 → 0.4.0
 
 * **Rezeptzutaten im Angebot hochholen** (Wunsch: Preise auch für Zutaten aus Cookidoo-Rezepten, in der Cookidoo-App

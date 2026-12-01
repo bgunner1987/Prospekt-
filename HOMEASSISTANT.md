@@ -41,6 +41,54 @@ Wunsch: Tamagotchi / Original-Tamagotchi Penny 14,99 (unsicher)
   Die Angebote selbst ändern sich einmal je Woche (Wochenlauf des Angebotsfinders, sonntags).
 * **Ohne Angebotstabelle passiert nichts:** Ist der Pi nicht erreichbar, bleibt die Einkaufsliste, wie sie ist.
 
+## Rezeptvorschläge aus Cookidoo (ab 0.5.0)
+
+Rezepte aus euren Cookidoo-Listen (z. B. einer Liste „Ideen“) werden jede Woche nach den Angeboten bewertet: Je Rezept
+steht, **wie viele Zutaten im Angebot sind**, was diese Angebote **zusammen kosten** (Packungspreise, App-Preis wenn
+günstiger), wie viel ihr gegenüber dem Streichpreis **spart** und welche Zutaten **nicht im Angebot** sind. Oben steht
+das Rezept, mit dem ihr am meisten Angebote nutzt. Wasser, Salz und Pfeffer zählen als Vorrat und nicht mit.
+
+Was ein Rezept insgesamt kostet, lässt sich nicht ehrlich ausrechnen: Die Angebotstabelle kennt nur Angebotspreise,
+keine Normalpreise der übrigen Zutaten. Deshalb stehen die Zutaten ohne Angebot einzeln da.
+
+**Einrichten:** Die Cookidoo-Integration von Home Assistant muss eingerichtet sein (sie liefert die Anmeldung, es gibt
+keine zweite). Dann *Angebote-Wunschliste → Konfigurieren → „Cookidoo-Listen für Rezeptvorschläge“* und die Listen
+ankreuzen. Zur Auswahl stehen eure eigenen Listen („Meine Listen“) und gespeicherte Cookidoo-Sammlungen. **Lesezeichen**
+und selbst erstellte Rezepte liest die Cookidoo-Schnittstelle nicht; legt die Ideen dafür in eine eigene Liste.
+
+Danach gibt es:
+
+* Sensor `sensor.angebote_wunschliste_rezeptvorschlage` (Anzahl Rezepte mit Zutaten im Angebot; Attribut `rezepte`:
+  die besten 10 mit allen Angaben). Listen werden höchstens alle 6 Stunden neu gelesen, neue Rezepte dann nachgeladen.
+* Auswahl `select.angebote_wunschliste_rezept_wahlen` und Knopf `button.angebote_wunschliste_rezept_auf_die_einkaufsliste`:
+  Rezept wählen, Knopf drücken – die Zutaten kommen auf die Cookidoo-Einkaufsliste. Ist die Zutatenliste eingerichtet
+  (siehe oben), holt die Integration die Zutaten im Angebot danach mit Preis in „Zusätzliche Einkäufe“.
+* Aktion `angebote_wunschliste.rezept_einkaufen` mit `rezept_id` (für Automationen).
+
+**Dashboard-Karte** (*Dashboard bearbeiten → Karte hinzufügen → Manuell*), dazu eine Karte mit der Auswahl und dem Knopf:
+
+```yaml
+type: markdown
+title: Rezeptvorschläge der Woche
+content: >
+  {% set rs = state_attr('sensor.angebote_wunschliste_rezeptvorschlage', 'rezepte') or [] %}
+  {% for r in rs %}
+  ### [{{ r.name }}]({{ r.link }})
+  **{{ r.im_angebot }} von {{ r.zutaten }} Zutaten im Angebot** · zusammen {{ r.summe }} €{% if r.ersparnis %} · gespart ca. {{ r.ersparnis }} €{% endif %}{% if r.zeit %} · {{ r.zeit }} min{% endif %}
+
+  {% for a in r.angebote %}- {{ a.zutat }}{% if a.menge %} ({{ a.menge }}){% endif %}: {{ a.text }}
+  {% endfor %}{% if r.ohne_angebot %}*ohne Angebot: {{ r.ohne_angebot | join(', ') }}*{% endif %}
+
+  {% else %}Keine Rezepte mit Zutaten im Angebot.{% endfor %}
+```
+
+```yaml
+type: entities
+entities:
+  - select.angebote_wunschliste_rezept_wahlen
+  - button.angebote_wunschliste_rezept_auf_die_einkaufsliste
+```
+
 ## Voraussetzungen
 
 1. **Angebotsfinder ab 0.9.11 auf dem Pi** (ab 0.9.13 mit Suchbegriffen vom Rig). Ab dieser Version behält die Fortschrittsseite ihre Adresse, auch nach

@@ -90,7 +90,7 @@ def build():
     def packaged(p):
         # Die Home-Assistant-Integration (custom_components, tests_ha, hacs.json) gehört nicht ins Pi-Paket
         return not ({'__pycache__','.git','dist','zustand','custom_components','tests_ha'} & set(p.relative_to(ROOT).parts)) \
-            and p.name not in ('.gitignore','hacs.json','HOMEASSISTANT.md','test_ha_logik.py')
+            and p.name not in ('.gitignore','hacs.json','HOMEASSISTANT.md','test_ha_logik.py','test_rezepte.py')
     protected=[p for p in ROOT.rglob('*.py') if packaged(p)]
     protected += [ROOT/'ocr/runtime.json',ROOT/'quellenplan.json',ROOT/'selection.json']
     plan['frozen_code_sha256']={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(protected)}

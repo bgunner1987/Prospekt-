@@ -8,11 +8,17 @@ from homeassistant.helpers import selector
 
 from . import angebotsdatei
 from .const import (CONF_ERGAENZEN, CONF_INTERVAL, CONF_MAX, CONF_PREFIX, CONF_SHOPPING, CONF_URL, CONF_WISHLIST,
-                    CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
+                    CONF_REZEPTLISTEN, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
 
 
-def _schema(werte):
+def _schema(werte, rezeptlisten=None):
     todo = selector.EntitySelector(selector.EntitySelectorConfig(domain="todo"))
+    zusatz = {}
+    if rezeptlisten:  # nur wenn die Cookidoo-Integration läuft: ihre Listen zur Auswahl
+        zusatz[vol.Optional(CONF_REZEPTLISTEN, default=[w for w in werte.get(CONF_REZEPTLISTEN) or []
+                                                        if w in {o["value"] for o in rezeptlisten}])] = \
+            selector.SelectSelector(selector.SelectSelectorConfig(options=rezeptlisten, multiple=True,
+                                                                  mode=selector.SelectSelectorMode.LIST))
     return vol.Schema({
         vol.Required(CONF_URL, default=werte.get(CONF_URL, "")): str,
         vol.Required(CONF_WISHLIST, default=werte.get(CONF_WISHLIST, vol.UNDEFINED)): todo,
@@ -23,7 +29,22 @@ def _schema(werte):
         vol.Optional(CONF_MAX, default=werte.get(CONF_MAX, DEFAULT_MAX)): vol.All(vol.Coerce(int), vol.Range(min=1, max=5)),
         vol.Optional(CONF_INTERVAL, default=werte.get(CONF_INTERVAL, DEFAULT_INTERVAL)):
             vol.All(vol.Coerce(int), vol.Range(min=5, max=1440)),
+        **zusatz,
     })
+
+
+async def _rezeptlisten(hass):
+    """Auswahl der Cookidoo-Listen [{'value', 'label'}] oder [] ohne Cookidoo-Integration."""
+    from . import cookidoo_quelle
+    cookidoo = cookidoo_quelle.client(hass)
+    if cookidoo is None:
+        return []
+    try:
+        listen = await cookidoo_quelle.sammlungen(cookidoo)
+    except Exception:  # noqa: BLE001
+        return []
+    return [{"value": k, "label": f"{n} ({len(r)} Rezepte{', Cookidoo-Sammlung' if k.startswith('cookidoo:') else ''})"}
+            for k, n, r in listen]
 
 
 async def _pruefen(hass, werte):
@@ -77,4 +98,5 @@ class Optionen(config_entries.OptionsFlow):
                 user_input.setdefault(CONF_ZUTATEN, None)
                 return self.async_create_entry(title="", data=user_input)
         werte = {**self.config_entry.data, **self.config_entry.options, **(user_input or {})}
-        return self.async_show_form(step_id="init", data_schema=_schema(werte), errors=fehler)
+        return self.async_show_form(step_id="init", data_schema=_schema(werte, await _rezeptlisten(self.hass)),
+                                    errors=fehler)

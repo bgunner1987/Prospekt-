@@ -8,7 +8,12 @@ from .const import DOMAIN
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([WuenscheImAngebot(hass.data[DOMAIN][entry.entry_id], entry)])
+    from .const import CONF_REZEPTLISTEN
+    koordinator = hass.data[DOMAIN][entry.entry_id]
+    neu = [WuenscheImAngebot(koordinator, entry)]
+    if {**entry.data, **entry.options}.get(CONF_REZEPTLISTEN):
+        neu.append(Rezeptvorschlaege(koordinator, entry))
+    async_add_entities(neu)
 
 
 class WuenscheImAngebot(CoordinatorEntity, SensorEntity):
@@ -40,3 +45,27 @@ class WuenscheImAngebot(CoordinatorEntity, SensorEntity):
             "fehler": daten.get("fehler", []),
             "stand": daten.get("stand"),
         }
+
+
+class Rezeptvorschlaege(CoordinatorEntity, SensorEntity):
+    """Wie viele Rezepte aus den gewählten Cookidoo-Listen Zutaten im Angebot haben; Attribut „rezepte“: die besten
+    zuerst, je Rezept Zutaten im Angebot (mit Angebot), ohne Angebot, Summe der Angebotspreise, Ersparnis."""
+    _attr_name = "Angebote-Wunschliste Rezeptvorschläge"
+    _attr_icon = "mdi:chef-hat"
+    _attr_native_unit_of_measurement = "Rezepte"
+    _unrecorded_attributes = frozenset({"rezepte"})  # groß und wechselt wöchentlich: nicht in die Datenbank
+
+    def __init__(self, koordinator, entry):
+        super().__init__(koordinator)
+        self._attr_unique_id = f"{entry.entry_id}_rezeptvorschlaege"
+
+    @property
+    def native_value(self):
+        rezepte = (self.coordinator.data or {}).get("rezepte")
+        return None if rezepte is None else len(rezepte)
+
+    @property
+    def extra_state_attributes(self):
+        daten = self.coordinator.data or {}
+        return {"rezepte": daten.get("rezepte") or [], "rezepte_gelesen": daten.get("rezepte_gesamt"),
+                "fehler": daten.get("rezepte_fehler"), "stand": daten.get("stand")}

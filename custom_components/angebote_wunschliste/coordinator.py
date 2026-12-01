@@ -12,10 +12,10 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from . import abgleich, logik
+from . import abgleich, cookidoo_quelle, logik, rezepte
 from .wunschliste import Aktion
 from .const import (CONF_ERGAENZEN, CONF_INTERVAL, CONF_MAX, CONF_PREFIX, CONF_SHOPPING, CONF_URL, CONF_WISHLIST,
-                    CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
+                    CONF_REZEPTLISTEN, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
 
 _LOGGER = logging.getLogger(__name__)
 REIHENFOLGE = ["entfernen", "kopie_entfernen", "aendern", "ergaenzen", "wunsch_beschreibung", "zutat_zurueck",
@@ -38,6 +38,8 @@ class WunschKoordinator(DataUpdateCoordinator):
         self.store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         self.store_einkauf = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.einkauf")  # ergänzte normale Einträge
         self.store_zutaten = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.zutaten")  # hochgeholte Rezeptzutaten
+        self.store_rezepte = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.rezepte")  # Rezeptdetails aus Cookidoo
+        self._aktuell = []
         self._wb = None
 
     @property
@@ -73,6 +75,7 @@ class WunschKoordinator(DataUpdateCoordinator):
                 zutaten, {e["uid"]: e for e in einkauf_alle or einkauf}, originale, gedaechtnis_zutaten or {}, alle, aktuell,
                 regeln, heute, self._wb)
         aktionen, neu, uebersicht = logik.planen(wuensche, offen, alle, aktuell, gedaechtnis, regeln, heute, self._wb, originale)
+        self._aktuell = aktuell
         return (len(alle), len(aktuell), aktionen + e_aktionen + z_aktionen, neu, uebersicht, e_neu, e_uebersicht, z_neu,
                 z_uebersicht)
 
@@ -157,6 +160,29 @@ class WunschKoordinator(DataUpdateCoordinator):
         await self.store_zutaten.async_save(z_neu)
         for f in fehler:
             _LOGGER.warning("Wunschliste: %s", f)
+        rezept_daten = await self._rezeptvorschlaege(einst, heute)
         return {"angebote": n_alle, "aktuell": n_aktuell, "wuensche": uebersicht, "einkaufsliste": e_uebersicht,
-                "zutaten": z_uebersicht,
+                "zutaten": z_uebersicht, **rezept_daten,
                 "fehler": fehler, "stand": dt_util.now().isoformat(timespec="seconds")}
+
+    async def _rezeptvorschlaege(self, einst, heute):
+        """Rezepte der gewählten Cookidoo-Listen nach den Angeboten bewerten (Zusatz: Fehler halten nichts auf)."""
+        auswahl = list(einst.get(CONF_REZEPTLISTEN) or [])
+        if not auswahl:
+            return {}
+        cookidoo = cookidoo_quelle.client(self.hass)
+        zwischenspeicher = await self.store_rezepte.async_load() or {}
+        if cookidoo is None:
+            return {"rezepte": None, "rezepte_fehler": "Cookidoo-Integration nicht eingerichtet oder nicht geladen"}
+        fehler = None
+        try:
+            liste, neu = await cookidoo_quelle.rezepte_laden(cookidoo, auswahl, zwischenspeicher)
+            if neu != zwischenspeicher:
+                await self.store_rezepte.async_save(neu)
+        except Exception as exc:  # noqa: BLE001 – Cookidoo nicht erreichbar: mit den gespeicherten Rezepten weiter
+            fehler = f"Cookidoo nicht erreichbar: {exc}"
+            _LOGGER.warning("Rezeptvorschläge: %s", fehler)
+            liste = [zwischenspeicher.get("details", {})[i] for i in zwischenspeicher.get("reihenfolge", [])
+                     if i in zwischenspeicher.get("details", {})]
+        vorschlaege = await self.hass.async_add_executor_job(rezepte.bewerten, liste, self._aktuell, heute, self._wb)
+        return {"rezepte": vorschlaege, "rezepte_gesamt": len(liste), "rezepte_fehler": fehler}

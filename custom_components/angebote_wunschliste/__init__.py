@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from .const import DOMAIN
 
-PLATFORMS = ["sensor"]
+PLATFORMS = ["sensor", "select", "button"]  # select/button nur mit Rezeptvorschlägen
 
 
 async def async_setup_entry(hass, entry):
@@ -47,6 +47,19 @@ async def async_setup_entry(hass, entry):
     entry.async_on_unload(async_track_state_change_event(hass, listen, _liste_geaendert))
     entry.async_on_unload(lambda: geplant.pop("abbrechen", lambda: None)())
 
+    if not hass.services.has_service(DOMAIN, "rezept_einkaufen"):
+        async def _rezept_einkaufen(call):
+            from homeassistant.exceptions import HomeAssistantError
+
+            from . import cookidoo_quelle
+            try:
+                await cookidoo_quelle.rezept_einkaufen(hass, call.data["rezept_id"])
+            except Exception as exc:  # noqa: BLE001
+                raise HomeAssistantError(f"Rezept nicht auf die Einkaufsliste gesetzt: {exc}") from exc
+            for k in hass.data.get(DOMAIN, {}).values():
+                await k.async_request_refresh()
+        hass.services.async_register(DOMAIN, "rezept_einkaufen", _rezept_einkaufen)
+
     if not hass.services.has_service(DOMAIN, "abgleichen"):
         async def _abgleichen(call):
             for k in hass.data.get(DOMAIN, {}).values():
@@ -65,4 +78,5 @@ async def async_unload_entry(hass, entry):
         hass.data[DOMAIN].pop(entry.entry_id, None)
         if not hass.data[DOMAIN]:
             hass.services.async_remove(DOMAIN, "abgleichen")
+            hass.services.async_remove(DOMAIN, "rezept_einkaufen")
     return ok
