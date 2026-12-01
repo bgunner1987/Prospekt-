@@ -1,3 +1,13 @@
+# Home-Assistant-Integration 0.3.0 → 0.4.0
+
+* **Rezeptzutaten im Angebot hochholen** (Wunsch: Preise auch für Zutaten aus Cookidoo-Rezepten, in der Cookidoo-App
+  sichtbar). Die Zutatenliste lässt sich über Home Assistant nur abhaken. Optional die Cookidoo-Zutatenliste wählen:
+  Zutaten im Angebot kommen als „Butter, 250 g / Kerrygold Penny 2,22“ in „Zusätzliche Einkäufe“ und werden in der
+  Zutatenliste abgehakt (nichts doppelt). Angebot vorbei: „Butter, 250 g“ bleibt in „Zusätzliche Einkäufe“. Kopie
+  gelöscht -> Zutat zurück ins Rezept; Zutat in der App wieder aufgehakt -> unveränderte Kopie weg; danach wird diese
+  Zutat nicht erneut geholt. Getestet gegen echtes Home Assistant mit drei lokalen To-do-Listen (Cookidoo selbst nicht).
+* Änderungen an der Zutatenliste lösen den Abgleich ebenfalls nach wenigen Sekunden aus.
+
 # Home-Assistant-Integration 0.2.1 → 0.3.0
 
 * **Normale Einträge der Einkaufsliste werden mit Angeboten ergänzt** (wie in „Einkaufsliste 0.2.0“): „Butter“ ->

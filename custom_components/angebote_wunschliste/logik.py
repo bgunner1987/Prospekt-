@@ -104,3 +104,64 @@ def einkauf_planen(einkauf_offen, alle, aktuell, gedaechtnis, wunsch_gedaechtnis
             uebersicht.append({'eintrag': original, 'text': nachher,
                                'angebote': [v.text(heute) for v in vorschlaege[:anzahl]]})
     return aktionen, neu, uebersicht, originale
+
+
+def zutaten_planen(zutaten, einkauf_alle, originale, gedaechtnis, alle, aktuell, einst, heute, wb=None):
+    """Rezeptzutaten (Cookidoo-Zutatenliste: nur abhaken möglich) im Angebot in die Einkaufsliste holen (0.4.0).
+
+    Offene Zutat mit Angebot -> „Butter, 250 g / Kerrygold Penny 2,22“ in die Einkaufsliste (dort umbenennbar) und die
+    Zutat abhaken, damit nichts doppelt dasteht. Danach ist es ein normaler Eintrag: Angebot vorbei -> „Butter, 250 g“,
+    er bleibt auf der Einkaufsliste. Hakt jemand die Zutat in der App wieder auf, wird die unveränderte Kopie entfernt;
+    löscht jemand die Kopie, kommt die Zutat zurück (aufgehakt). In beiden Fällen wird diese Zutat nicht erneut geholt.
+
+    zutaten:      alle Einträge der Zutatenliste [{'uid', 'summary', 'description', 'status'}]
+    einkauf_alle: {uid: eintrag} der Einkaufsliste, offen und erledigt (mit 'status')
+    originale:    {uid: Text ohne Angebotszusatz} der offenen Einkaufslisten-Einträge (einkauf_planen)
+    gedaechtnis:  {zutat_uid: {'eintrag', 'text', 'uid' (Kopie), 'zurueck', 'abhaken_offen'}}
+    Liefert (aktionen, neues_gedaechtnis, übersicht)."""
+    wb = wb or abgleich.Woerterbuch.laden()
+    index = haendler_index(aktuell)
+    anzahl = int(einst.get('max_vorschlaege', 2))
+    trenner, zwischen = ANZEIGE['trenner'], ANZEIGE['zwischen']
+    cache, aktionen, neu, uebersicht = {}, [], {}, []
+    for z in zutaten:
+        zuid, name = z['uid'], (z.get('summary') or '').strip()
+        offen = z.get('status', 'needs_action') == 'needs_action'
+        m = gedaechtnis.get(zuid)
+        if m and not m.get('uid'):  # uid der Kopie noch unbekannt (Liste hatte sie beim Anlegen noch nicht gemeldet)
+            gefunden = next((u for u, e in einkauf_alle.items()
+                             if e.get('summary') == m.get('text') or originale.get(u) == m.get('eintrag')), None)
+            if gefunden:
+                m = dict(m, uid=gefunden)
+        if m and m.get('zurueck'):
+            neu[zuid] = m
+            continue
+        if m:
+            kopie = einkauf_alle.get(m.get('uid')) if m.get('uid') else None
+            if offen and m.get('abhaken_offen'):
+                aktionen.append(Aktion('zutat_abhaken', zuid, uid=zuid, alt=name))      # letzter Versuch scheiterte
+                neu[zuid] = dict(m, abhaken_offen=False)
+            elif offen:  # in der App wieder aufgehakt: gehört wieder zum Rezept
+                if kopie is not None and kopie.get('status', 'needs_action') == 'needs_action' \
+                        and originale.get(kopie['uid']) == m.get('eintrag'):
+                    aktionen.append(Aktion('kopie_entfernen', zuid, uid=kopie['uid'], alt=kopie['summary']))
+                neu[zuid] = dict(m, zurueck=True)
+            elif m.get('uid') and kopie is None:  # Kopie gelöscht (nicht abgehakt): Zutat zurück ins Rezept
+                aktionen.append(Aktion('zutat_zurueck', zuid, uid=zuid, alt=name))
+                neu[zuid] = dict(m, zurueck=True)
+            else:
+                neu[zuid] = m
+            continue
+        if not offen or not name:
+            continue
+        _, vorschlaege = wunsch_treffer(name, aktuell, wb, heute, cache, index)
+        if not vorschlaege:
+            continue
+        menge = (z.get('description') or '').strip()
+        eintrag = name + (f', {menge}' if menge else '')
+        zusatz = abgleich.zusatztext(vorschlaege[:anzahl], heute, zwischen, ANZEIGE['max_zeichen'], ANZEIGE['app_preis'])
+        text = listeneintrag.neuer_text(eintrag, zusatz, trenner)
+        aktionen.append(Aktion('zutat_hoch', zuid, text=text, uid=zuid, alt=name))
+        neu[zuid] = {'eintrag': eintrag, 'text': text, 'uid': None}
+        uebersicht.append({'zutat': eintrag, 'text': text})
+    return aktionen, neu, uebersicht

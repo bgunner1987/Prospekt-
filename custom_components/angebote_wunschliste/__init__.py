@@ -16,7 +16,7 @@ async def async_setup_entry(hass, entry):
     from homeassistant.core import callback
     from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 
-    from .const import CONF_SHOPPING, CONF_WISHLIST, SOFORT_SEKUNDEN
+    from .const import CONF_SHOPPING, CONF_WISHLIST, CONF_ZUTATEN, SOFORT_SEKUNDEN
 
     koordinator = WunschKoordinator(hass, entry)
     await koordinator.async_config_entry_first_refresh()
@@ -43,8 +43,8 @@ async def async_setup_entry(hass, entry):
         if "abbrechen" not in geplant:
             geplant["abbrechen"] = async_call_later(hass, SOFORT_SEKUNDEN, _faellig)
 
-    entry.async_on_unload(async_track_state_change_event(
-        hass, [einst[CONF_WISHLIST], einst[CONF_SHOPPING]], _liste_geaendert))
+    listen = [einst[CONF_WISHLIST], einst[CONF_SHOPPING]] + ([einst[CONF_ZUTATEN]] if einst.get(CONF_ZUTATEN) else [])
+    entry.async_on_unload(async_track_state_change_event(hass, listen, _liste_geaendert))
     entry.async_on_unload(lambda: geplant.pop("abbrechen", lambda: None)())
 
     if not hass.services.has_service(DOMAIN, "abgleichen"):

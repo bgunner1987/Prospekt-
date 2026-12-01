@@ -8,7 +8,7 @@ from homeassistant.helpers import selector
 
 from . import angebotsdatei
 from .const import (CONF_ERGAENZEN, CONF_INTERVAL, CONF_MAX, CONF_PREFIX, CONF_SHOPPING, CONF_URL, CONF_WISHLIST,
-                    DEFAULT_ERGAENZEN, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
+                    CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
 
 
 def _schema(werte):
@@ -19,6 +19,7 @@ def _schema(werte):
         vol.Required(CONF_SHOPPING, default=werte.get(CONF_SHOPPING, vol.UNDEFINED)): todo,
         vol.Optional(CONF_PREFIX, default=werte.get(CONF_PREFIX, DEFAULT_PREFIX)): str,
         vol.Optional(CONF_ERGAENZEN, default=werte.get(CONF_ERGAENZEN, DEFAULT_ERGAENZEN)): bool,
+        vol.Optional(CONF_ZUTATEN, description={"suggested_value": werte.get(CONF_ZUTATEN)}): todo,
         vol.Optional(CONF_MAX, default=werte.get(CONF_MAX, DEFAULT_MAX)): vol.All(vol.Coerce(int), vol.Range(min=1, max=5)),
         vol.Optional(CONF_INTERVAL, default=werte.get(CONF_INTERVAL, DEFAULT_INTERVAL)):
             vol.All(vol.Coerce(int), vol.Range(min=5, max=1440)),
@@ -28,7 +29,8 @@ def _schema(werte):
 async def _pruefen(hass, werte):
     """Fehlerschlüssel oder None. Holt die Tabelle einmal und liest sie."""
     from .coordinator import csv_holen
-    if werte[CONF_WISHLIST] == werte[CONF_SHOPPING]:
+    listen = [werte[CONF_WISHLIST], werte[CONF_SHOPPING]] + ([werte[CONF_ZUTATEN]] if werte.get(CONF_ZUTATEN) else [])
+    if len(set(listen)) != len(listen):
         return "gleiche_liste"
     try:
         raw = await csv_holen(hass, werte[CONF_URL].strip())
@@ -72,6 +74,7 @@ class Optionen(config_entries.OptionsFlow):
             if fehler_key:
                 fehler["base"] = fehler_key
             else:
+                user_input.setdefault(CONF_ZUTATEN, None)
                 return self.async_create_entry(title="", data=user_input)
         werte = {**self.config_entry.data, **self.config_entry.options, **(user_input or {})}
         return self.async_show_form(step_id="init", data_schema=_schema(werte), errors=fehler)

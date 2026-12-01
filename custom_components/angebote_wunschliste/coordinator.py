@@ -15,10 +15,11 @@ from homeassistant.util import dt as dt_util
 from . import abgleich, logik
 from .wunschliste import Aktion
 from .const import (CONF_ERGAENZEN, CONF_INTERVAL, CONF_MAX, CONF_PREFIX, CONF_SHOPPING, CONF_URL, CONF_WISHLIST,
-                    DEFAULT_ERGAENZEN, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
+                    CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
 
 _LOGGER = logging.getLogger(__name__)
-REIHENFOLGE = ["entfernen", "aendern", "ergaenzen", "wunsch_beschreibung", "hinzufuegen"]
+REIHENFOLGE = ["entfernen", "kopie_entfernen", "aendern", "ergaenzen", "wunsch_beschreibung", "zutat_zurueck",
+               "zutat_abhaken", "zutat_hoch", "hinzufuegen"]
 
 
 async def csv_holen(hass, url):
@@ -36,21 +37,23 @@ class WunschKoordinator(DataUpdateCoordinator):
                          update_interval=timedelta(minutes=int(einst.get(CONF_INTERVAL, DEFAULT_INTERVAL))))
         self.store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         self.store_einkauf = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.einkauf")  # ergänzte normale Einträge
+        self.store_zutaten = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.zutaten")  # hochgeholte Rezeptzutaten
         self._wb = None
 
     @property
     def einst(self):
         return {**self.entry.data, **self.entry.options}
 
-    async def _eintraege(self, liste):
+    async def _eintraege(self, liste, status=("needs_action",)):
         antwort = await self.hass.services.async_call(
-            "todo", "get_items", {"entity_id": liste, "status": ["needs_action"]}, blocking=True, return_response=True)
+            "todo", "get_items", {"entity_id": liste, "status": list(status)}, blocking=True, return_response=True)
         return list((antwort or {}).get(liste, {}).get("items", []))
 
     async def _rufen(self, dienst, liste, daten):
         await self.hass.services.async_call("todo", dienst, {"entity_id": liste, **daten}, blocking=True)
 
-    def _rechnen(self, raw, wuensche, einkauf, gedaechtnis, gedaechtnis_einkauf, einst, heute):
+    def _rechnen(self, raw, wuensche, einkauf, gedaechtnis, gedaechtnis_einkauf, einst, heute, zutaten=None,
+                 einkauf_alle=None, gedaechtnis_zutaten=None):
         if self._wb is None:
             self._wb = abgleich.Woerterbuch.laden()
         alle, aktuell = logik.angebote_lesen(raw, heute)
@@ -64,8 +67,14 @@ class WunschKoordinator(DataUpdateCoordinator):
                           for u, z in gedaechtnis_einkauf.items()
                           if u in offen and offen[u]["summary"] == z.get("geschrieben") and z.get("original")]
             e_neu, e_uebersicht = {}, []
+        z_aktionen, z_neu, z_uebersicht = [], dict(gedaechtnis_zutaten or {}), []
+        if zutaten is not None and einst.get(CONF_ERGAENZEN, DEFAULT_ERGAENZEN):
+            z_aktionen, z_neu, z_uebersicht = logik.zutaten_planen(
+                zutaten, {e["uid"]: e for e in einkauf_alle or einkauf}, originale, gedaechtnis_zutaten or {}, alle, aktuell,
+                regeln, heute, self._wb)
         aktionen, neu, uebersicht = logik.planen(wuensche, offen, alle, aktuell, gedaechtnis, regeln, heute, self._wb, originale)
-        return len(alle), len(aktuell), aktionen + e_aktionen, neu, uebersicht, e_neu, e_uebersicht
+        return (len(alle), len(aktuell), aktionen + e_aktionen + z_aktionen, neu, uebersicht, e_neu, e_uebersicht, z_neu,
+                z_uebersicht)
 
     async def _async_update_data(self):
         einst = self.einst
@@ -74,18 +83,28 @@ class WunschKoordinator(DataUpdateCoordinator):
         except (aiohttp.ClientError, TimeoutError) as exc:
             # Ohne Tabelle wird nichts entfernt: die Einkaufsliste bleibt, wie sie ist
             raise UpdateFailed(f"Angebotstabelle nicht abrufbar ({einst[CONF_URL]}): {exc}") from exc
-        liste, wliste = einst[CONF_SHOPPING], einst[CONF_WISHLIST]
+        liste, wliste, zliste = einst[CONF_SHOPPING], einst[CONF_WISHLIST], einst.get(CONF_ZUTATEN) or None
+        zutaten = einkauf_alle = None
         try:
             wuensche = await self._eintraege(wliste)
-            einkauf = await self._eintraege(liste)
+            einkauf_alle = await self._eintraege(liste, ("needs_action", "completed"))
+            einkauf = [e for e in einkauf_alle if e.get("status") == "needs_action"]
         except HomeAssistantError as exc:
             raise UpdateFailed(f"To-do-Liste nicht lesbar: {exc}") from exc
+        if zliste:
+            try:
+                zutaten = await self._eintraege(zliste, ("needs_action", "completed"))
+            except HomeAssistantError as exc:  # Zutatenliste ist Zusatz: Rest läuft weiter
+                _LOGGER.warning("Zutatenliste %s nicht lesbar: %s", zliste, exc)
         gedaechtnis = await self.store.async_load() or {}
         gedaechtnis_einkauf = await self.store_einkauf.async_load() or {}
+        gedaechtnis_zutaten = await self.store_zutaten.async_load() or {}
         heute = dt_util.now().date()
         try:
-            n_alle, n_aktuell, aktionen, neu, uebersicht, e_neu, e_uebersicht = await self.hass.async_add_executor_job(
-                self._rechnen, raw, wuensche, einkauf, gedaechtnis, gedaechtnis_einkauf, einst, heute)
+            (n_alle, n_aktuell, aktionen, neu, uebersicht, e_neu, e_uebersicht, z_neu,
+             z_uebersicht) = await self.hass.async_add_executor_job(
+                self._rechnen, raw, wuensche, einkauf, gedaechtnis, gedaechtnis_einkauf, einst, heute, zutaten,
+                einkauf_alle, gedaechtnis_zutaten)
         except ValueError as exc:  # Tabelle unlesbar (z. B. falsche Adresse liefert HTML)
             raise UpdateFailed(f"Angebotstabelle unlesbar: {exc}") from exc
         fehler, neue = [], False
@@ -98,12 +117,29 @@ class WunschKoordinator(DataUpdateCoordinator):
                 elif a.art == "hinzufuegen":
                     await self._rufen("add_item", liste, {"item": a.text})
                     neue = True
+                elif a.art == "kopie_entfernen":
+                    await self._rufen("remove_item", liste, {"item": [a.uid]})
+                elif a.art == "zutat_hoch":
+                    await self._rufen("add_item", liste, {"item": a.text})
+                    neue = True
+                    try:  # Zutat abhaken, damit sie nicht doppelt dasteht
+                        await self._rufen("update_item", zliste, {"item": a.uid, "status": "completed"})
+                    except HomeAssistantError as exc:
+                        z_neu[a.wunsch_uid]["abhaken_offen"] = True
+                        fehler.append(f"Zutat abhaken {a.alt}: {exc}")
+                elif a.art in ("zutat_abhaken", "zutat_zurueck"):
+                    status = "completed" if a.art == "zutat_abhaken" else "needs_action"
+                    await self._rufen("update_item", zliste, {"item": a.uid, "status": status})
                 _LOGGER.info("Wunschliste: %s %s", a.art, a.text or a.alt)
             except HomeAssistantError as exc:
                 fehler.append(f"{a.art} {a.text or a.alt}: {exc}")
                 if a.art == "ergaenzen":  # Text blieb, wie er war: beim nächsten Lauf von dort aus weiter
                     if a.uid in e_neu:
                         e_neu[a.uid]["geschrieben"] = a.alt
+                elif a.art == "zutat_hoch":  # nicht angelegt: beim nächsten Lauf erneut versuchen
+                    z_neu.pop(a.wunsch_uid, None)
+                elif a.art == "zutat_abhaken":
+                    z_neu[a.wunsch_uid]["abhaken_offen"] = True
                 elif a.art == "hinzufuegen":
                     neu[a.wunsch_uid].update(uid=None, geschrieben=None, angebote=[])
                 elif a.art == "aendern":
@@ -113,9 +149,14 @@ class WunschKoordinator(DataUpdateCoordinator):
             for z in neu.values():
                 if z.get("geschrieben") and not z.get("uid") and z["geschrieben"] in nach_text:
                     z["uid"] = nach_text[z["geschrieben"]]
+            for z in z_neu.values():
+                if z.get("text") and not z.get("uid") and z["text"] in nach_text:
+                    z["uid"] = nach_text[z["text"]]
         await self.store.async_save(neu)
         await self.store_einkauf.async_save(e_neu)
+        await self.store_zutaten.async_save(z_neu)
         for f in fehler:
             _LOGGER.warning("Wunschliste: %s", f)
         return {"angebote": n_alle, "aktuell": n_aktuell, "wuensche": uebersicht, "einkaufsliste": e_uebersicht,
+                "zutaten": z_uebersicht,
                 "fehler": fehler, "stand": dt_util.now().isoformat(timespec="seconds")}

@@ -36,7 +36,7 @@ async def listen(hass):
     ablage.mkdir(parents=True, exist_ok=True)  # local_todo speichert dort .ics
     for alt in ablage.glob("local_todo.*.ics"):  # Listen eines vorherigen Tests
         alt.unlink()
-    for name, key in (("Wunschliste", "wunschliste"), ("Einkaufsliste", "einkaufsliste")):
+    for name, key in (("Wunschliste", "wunschliste"), ("Einkaufsliste", "einkaufsliste"), ("Zutaten", "zutaten")):
         e = MockConfigEntry(domain="local_todo", data={"todo_list_name": name, "storage_key": key})
         e.add_to_hass(hass)
         assert await hass.config_entries.async_setup(e.entry_id)
@@ -166,3 +166,29 @@ async def test_shopping_items_annotated_restored_and_synced_right_after_a_change
     liste = await eintraege(hass, "todo.einkaufsliste")
     assert "Butter" in liste and not any(t.startswith("Butter /") for t in liste)
     assert "Wunsch: M&M's / Peanut Penny 1,99" in liste                 # Wünsche laufen weiter
+
+
+async def test_recipe_ingredients_on_offer_move_to_shopping_list(hass, aioclient_mock):
+    await listen(hass)
+    for t, menge in (("Butter", "250 g"), ("Zucker", "100 g")):
+        await hass.services.async_call(TODO, "add_item", {"entity_id": "todo.zutaten", "item": t, "description": menge},
+                                       blocking=True)
+    entry = await einrichten(hass, aioclient_mock)
+    hass.config_entries.async_update_entry(entry, options={**entry.data, "zutatenliste": "todo.zutaten"})
+    await hass.async_block_till_done()
+    assert "Butter, 250 g / Kerrygold Penny 2,22" in await eintraege(hass, "todo.einkaufsliste")
+    assert await eintraege(hass, "todo.zutaten") == ["Zucker"]                        # Butter abgehakt, Zucker bleibt
+    assert await eintraege(hass, "todo.zutaten", ("completed",)) == ["Butter"]
+    # Angebot vorbei: „Butter, 250 g“ bleibt auf der Einkaufsliste
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, content="\n".join(l for l in CSV.decode("utf-8-sig").splitlines() if "Kerrygold" not in l).encode())
+    await hass.services.async_call(DOMAIN, "abgleichen", {}, blocking=True)
+    await hass.async_block_till_done()
+    assert "Butter, 250 g" in await eintraege(hass, "todo.einkaufsliste")
+    assert await eintraege(hass, "todo.zutaten") == ["Zucker"]
+    # Kopie gelöscht (nicht gekauft): Butter kommt zurück ins Rezept
+    await hass.services.async_call(TODO, "remove_item", {"entity_id": "todo.einkaufsliste", "item": "Butter, 250 g"},
+                                   blocking=True)
+    await hass.services.async_call(DOMAIN, "abgleichen", {}, blocking=True)
+    await hass.async_block_till_done()
+    assert sorted(await eintraege(hass, "todo.zutaten")) == ["Butter", "Zucker"]

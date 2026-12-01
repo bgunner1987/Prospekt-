@@ -6,6 +6,7 @@ CONF_SHOPPING = "einkaufsliste"
 CONF_PREFIX = "praefix"
 CONF_INTERVAL = "intervall"
 CONF_MAX = "max_vorschlaege"
+CONF_ZUTATEN = "zutatenliste"  # Cookidoo-Zutatenliste (optional, 0.4.0): Zutaten im Angebot hochholen
 CONF_ERGAENZEN = "einkauf_ergaenzen"  # normale Einträge der Einkaufsliste mit Angeboten ergänzen (0.3.0)
 DEFAULT_PREFIX = "Wunsch: "
 DEFAULT_INTERVAL = 15  # Minuten

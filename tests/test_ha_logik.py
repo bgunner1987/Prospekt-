@@ -140,6 +140,58 @@ class Einkaufsliste(unittest.TestCase):
         self.assertEqual((aktionen, originale['0']), ([], 'Hafermilch'))
 
 
+class Rezeptzutaten(unittest.TestCase):
+    """0.4.0: Zutaten aus Cookidoo-Rezepten im Angebot in die Einkaufsliste holen (dort umbenennbar) und abhaken."""
+
+    def setUp(self):
+        self.raw = tabelle(('PENNY', 'Kerrygold Original Irische Butter', '2,22', 'bestaetigt'))
+        self.alle, self.aktuell = logik.angebote_lesen(self.raw, HEUTE)
+
+    def plan(self, zutaten, einkauf, gedaechtnis, originale=None):
+        return logik.zutaten_planen(zutaten, {e['uid']: e for e in einkauf}, originale or {}, gedaechtnis, self.alle,
+                                    self.aktuell, {'max_vorschlaege': 2}, HEUTE)
+
+    def test_ingredient_on_offer_moves_up_and_stays_after_offer(self):
+        zutaten = [{'uid': 'z1', 'summary': 'Butter', 'description': '250 g', 'status': 'needs_action'},
+                   {'uid': 'z2', 'summary': 'Zucker', 'description': '100 g', 'status': 'needs_action'},
+                   {'uid': 'z3', 'summary': 'Butter', 'description': '50 g', 'status': 'completed'}]   # schon vorhanden
+        aktionen, neu, uebersicht = self.plan(zutaten, [], {})
+        self.assertEqual([(a.art, a.text) for a in aktionen], [('zutat_hoch', 'Butter, 250 g / Kerrygold Penny 2,22')])
+        # nächster Lauf: Zutat abgehakt, Kopie steht auf der Einkaufsliste -> nichts zu tun, uid der Kopie gemerkt
+        zutaten[0]['status'] = 'completed'
+        kopie = {'uid': 'k1', 'summary': 'Butter, 250 g / Kerrygold Penny 2,22', 'status': 'needs_action'}
+        aktionen, neu2, _ = self.plan(zutaten, [kopie], neu, {'k1': 'Butter, 250 g'})
+        self.assertEqual(aktionen, [])
+        self.assertEqual(neu2['z1']['uid'], 'k1')
+        # Angebot vorbei: die Kopie ist ein normaler Eintrag (einkauf_planen macht „Butter, 250 g“ daraus) und bleibt
+        alle, aktuell = logik.angebote_lesen(tabelle(('LIDL', 'Zucker', '0,99', 'bestaetigt')), HEUTE)
+        e_aktionen, _, _, _ = logik.einkauf_planen({'k1': kopie}, alle, aktuell, {}, {}, {'max_vorschlaege': 2}, HEUTE)
+        self.assertEqual([(a.alt, a.text) for a in e_aktionen], [(kopie['summary'], 'Butter, 250 g')])
+        # gekauft (Kopie abgehakt): nichts zurückholen
+        kopie['status'] = 'completed'
+        self.assertEqual(self.plan(zutaten, [kopie], neu2)[0], [])
+
+    def test_unchecked_in_app_removes_copy_and_deleted_copy_brings_ingredient_back(self):
+        zutat = {'uid': 'z1', 'summary': 'Butter', 'description': '250 g', 'status': 'needs_action'}
+        gedaechtnis = {'z1': {'eintrag': 'Butter, 250 g', 'text': 'Butter, 250 g / Kerrygold Penny 2,22', 'uid': 'k1'}}
+        kopie = {'uid': 'k1', 'summary': 'Butter, 250 g / Kerrygold Penny 2,22', 'status': 'needs_action'}
+        aktionen, neu, _ = self.plan([zutat], [kopie], gedaechtnis, {'k1': 'Butter, 250 g'})   # in der App aufgehakt
+        self.assertEqual([(a.art, a.uid) for a in aktionen], [('kopie_entfernen', 'k1')])
+        self.assertTrue(neu['z1']['zurueck'])
+        self.assertEqual(self.plan([zutat], [], neu)[0], [])                                 # nicht erneut hochholen
+        zutat['status'] = 'completed'
+        aktionen, neu, _ = self.plan([zutat], [], gedaechtnis)                                # Kopie gelöscht
+        self.assertEqual([(a.art, a.uid) for a in aktionen], [('zutat_zurueck', 'z1')])
+        self.assertTrue(neu['z1']['zurueck'])
+
+    def test_edited_copy_is_not_removed(self):
+        zutat = {'uid': 'z1', 'summary': 'Butter', 'description': '250 g', 'status': 'needs_action'}
+        gedaechtnis = {'z1': {'eintrag': 'Butter, 250 g', 'text': 'Butter, 250 g / Kerrygold Penny 2,22', 'uid': 'k1'}}
+        kopie = {'uid': 'k1', 'summary': '500 g Butter', 'status': 'needs_action'}
+        aktionen, _, _ = self.plan([zutat], [kopie], gedaechtnis, {'k1': '500 g Butter'})
+        self.assertEqual(aktionen, [])
+
+
 class Wunschabgleich(unittest.TestCase):
     def plan(self, wuensche, raw, einkauf=None, gedaechtnis=None):
         alle, aktuell = logik.angebote_lesen(raw, HEUTE)

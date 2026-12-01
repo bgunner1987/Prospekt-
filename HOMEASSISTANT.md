@@ -28,6 +28,14 @@ Wunsch: Tamagotchi / Original-Tamagotchi Penny 14,99 (unsicher)
   eine Notiz und keine Suchbedingung („Kartoffeln, kleines Netz“ sucht Kartoffeln). Ist das Angebot vorbei, steht
   wieder nur „Butter“ da. Von Hand geändert: Der neue Text gilt als Eintrag (steht unser Zusatz noch dahinter, wird er
   erkannt). Ohne Angebot bleibt der Eintrag, wie er ist. Abschaltbar in den Optionen.
+* **Rezeptzutaten aus Cookidoo** (ab 0.4.0, optional): Die Zutatenliste der Rezepte kann Home Assistant nur abhaken,
+  nicht umbenennen. Ist eine Zutat im Angebot, holt die Integration sie deshalb in „Zusätzliche Einkäufe“ hoch –
+  „Butter, 250 g / Kerrygold Penny 2,22“ – und hakt sie in der Zutatenliste ab, damit sie nicht doppelt dasteht (in der
+  Cookidoo-App erscheint sie unter dem Rezept als vorhanden). Danach ist es ein normaler Eintrag: Angebot vorbei ->
+  „Butter, 250 g“, er bleibt in „Zusätzliche Einkäufe“. Wird die Kopie gelöscht statt abgehakt, kommt die Zutat
+  zurück ins Rezept; hakt jemand die Zutat in der App wieder auf, verschwindet die unveränderte Kopie. In beiden
+  Fällen wird diese Zutat nicht noch einmal hochgeholt. Wird ein Rezept von der Einkaufsliste genommen, bleiben schon
+  hochgeholte Zutaten in „Zusätzliche Einkäufe“ stehen. Einschalten: in den Optionen die Cookidoo-Zutatenliste wählen.
 * **Wann:** alle 15 Minuten (einstellbar) und **wenige Sekunden nach jeder Änderung** an Wunsch- oder Einkaufsliste
   (neuer oder gelöschter Eintrag). „Jetzt abgleichen“ (Aktion `angebote_wunschliste.abgleichen`) gleicht sofort ab.
   Die Angebote selbst ändern sich einmal je Woche (Wochenlauf des Angebotsfinders, sonntags).
@@ -64,6 +72,7 @@ dem Add-on *File editor* oder *Samba*) und Home Assistant neu starten.
 | Einkaufsliste | Cookidoo „Zusätzliche Einkäufe“ |
 | Vorsatz | `Wunsch: ` |
 | Einkaufsliste mit Angeboten ergänzen | an |
+| Cookidoo-Zutatenliste (optional) | Cookidoo „Zutatenliste“ (Rezeptzutaten im Angebot hochholen) |
 | Angebote je Wunsch | 2 (gilt auch für normale Einträge; 1 = nur das günstigste) |
 | Abgleich alle … Minuten | 15 |
 
