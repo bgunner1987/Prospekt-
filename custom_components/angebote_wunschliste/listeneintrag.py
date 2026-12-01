@@ -24,13 +24,13 @@ PREIS = re.compile(r'\d+,\d{2}')
 
 def ist_unser_zusatz(text, haendler_namen, zwischen=' · '):
     """Besteht der Text genau aus Vorschlägen in unserem Format ('Kurzname Händler 1,99 (App 1,79) ab Mo', getrennt
-    mit zwischen)? Freier Text des Benutzers ('bei Lidl 1,99 gesehen, lecker') zählt nicht."""
+    mit zwischen; der Kurzname fehlt bei speziellen Wünschen: 'Penny 1,99')? Freier Text des Benutzers ('bei Lidl 1,99 gesehen, lecker') zählt nicht."""
     if not text or not PREIS.search(text):
         return False
     namen = sorted({n for n in haendler_namen if n}, key=len, reverse=True)
     if not namen:
         return False
-    vorschlag = re.compile(r'\S.{0,39}? (?:' + '|'.join(re.escape(n) for n in namen) + r') \d+,\d{2}'
+    vorschlag = re.compile(r'(?:\S.{0,39}? )?(?:' + '|'.join(re.escape(n) for n in namen) + r') \d+,\d{2}'
                            r'(?: \(App \d+,\d{2}\))?(?: ab (?:Mo|Di|Mi|Do|Fr|Sa|So|\d{2}\.\d{2}\.))?', re.I)
     return all(vorschlag.fullmatch(teil.strip()) for teil in text.split(zwischen.strip()) if teil.strip()) \
         and any(teil.strip() for teil in text.split(zwischen.strip()))

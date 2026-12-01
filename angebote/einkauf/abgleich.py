@@ -577,6 +577,18 @@ def kurzname(treffer, suche):
     generisch = {stamm(t) for t in suche.basis + suche.nutzer if t and t not in suche.extras}
     marke_weg = {stamm(w) for w in suche.nutzer if w not in suche.extras} | {stamm(flach(suche.begriff or ''))}
     getroffen = _wort_original(artikel, treffer.wort) if treffer.wort else None
+    wunsch = {stamm(flach(w)) for w in suche.nutzer + suche.extras if flach(w)}
+    if suche.art == 'unbekannt' and getroffen and treffer.quelle == 'text' and getroffen in worte:
+        # Spezieller Wunsch (Duplo, M&M's, Ferrero Rocher): der Wunsch steht schon vorn auf der Liste. Ein Hersteller
+        # davor führt in die Irre („Ferrero Duplo oder Kinder Riegel“ ergab „Ferrero“ bzw. „Kinder“); nur eine Sorte
+        # direkt dahinter sagt etwas („M&M'S Peanut“ -> „Peanut“). Sonst kein Kurzname: „Duplo / Penny 1,99“.
+        i = worte.index(getroffen)
+        nach = worte[i + 1] if i + 1 < len(worte) else ''
+        f = flach(nach)
+        if (len(f) >= 3 and nach[:1].isupper() and not re.search(r'\d', nach) and f not in KURZ_WEG
+                and f not in UNTERSCHEIDER and stamm(f) not in wunsch):
+            return _schoen(nach)[:28]
+        return ''
     ist_sorte = bool(getroffen) and stamm(treffer.wort) not in generisch
     erste = next((w for w in worte if flach(w)), '')
     m = re.match(r"\s*([\wÄÖÜäöüß]+\s*&\s*[\wÄÖÜäöüß]+)", artikel)
@@ -599,6 +611,9 @@ def kurzname(treffer, suche):
         name = _schoen(getroffen or suche.eintrag)
     if zusatz and flach(zusatz) not in flach(name) and len(name) + len(zusatz) < 28:
         name += ' ' + (zusatz.lower() if not zusatz.isupper() else zusatz)
+    teile = [stamm(flach(w)) for w in name.split() if flach(w)]
+    if teile and all(t in wunsch for t in teile):
+        return ''  # nur Wörter, die schon im Wunsch stehen („Pfanner Eistee / Pfanner Lidl“) -> „Pfanner Eistee / Lidl“
     return name[:28]
 
 
@@ -617,7 +632,7 @@ class Vorschlag:
     angebot_schluessel: str
 
     def text(self, heute, app_preis=True):
-        s = f'{self.kurz} {self.haendler} {euro(self.preis_cent)}'
+        s = f'{self.kurz} {self.haendler} {euro(self.preis_cent)}'.lstrip()
         if app_preis and self.app_preis_cent and self.app_preis_cent < self.preis_cent:
             s += f' (App {euro(self.app_preis_cent)})'
         if self.gueltig_von and self.gueltig_von > heute:
@@ -677,7 +692,7 @@ def auswaehlen(suche, treffer, haendler_namen=None, max_anzahl=3, heute=None):
     gewaehlt, namen = [], {}
     for t in kandidaten:
         k = kurzname(t, suche)
-        key = flach(k)
+        key = flach(k) or '#' + t.angebot.haendler  # ohne Kurznamen: je Händler das günstigste
         a = t.angebot
         if key in namen:
             frueher = namen[key]

@@ -62,6 +62,40 @@ class Suchbegriffe(unittest.TestCase):
         self.assertEqual(self.plan(['Schokolinsen'], raw), set())                   # ohne Rig-Begriffe kein Treffer
 
 
+class Kurzname(unittest.TestCase):
+    """Spezieller Wunsch: kein irreführender Hersteller vor dem Wunschwort (gemeldet: „Duplo / Ferrero Penny 1,99 ·
+    Kinder Rewe 1,99“ für „Ferrero Duplo oder Kinder Riegel“ und ein Kinder-/Duplo-Angebot)."""
+
+    def texte(self, wuensche, *zeilen):
+        alle, aktuell = logik.angebote_lesen(tabelle(*zeilen), HEUTE)
+        aktionen, _, _ = logik.planen([{'uid': str(i), 'summary': w} for i, w in enumerate(wuensche)], {}, alle, aktuell, {},
+                                      {'praefix': 'Wunsch: ', 'max_vorschlaege': 2}, HEUTE)
+        return {a.text for a in aktionen if a.art == 'hinzufuegen'}
+
+    def test_specific_wish_without_misleading_brand(self):
+        texte = self.texte(['Duplo', 'Kinder Country', 'Ferrero Rocher', "M&M's"],
+                           ('PENNY', 'Ferrero Duplo oder Kinder Riegel', '1,99', 'bestaetigt'),
+                           ('REWE', 'Kinder Country oder Duplo', '1,99', 'bestaetigt'),
+                           ('EDEKA', 'Kinder Country, 9 Riegel oder Bueno, 6 Riegel', '2,79', 'bestaetigt'),
+                           ('PENNY', 'Ferrero Rocher 200 g', '5,55', 'bestaetigt'),
+                           ('PENNY', "M&M'S Peanut", '1,99', 'bestaetigt'))
+        self.assertIn('Wunsch: Duplo / Penny 1,99 · Rewe 1,99', texte)
+        self.assertIn('Wunsch: Kinder Country / Rewe 1,99 · Edeka 2,79', texte)   # je Händler das günstigste
+        self.assertIn('Wunsch: Ferrero Rocher / Penny 5,55', texte)
+        self.assertIn("Wunsch: M&M's / Peanut Penny 1,99", texte)                   # Sorte dahinter bleibt
+
+    def test_short_name_repeating_the_wish_is_dropped_but_brands_for_general_wishes_stay(self):
+        texte = self.texte(['Pfanner Eistee', 'Butter'], ('LIDL', 'Pfanner Eistee 2 l', '1,29', 'bestaetigt'),
+                           ('PENNY', 'Kerrygold Original Irische Butter', '2,22', 'bestaetigt'))
+        self.assertIn('Wunsch: Pfanner Eistee / Lidl 1,29', texte)
+        self.assertIn('Wunsch: Butter / Kerrygold Penny 2,22', texte)
+
+    def test_entry_without_short_name_is_recognised_as_ours(self):
+        from custom_components.angebote_wunschliste import listeneintrag
+        self.assertTrue(listeneintrag.ist_unser_zusatz('Penny 1,99 (App 1,88) · Rewe 1,99', ['Penny', 'Rewe']))
+        self.assertFalse(listeneintrag.ist_unser_zusatz('bei Lidl 1,99 gesehen, lecker', ['Lidl']))
+
+
 class Wunschabgleich(unittest.TestCase):
     def plan(self, wuensche, raw, einkauf=None, gedaechtnis=None):
         alle, aktuell = logik.angebote_lesen(raw, HEUTE)

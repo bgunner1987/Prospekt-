@@ -1,3 +1,12 @@
+# Home-Assistant-Integration 0.2.0 → 0.2.1
+
+* **Kein irreführender Hersteller bei speziellen Wünschen** (gemeldet: „Wunsch: Duplo / Ferrero Penny 1,99 · Kinder
+  Rewe 1,99“ – im Prospekt stand „Ferrero Duplo oder Kinder Riegel“). Steht das Wunschwort selbst im Artikelnamen,
+  kommt davor kein Hersteller mehr: „Wunsch: Duplo / Penny 1,99 · Rewe 1,99“. Eine Sorte direkt dahinter bleibt
+  („Wunsch: M&M's / Peanut Penny 1,99“). Ein Kurzname, der nur den Wunsch wiederholt, entfällt („Pfanner Eistee / Lidl
+  1,29“ statt „/ Pfanner Lidl 1,29“). Allgemeine Wünsche zeigen weiter die Marke („Butter / Kerrygold Penny 2,22“).
+* Ohne Kurznamen erscheint je Händler das günstigste Angebot (bis zu „Angebote je Wunsch“, Standard 2).
+
 # Änderungen 0.9.13 → 0.9.14
 
 * **Wochenlauf sonntags für die kommende Woche** (Wunsch: REWE veröffentlicht bis Samstagabend, sonntags früh liegen
