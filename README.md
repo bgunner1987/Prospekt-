@@ -1,4 +1,4 @@
-# Angebotsfinder 0.9.12 – Angebotstabelle aus den Prospekt-PDFs, Bildprüfung auf dem Jetson, Messung großer Bildmodelle auf dem Rig
+# Angebotsfinder 0.9.13 – Angebotstabelle aus den Prospekt-PDFs, Bildprüfung auf dem Jetson, Messung großer Bildmodelle auf dem Rig
 
 Der Server-Pi ruft die aktuellen Prospekte selbst ab (örtliche Zeitungsbeilagen), archiviert sie und wählt je Händler
 3 Angebotsseiten aus. Die Angebote werden **direkt aus der Textebene der Original-PDFs** gelesen: Preise, Namen, Mengen
@@ -87,6 +87,29 @@ Referenzseiten), bis dahin qwen3.5:27b. Während der Wochenprüfung pausiert die
 Messen: `python3 pruefstand/csv_messung.py angebotstabelle.csv pruefstand/pdf_referenz_….json --fehler` zählt eine
 Pi-Tabelle gegen eine von Hand geprüfte Referenz, einschließlich richtiger und falscher Hochstufungen.
 
+## Wochenlauf (ab 0.9.13)
+
+Der Pi wertet jede Woche **von selbst** aus, ohne Startblock: montags ab 07:30 (crontab, `zeitplan.wochenlauf` in
+`beschaffung/quellen.json`, Standard `"Mo 07:30-21:30"`) ruft er die neuen Prospekte ab, liest **alle Seiten** der
+Wochenprospekte (`AF_ALLE_SEITEN=1`), schreibt Angebotstabelle, Datenbank und Preisverlauf und lässt danach auf dem
+**Rig** die Zuordnungen prüfen und **Suchbegriffe** vergeben (siehe unten). Der Jetson wird dabei nicht benutzt (er
+macht tagsüber Spracherkennung). Ist das Rig um 07:30 noch aus, steht die Tabelle trotzdem (Textebene); der Pi
+versucht es stündlich bis 21:30 erneut und holt Bildprüfung und Suchbegriffe nach, sobald das Rig antwortet. Ist die
+Woche fertig geprüft, tun weitere Versuche nichts. Protokoll: `zustand/wochenlauf.log`. Die Rig-Adresse merkt sich
+der Pi beim ersten erfolgreichen Kontakt (`zustand/rig/adresse.json`), sonst sucht er im Heimnetz.
+
+**Suchbegriffe:** Einmal je Woche fragt der Pi das Rig (Textmodell, ohne Bild) zu jedem angezeigten Artikel, unter
+welchen Wörtern man ihn auf den Einkaufszettel schreibt: „Kerrygold Original“ → Butter, „M&M'S Peanut“ →
+Schokolinsen, Schokodragees, Schokolade, „Kerrygold Extra“ → Streichfett (keine Butter). Die Begriffe stehen in der
+Tabelle unter dem Artikel, in der CSV-Spalte „Suchbegriffe“ und gelten für Home Assistant und den Preisverlauf.
+Gespeichert je Artikeltext in `zustand/rig/suchbegriffe.json`: Ein Artikel, der in einer späteren Woche wieder
+auftaucht, behält seine Begriffe, auch wenn das Rig aus ist; gefragt werden nur neue Artikel (eine Woche: wenige Minuten).
+
+**Preisverlauf** (`preisverlauf.html`): je Begriff das günstigste Angebot **jeder Kalenderwoche** (KW 49 · 30.11.–05.12.),
+nicht je Tag – Prospektpreise gelten eine Woche. Wochen ohne Angebot stehen als „kein Angebot“ darin; dasselbe Angebot
+mehrfach erfasst zählt einmal. Vollständig wird der Verlauf ab den Wochen, die der Wochenlauf ganz auswertet (frühere
+Läufe waren Stichproben).
+
 Seitenauswahl: Standard 3 Angebotsseiten je Händler (über den Prospekt verteilt). Ganze Woche einmalig:
 `AF_ALLE_SEITEN=1` vor den Startblock setzen. Dauerhaft alle Seiten:
 `{"auswahl": {"modus": "alle"}}` in `~/angebotsfinder-mehrseiten-060/zustand/quellen-eigene.json`.
@@ -114,7 +137,7 @@ setzt dagegen den eigenen Lauf fort. (Bis 0.6.0 zeigte ein neues Paket ohne Neua
 2. Den im Chat ausgegebenen Startblock auf dem Server-Pi als `user`, ohne `sudo`, einfügen.
 3. Den angezeigten Upload-Link öffnen und die ZIP auswählen. Danach öffnet sich die Fortschrittsseite.
 4. Der Start richtet den **wiederkehrenden Prospektabruf** ein (crontab des Benutzers, Mo–Sa 06:40 und 18:40,
-   kein sudo nötig) und ruft sofort die aktuellen Prospekte ab.
+   kein sudo nötig) und den **Wochenlauf** (montags ab 07:30, siehe oben) und ruft sofort die aktuellen Prospekte ab.
 5. Die Seitenauswahl wird **vor** der Erkennung eingefroren (Standard: alle Angebotsseiten der Wochenprospekte,
    siehe `beschaffung/quellen.json` → `auswahl`). Danach laufen Rendern, OCR und lokale Nachprüfung.
 6. Nach der Angebotstabelle startet die Bildprüfung: gegebenenfalls das SSH-/sudo-Passwort des Jetson im Terminal

@@ -44,6 +44,35 @@ class Preisverlauf(unittest.TestCase):
             self.assertIn('Meggle Feine Butter', page)
             self.assertIn('Kerrygold', page)   # freie Suche nach Marken
 
+    def test_history_by_calendar_week_with_gaps_and_without_duplicates(self):
+        import datenbank
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            with datenbank.connect(state) as db:
+                zeile(db, 'a', '2026-KW47', 'LIDL', 'Meggle Feine Butter', 166, 664, '2026-11-16', '2026-11-21')
+                zeile(db, 'b', '2026-KW48', 'ALDI_NORD', 'Vollmilch 3,5 %', 99, 99, '2026-11-23', '2026-11-28')
+                zeile(db, 'c', '2026-KW49', 'PENNY', 'Kerrygold Original Irische Butter', 249, 996, '2026-11-30', '2026-12-05')
+                zeile(db, 'd', '2026-KW49', 'PENNY', 'Kerrygold Original Irische Butter', 249, 996, '2026-11-30', '2026-12-05')
+            v = preisverlauf.verlauf(preisverlauf.angebote_aus_db(state), heute=datetime.date(2026, 12, 1))
+            wochen = v['Butter']['wochen']
+            self.assertEqual([w['woche'] for w in wochen], ['2026-KW49', '2026-KW48', '2026-KW47'])
+            self.assertTrue(wochen[1].get('leer'))                                  # KW 48: kein Butterangebot
+            self.assertEqual(preisverlauf.wochen_text('2026-KW49'), 'KW 49 · 30.11.–05.12.2026')
+            preisverlauf.schreiben(state, heute=datetime.date(2026, 12, 1))
+            page = (state / 'preisverlauf.html').read_text()
+            self.assertIn('KW 49 · 30.11.–05.12.2026', page)
+            self.assertIn('kein Angebot', page)
+            alle = json.loads(page.split(', A=', 1)[1].split(', W=', 1)[0])
+            self.assertEqual(sum(1 for x in alle if 'Kerrygold' in x['a']), 1)      # doppelt erfasst, einmal gelistet
+            # Suchbegriffe vom Rig zählen auch im Preisverlauf: „Kerrygold“ ohne das Wort Butter
+            from angebote import rig
+            with datenbank.connect(state) as db:
+                zeile(db, 'e', '2026-KW48', 'NETTO', 'Kerrygold', 199, 796, '2026-11-23', '2026-11-28')
+            (state / 'rig').mkdir(exist_ok=True)
+            (state / 'rig' / 'suchbegriffe.json').write_text(json.dumps({rig._tag_key({'artikel': 'Kerrygold', 'beschreibung': ''}): ['Butter']}))
+            v = preisverlauf.verlauf(preisverlauf.angebote_aus_db(state), heute=datetime.date(2026, 12, 1))
+            self.assertEqual(v['Butter']['wochen'][1]['artikel'], 'Kerrygold')
+
     def test_server_serves_price_history(self):
         self.assertIn("'preisverlauf.html'", (ROOT / 'core' / 'server.py').read_text())
 

@@ -1,3 +1,22 @@
+# Änderungen 0.9.12 → 0.9.13
+
+* **Wochenlauf ohne Startblock:** Die crontab des Pi startet montags ab 07:30 die Auswertung der ganzen Woche (alle
+  Seiten der Wochenprospekte), danach Bildprüfung und Suchbegriffe auf dem Rig. Ist das Rig aus, steht die Tabelle
+  trotzdem; stündliche Versuche bis 21:30 holen die Rig-Schritte nach, sobald es eingeschaltet ist. Fertig geprüfte
+  Wochen werden nicht noch einmal ausgewertet. Kein Jetson (tagsüber Spracherkennung). Protokoll `zustand/wochenlauf.log`;
+  Zeit einstellbar in `quellen.json` → `zeitplan.wochenlauf`. Der Pi merkt sich die Rig-Adresse (`zustand/rig/adresse.json`).
+* **Suchbegriffe vom Rig:** Nach der Bildprüfung vergibt das Rig (Textmodell) je angezeigtem Artikel Einkaufsbegriffe
+  („Kerrygold Original“ → Butter, „M&M'S Peanut“ → Schokolinsen, Schokolade; „Kerrygold Extra“ → Streichfett). Sie
+  stehen unter dem Artikel in der Tabelle, in der neuen CSV-Spalte „Suchbegriffe“ und gelten im Preisverlauf und in der
+  Home-Assistant-Integration. Gespeichert je Artikeltext: bekannte Artikel behalten ihre Begriffe in späteren Wochen
+  auch ohne Rig; gefragt werden nur neue. Ein Fehler dabei hält die Tabelle nicht auf.
+* **Preisverlauf je Kalenderwoche:** Wochen heißen „KW 49 · 30.11.–05.12.2026“, Wochen ohne Angebot zu einem Begriff
+  stehen als „kein Angebot“ im Verlauf, dasselbe Angebot mehrfach erfasst (mehrere Läufe, zwei Prospekte) zählt einmal.
+* Datenbank: Werden alle Zeilen einer Prospektseite nachträglich ausgeblendet, verschwinden auch ihre alten Einträge.
+* Abgleich (Home Assistant, Preisverlauf): Ein Suchbegriff vom Rig zählt wie ein Treffer im Artikelnamen, auch wenn das
+  Wort sonst nur im Kleingedruckten steht. Marken mit „&“ bleiben geschrieben, wie sie sind („M&M“, nicht „M&m“).
+* Home-Assistant-Integration 0.2.0 (nutzt die Spalte „Suchbegriffe“; ältere Tabellen ohne die Spalte gehen weiter).
+
 # Änderungen 0.9.11 → 0.9.12
 
 * **Prüfprotokoll** unter der Angebotstabelle („Warum nicht bestätigt?“, aufklappbar): jede ausgeblendete und jede

@@ -113,9 +113,15 @@ def write_outputs(state, data):
     """Schreibt JSON, CSV, HTML und überträgt in die Datenbank (auch nach der Bildprüfung)."""
     state = Path(state)
     summary, table, open_items = data['zusammenfassung'], data['angebote'], data.get('offen_fuer_bildpruefung', [])
+    try:  # Suchbegriffe früherer Wochen (vom Rig) gelten weiter, auch wenn das Rig diese Woche aus ist
+        from .rig import suchbegriffe_aus_cache
+        suchbegriffe_aus_cache(state, table)
+    except Exception:  # noqa: BLE001 – Zusatznutzen
+        pass
     try:
         import datenbank
-        datenbank.import_pdf_offers(state, [r for r in table if visible(r)], lauf=summary.get('plan_id'))
+        datenbank.import_pdf_offers(state, [r for r in table if visible(r)], lauf=summary.get('plan_id'),
+                                    seiten={(r['prospekt_pdf'], r['seite']) for r in table if r.get('prospekt_pdf')})
         summary.pop('datenbank_fehler', None)
     except Exception as exc:  # Datenbank ist Zusatznutzen; die Tabelle steht trotzdem
         summary['datenbank_fehler'] = str(exc)[:200]
@@ -143,12 +149,14 @@ def to_csv(table):
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=';')
     w.writerow(['Händler', 'Seite', 'Artikel', 'Variante', 'Beschreibung', 'Preis €', 'App-/Kartenpreis €', 'Streichpreis/UVP €',
-                'Rabatt %', 'Grundpreis', 'gültig von', 'gültig bis', 'Status', 'Prüfungen', 'Gründe für unsicher', 'Bildprüfung', 'Anzeige'])
+                'Rabatt %', 'Grundpreis', 'gültig von', 'gültig bis', 'Status', 'Prüfungen', 'Gründe für unsicher', 'Bildprüfung', 'Anzeige',
+                'Suchbegriffe'])
     for r in table:
         w.writerow([r['haendler'], r['seite'], r['artikel'] + (' – bitte prüfen' if tier(r) == 'pruefen' else ''), r['variante'] or '', r['beschreibung'], euro(r['preis_cent']),
                     euro(r['app_preis_cent']), euro(r['streichpreis_cent']), r['rabatt_prozent'] or '', grundpreis_text(r),
                     r['gueltig_von'] or '', r['gueltig_bis'] or '', r['status'], ', '.join(r['pruefungen']), ', '.join(r['gruende']),
-                    r.get('bildpruefung') or '', {'ja': 'verlässlich', 'pruefen': 'bitte prüfen', 'nein': 'ausgeblendet'}[tier(r)]])
+                    r.get('bildpruefung') or '', {'ja': 'verlässlich', 'pruefen': 'bitte prüfen', 'nein': 'ausgeblendet'}[tier(r)],
+                    '|'.join(r.get('suchbegriffe') or [])])
     return '﻿' + buf.getvalue()
 
 
@@ -207,7 +215,9 @@ def to_html(table, open_items, summary):
         name = e(r['artikel']) + (' <b class=p>· bitte prüfen</b>' if tier(r) == 'pruefen' else '') \
             + (f"<br><small>{e(r['variante'])}</small>" if r['variante'] else '')
         return (f"<tr><td>{e(r['haendler'])}</td><td>{name}"
-                f"<br><small>{e(r['beschreibung'][:140])}</small></td><td class=n>{euro(r['preis_cent'])}</td>"
+                f"<br><small>{e(r['beschreibung'][:140])}</small>"
+                + (f"<br><small class=s>Suchbegriffe: {e(', '.join(r['suchbegriffe']))}</small>" if r.get('suchbegriffe') else '')
+                + f"</td><td class=n>{euro(r['preis_cent'])}</td>"
                 f"<td class=n>{euro(r['app_preis_cent'])}</td><td class=n>{euro(r['streichpreis_cent'])}</td>"
                 f"<td>{e(grundpreis_text(r))}</td><td><small>{e(str(r.get('gueltig_von') or ''))} – {e(str(r.get('gueltig_bis') or ''))}</small></td></tr>")
     head = ("<tr><th>Händler</th><th>Artikel</th><th>Preis €</th><th>App/Karte €</th><th>statt €</th>"

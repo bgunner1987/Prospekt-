@@ -13,6 +13,10 @@ Wunsch: Tamagotchi / Original-Tamagotchi Penny 14,99 (unsicher)
 * **Allgemein oder speziell:** „Schokolade“ findet passende Schokoladen (auch Vollmilch-, Zartbitterschokolade, keine
   Schokokekse). „M&M's“ oder „Ferrero Rocher“ finden nur genau diesen Artikel. „Handschuhe Aldi“ sucht nur bei Aldi.
   Gesucht wird nur im Artikelnamen, nicht im Kleingedruckten – ungefragt soll nichts Falsches auf die Liste.
+* **Kerrygold → Butter, M&M's → Schokolinsen:** Ab Angebotsfinder 0.9.13 vergibt das Rig einmal je Woche zu jedem
+  Artikel Einkaufsbegriffe (CSV-Spalte „Suchbegriffe“). Damit findet „Butter“ auch „Kerrygold Original“ (aber nicht
+  „Kerrygold Extra“, das ist Streichfett) und „Schokolinsen“ auch „M&M'S Peanut“. Ein spezieller Wunsch wie „M&M's“
+  sucht weiterhin nur diesen Artikel. Ohne die Spalte (ältere Tabelle, Rig aus) gilt nur das eingebaute Wörterbuch.
 * **„(unsicher)“:** Das Angebot stammt aus einer Zeile, die der Angebotsfinder mit „bitte prüfen“ markiert hat
   (nicht bestätigt, nach Messung meist trotzdem richtig).
 * **Der Wunsch bleibt auf der Wunschliste.** Auf der Einkaufsliste abhaken = gekauft: Für dieselben Angebote kommt er
@@ -23,7 +27,7 @@ Wunsch: Tamagotchi / Original-Tamagotchi Penny 14,99 (unsicher)
 
 ## Voraussetzungen
 
-1. **Angebotsfinder ab 0.9.11 auf dem Pi.** Ab dieser Version behält die Fortschrittsseite ihre Adresse, auch nach
+1. **Angebotsfinder ab 0.9.11 auf dem Pi** (ab 0.9.13 mit Suchbegriffen vom Rig). Ab dieser Version behält die Fortschrittsseite ihre Adresse, auch nach
    einem Neustart oder einem neuen Paket. Die Angebotstabelle liegt dort unter `…/angebotstabelle.csv`
    (Link „Als CSV herunterladen“ auf der Seite „Angebotstabelle der Woche“).
 2. **Eine Wunschliste:** *Einstellungen → Geräte & Dienste → Integration hinzufügen → „Lokale To-do-Liste“*, Name

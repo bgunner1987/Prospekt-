@@ -483,10 +483,13 @@ def angebot_pruefen(suche, angebot, wb, cache, einordnung=None):
             staerke = 1
             if any(m.text_passt(t.alle_flach) for m in suche.nicht if m.text):
                 return None
-    if not g and einordnung:
+    if staerke < 2 and einordnung:
+        # Oberbegriffe des Angebots (Jetson oder Suchbegriffe vom Rig): „Kerrygold Original“ -> Butter. Zählen wie ein
+        # Treffer im Artikelnamen, auch wenn das Wort sonst nur in der Beschreibung steht.
         ziel = {stamm(flach(x)) for x in suche.ki_begriffe + suche.terme if x and ' ' not in x}
-        if any(stamm(flach(e)) in ziel for e in einordnung):
-            g, wort, staerke, quelle = 2, flach(einordnung[0]), 2, 'einordnung'
+        passend = [e for e in einordnung if stamm(flach(e)) in ziel]
+        if passend:
+            g, wort, staerke, quelle = 2, flach(passend[0]), 2, 'einordnung'
     if not g:
         return None
     if suche.art == 'kompositum' and staerke == 2 and quelle == 'text':
@@ -504,7 +507,9 @@ def treffer_finden(suche, angebote, wb, cache=None, wissen=None):
     cache = {} if cache is None else cache
     out = []
     for a in angebote:
-        einordnung = wissen.einordnung(a) if wissen else None
+        # Oberbegriffe dieses Angebots: vom Jetson (wissen) oder aus der Spalte „Suchbegriffe“ der Angebotstabelle
+        # (Angebotsfinder ab 0.9.13: einmal je Woche vom Rig vergeben, z. B. Kerrygold Original -> Butter)
+        einordnung = wissen.einordnung(a) if wissen else (list(getattr(a, 'suchbegriffe', None) or []) or None)
         tr = angebot_pruefen(suche, a, wb, cache, einordnung)
         if tr is None:
             continue
@@ -551,7 +556,7 @@ def _wort_original(artikel, wort_norm):
 
 
 def _schoen(w):
-    if len(w) >= 3 and w.isupper() and not re.search(r'\d', w):
+    if len(w) >= 3 and w.isupper() and not re.search(r'[\d&]', w):  # „M&M“ bleibt (nicht „M&m“)
         return w.capitalize()
     return w
 

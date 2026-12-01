@@ -314,6 +314,69 @@ class Wochenpruefung(unittest.TestCase):
         self.assertRaises(rig.RigGone, rig.weekly_check, self.state, fitz, env={'AF_RIG': 'http://127.0.0.1:1'}, say=lambda t: None)
 
 
+class Suchbegriffe(unittest.TestCase):
+    """0.9.13: einmal je Woche vergibt das Rig Einkaufsbegriffe je Artikel (Kerrygold Original -> Butter)."""
+
+    def setUp(self):
+        from test_bildpruefung import flyer
+        from angebote.wochentabelle import build
+        self.tmp = tempfile.TemporaryDirectory()
+        self.state = Path(self.tmp.name)
+        pdf = self.state / 'test.pdf'
+        flyer(pdf)
+        (self.state / 'selected-sources-plan.json').write_text(json.dumps({'plan_id': 't', 'pages': [
+            {'retailer': 'TEST', 'pdf_path': str(pdf), 'pdf_page_1based': 1, 'valid_from': '2026-11-30', 'valid_to': '2026-12-05'}]}))
+        build(self.state, fitz)
+        self.fake = FakeOllama(models=['qwen3.5:27b'])
+
+        def tags(data):
+            self.assertIn('Einkaufszettel', data['messages'][0]['content'])
+            self.assertNotIn('images', data['messages'][1])
+            out = {}
+            for line in data['messages'][1]['content'].splitlines():
+                n, text = line.split(': ', 1)
+                out[n] = (['Pfanne', 'Bratpfanne', ' Pfanne '] if 'pfanne' in text.lower() else
+                          ['Kochtopf', 'Topf'] if 'topf' in text.lower() else [])
+            return out
+        self.fake.picker = tags
+
+    def tearDown(self):
+        self.fake.close()
+        self.tmp.cleanup()
+
+    def table(self):
+        return json.loads((self.state / 'angebotstabelle.json').read_text())
+
+    def test_tags_go_into_table_and_csv_and_are_cached_across_weeks(self):
+        from angebote.wochentabelle import build, visible
+        neu = rig.suchbegriffe_ergaenzen(self.state, env={'AF_RIG': self.fake.url}, say=lambda t: None)
+        rows = [r for r in self.table()['angebote'] if visible(r)]
+        self.assertEqual(neu, len({(r['artikel'], r['beschreibung'][:80]) for r in rows}))
+        pan = next(r for r in rows if 'pfanne' in r['artikel'].lower())
+        self.assertEqual(pan['suchbegriffe'], ['Pfanne', 'Bratpfanne'])           # bereinigt, ohne Doppelte
+        csv_text = (self.state / 'angebotstabelle.csv').read_text(encoding='utf-8-sig')
+        self.assertIn('Suchbegriffe', csv_text.splitlines()[0])
+        self.assertIn('Pfanne|Bratpfanne', csv_text)
+        self.assertEqual(self.table()['zusammenfassung']['suchbegriffe']['modell'], 'qwen3.5:27b')
+        self.assertFalse(rig.priority_active(self.state))
+        # Nächste Woche, Rig aus: dieselben Artikel behalten ihre Begriffe aus dem Speicher
+        asked = len(self.fake.chats)
+        build(self.state, fitz)
+        self.assertIn('Pfanne|Bratpfanne', (self.state / 'angebotstabelle.csv').read_text(encoding='utf-8-sig'))
+        self.assertEqual(rig.suchbegriffe_ergaenzen(self.state, env={'AF_RIG': self.fake.url}, say=lambda t: None), 0)
+        self.assertEqual(len(self.fake.chats), asked)                              # nichts doppelt gefragt
+
+    def test_unreachable_rig_raises_and_table_stays(self):
+        before = (self.state / 'angebotstabelle.csv').read_bytes()
+        self.assertRaises(rig.RigGone, rig.suchbegriffe_ergaenzen, self.state, env={'AF_RIG': 'http://127.0.0.1:1'}, say=lambda t: None)
+        self.assertEqual((self.state / 'angebotstabelle.csv').read_bytes(), before)
+
+    def test_known_rig_remembers_address_for_cron_run_without_af_rig(self):
+        self.assertEqual(rig.known_rig(self.state, {'AF_RIG': self.fake.url}), self.fake.url)
+        self.assertEqual(json.loads((self.state / 'rig' / 'adresse.json').read_text())['rig'], self.fake.url)
+        self.assertEqual(rig.known_rig(self.state, {}), self.fake.url)            # crontab: kein AF_RIG
+
+
 class KaputtesModell(unittest.TestCase):
     def test_broken_model_is_detected_from_saved_and_new_answers(self):
         bad = {'status': 'invalid_reply', 'fehler': 'HTTP 500: {"error":"cudaMalloc failed: out of memory"}'}

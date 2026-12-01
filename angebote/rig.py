@@ -636,16 +636,19 @@ MAX_ERROR = .01                    # höchstens 1 % falsch bestätigte Zeilen au
 
 
 def known_rig(state, env=None):
-    """Adresse des Rigs: AF_RIG, sonst die von der Messung gefundene, sonst Suche im Heimnetz. None, wenn keins antwortet."""
+    """Adresse des Rigs: AF_RIG, sonst die zuletzt erreichte (rig/adresse.json, auch für den Wochenlauf aus der crontab
+    ohne Startblock), sonst die von der Messung gefundene, sonst Suche im Heimnetz. None, wenn keins antwortet."""
     env = os.environ if env is None else env
+    remember = lambda url: _write(rig_dir(state) / 'adresse.json', {'rig': url, 'zeit': time.time()}) or url  # noqa: E731
     if env.get('AF_RIG'):
         url = normalize(env['AF_RIG'])
-        return url if probe(url, timeout=5) else None
-    saved = (_read(rig_dir(state) / 'status.json', {}) or {}).get('rig')
-    if saved and probe(saved, timeout=5):
-        return saved
+        return remember(url) if probe(url, timeout=5) else None
+    for saved in ((_read(rig_dir(state) / 'adresse.json', {}) or {}).get('rig'),
+                  (_read(rig_dir(state) / 'status.json', {}) or {}).get('rig')):
+        if saved and probe(saved, timeout=5):
+            return remember(saved)
     found = discover()
-    return found[0][0] if found else None
+    return remember(found[0][0]) if found else None
 
 
 def check_models(state, env=None):
@@ -995,3 +998,108 @@ def evaluate(state):
     _write(d / 'auswertung.json', report)
     B._atomic(d / 'auswertung.txt', '\n'.join(lines) + '\n')
     return report
+
+
+# ---------------------------------------------------------------- Suchbegriffe je Angebot (einmal je Woche)
+
+TAG_SYSTEM = (
+    'Du ordnest Artikel aus deutschen Supermarkt- und Drogerieprospekten Einkaufsbegriffen zu. Gib für jeden Artikel '
+    '1 bis 5 Begriffe an, wie jemand sie auf einen Einkaufszettel schreibt: zuerst den genauesten Gattungsbegriff, dann '
+    'gängige Synonyme, zuletzt höchstens einen Oberbegriff, den man so auf einen Zettel schreibt (Schokolade, Käse, '
+    'Waschmittel). Beispiele: "Kerrygold Original Irische Butter" -> ["Butter"]; "Kerrygold Extra" -> ["Streichfett", '
+    '"Butterersatz"]; "M&M\'S Peanut" -> ["Schokolinsen", "Schokodragees", "Schokolade"]; "Tempo Classic" -> '
+    '["Taschentücher"]; "Hakle Kamille" -> ["Toilettenpapier", "Klopapier"]; "Meggle Kräuterbutter" -> ["Kräuterbutter"]; '
+    '"Edelstahl-Pfanne Ø 28 cm" -> ["Pfanne"]. Keine Marken, keine Mengen, keine Eigenschaften wie "lecker" oder '
+    '"günstig", keine zu allgemeinen Begriffe wie Lebensmittel, Süßigkeiten, Getränke, Drogerieartikel, Angebot. Ist der '
+    'Artikel unklar, gib eine leere Liste. Nur JSON: {"1": [...], "2": [...]}')
+
+
+def text_chat(url, model, system, user, fmt, num_predict, timeout=600):
+    body = {'model': model, 'stream': False, 'think': False, 'keep_alive': '30m', 'format': fmt,
+            'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}],
+            'options': {'num_ctx': 4096, 'num_predict': num_predict, 'temperature': 0, 'seed': 7}}
+    try:
+        return call(url, '/api/chat', body, timeout=timeout)
+    except urllib.error.HTTPError as exc:
+        text = exc.read().decode('utf-8', 'replace')[:300]
+        if exc.code == 400 and 'think' in text:
+            body.pop('think')
+            return call(url, '/api/chat', body, timeout=timeout)
+        raise ModelFailure(f'HTTP {exc.code}: {text}') from None
+
+
+def _tag_key(r):
+    return _sha(json.dumps([r.get('artikel') or '', (r.get('beschreibung') or '')[:80]], ensure_ascii=False).encode())[:16]
+
+
+def suchbegriffe_aus_cache(state, rows):
+    """Bekannte Suchbegriffe (frühere Wochen) ohne Rig setzen; liefert die Anzahl versehener Zeilen."""
+    cache = _read(Path(state) / 'rig' / 'suchbegriffe.json', {}) or {}
+    n = 0
+    for r in rows:
+        if not r.get('suchbegriffe') and cache.get(_tag_key(r)):
+            r['suchbegriffe'] = cache[_tag_key(r)]
+            n += 1
+    return n
+
+
+def suchbegriffe(state, url, model, rows, say=print, batch=20):
+    """Setzt row['suchbegriffe'] für alle rows. Antworten je Artikeltext in rig/suchbegriffe.json (über Wochen gültig);
+    gefragt werden nur unbekannte Texte. Liefert die Anzahl neu gefragter Artikel."""
+    path = rig_dir(state) / 'suchbegriffe.json'
+    cache = _read(path, {}) or {}
+    todo, seen = [], set()
+    for r in rows:
+        k = _tag_key(r)
+        if k not in cache and k not in seen and (r.get('artikel') or '').strip():
+            todo.append(r)
+            seen.add(k)
+    for i in range(0, len(todo), batch):
+        part = todo[i:i + batch]
+        user = '\n'.join(f"{n + 1}: {r['artikel'][:90]}" + (f" | {r['beschreibung'][:80]}" if r.get('beschreibung') else '')
+                         for n, r in enumerate(part))
+        keys = [str(n + 1) for n in range(len(part))]
+        fmt = {'type': 'object', 'required': keys, 'additionalProperties': False,
+               'properties': {k: {'type': 'array', 'maxItems': 5, 'items': {'type': 'string', 'maxLength': 40}} for k in keys}}
+        try:
+            reply = text_chat(url, model, TAG_SYSTEM, user, fmt, 40 * len(part))
+            antwort = json.loads((reply.get('message') or {}).get('content') or '{}')
+        except (ModelFailure, ValueError, OSError) as exc:
+            say(f'Suchbegriffe: Anfrage übersprungen ({str(exc)[:80]})')
+            continue
+        for n, r in enumerate(part):
+            werte = antwort.get(str(n + 1)) if isinstance(antwort, dict) else None
+            if isinstance(werte, list):
+                sauber = []
+                for w in werte:
+                    w = re.sub(r'\s+', ' ', str(w)).strip(' .,;')
+                    if 2 <= len(w) <= 40 and w.lower() not in {x.lower() for x in sauber}:
+                        sauber.append(w)
+                cache[_tag_key(r)] = sauber[:5]
+        _write(path, cache)
+        say(f'Suchbegriffe auf dem Rig: {min(i + batch, len(todo))} von {len(todo)} neuen Artikeln')
+    for r in rows:
+        r['suchbegriffe'] = cache.get(_tag_key(r), [])
+    return len(todo)
+
+
+def suchbegriffe_ergaenzen(state, env=None, say=print):
+    """Nach der Bildprüfung: alle angezeigten Zeilen der Wochentabelle mit Suchbegriffen versehen und neu schreiben
+    (CSV-Spalte „Suchbegriffe“, die die Home-Assistant-Integration für den Abgleich nutzt)."""
+    from .wochentabelle import visible, write_outputs
+    env = os.environ if env is None else env
+    url = known_rig(state, env)
+    if not url:
+        raise RigGone('Rig nicht erreichbar (Ollama auf Port 11434)')
+    table = _read(Path(state) / 'angebotstabelle.json')
+    if not table:
+        return 0
+    model = check_models(state, env)[0][0]
+    claim_priority(state)
+    try:
+        neu = suchbegriffe(state, url, model, [r for r in table['angebote'] if visible(r)], say)
+    finally:
+        release_priority(state)
+    table['zusammenfassung']['suchbegriffe'] = {'modell': model, 'neu_gefragt': neu, 'zeit': time.time()}
+    write_outputs(state, table)
+    return neu

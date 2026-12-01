@@ -363,18 +363,58 @@ def rig_check_process():
             atomic(STATE/'bildpruefung-fehler.json',record)
             progress('Angebotstabelle fertig, Bildprüfung auf dem Rig angehalten: '+str(exc)[:200]+'. Startblock erneut ausführen setzt fort.',
                      state='complete');return
+        tags=_suchbegriffe(rig,say)
         done=read(STATE/'complete.json',{}) or {'version':VERSION,'outcome':'complete','modus':'pdf_textebene'}
         if summary is None:
             done.update(bildpruefung={'rig':True,'geprueft':0,'zeit':time.time()});atomic(STATE/'complete.json',done)
-            progress('Angebotstabelle fertig · keine offene Zeile für die Bildprüfung.',state='complete');return
+            progress('Angebotstabelle fertig · keine offene Zeile für die Bildprüfung.'+tags,state='complete');return
         b=summary['bildpruefung']
         done.update(tabelle=summary,bildpruefung=b,zeit=time.time());atomic(STATE/'complete.json',done)
         check=summary.get('bitte_pruefen',0);gone=summary.get('ausgeblendet',summary['unsicher'])
         shown=summary['bestaetigt']+summary['wahrscheinlich']+check
         text=(f"Angebotstabelle mit Bildprüfung auf dem Rig ({', '.join(b.get('modelle',[]))}): {shown} von {summary['artikel']} Artikeln angezeigt · "
               f"{summary['bestaetigt']} bestätigt (davon {b['hochgestuft']} durch die Bildprüfung), {summary['wahrscheinlich']} wahrscheinlich, "
-              f"{check} mit „bitte prüfen“, {gone} vermutlich falsch ausgeblendet.")
+              f"{check} mit „bitte prüfen“, {gone} vermutlich falsch ausgeblendet."+tags)
         progress(text,state='complete');print(text,flush=True)
+
+
+def _suchbegriffe(rig,say):
+    """Suchbegriffe je Angebot vom Rig (für den Abgleich mit Einkaufs- und Wunschliste). Fehler halten nichts auf."""
+    try:
+        neu=rig.suchbegriffe_ergaenzen(STATE,say=say)
+        return f' Suchbegriffe ergänzt ({neu} neue Artikel).'
+    except Exception as exc:
+        atomic(STATE/'suchbegriffe-fehler.json',{'fehler':str(exc)[:800],'zeit':time.time()})
+        return ' Suchbegriffe nicht ergänzt: '+str(exc)[:120]
+
+
+def weekly_run():
+    """Wochenlauf (crontab, montags stündlich 07:30–21:30): die ganze Woche neu auswerten, Bildprüfung und Suchbegriffe
+    auf dem Rig. Ohne Terminal und ohne Jetson-Passwort, deshalb ohne Jetson-Weg (der Jetson macht tagsüber Spracherkennung).
+    Ist die Woche ausgewertet und vom Rig geprüft, tut ein weiterer Versuch nichts; fehlt nur die Bildprüfung (Rig war
+    aus), wird sie nachgeholt."""
+    import datetime
+    os.environ['AF_ALLE_SEITEN']='1';os.environ['AF_OHNE_JETSON']='1'
+    week=datetime.date.today().strftime('%G-KW%V');now=time.strftime('%d.%m. %H:%M')
+    state=weekly_state(STATE,week)
+    if state=='fertig':
+        print(now+' Wochenlauf: '+week+' ist ausgewertet und vom Rig geprüft.',flush=True);return state
+    if state=='neu':
+        print(now+' Wochenlauf '+week+': ganze Woche neu auswerten.',flush=True)
+        atomic(STATE/'neue-auswahl-angefordert',{'angefordert':time.time(),'grund':'Wochenlauf '+week})
+    else:
+        print(now+' Wochenlauf '+week+': Tabelle steht, Bildprüfung auf dem Rig nachholen.',flush=True)
+    main()
+    return state
+
+
+def weekly_state(state,week):
+    """'fertig' (Woche ganz ausgewertet und geprüft), 'pruefen' (ausgewertet, Bildprüfung fehlt) oder 'neu'."""
+    plan=read(state/'selected-sources-plan.json',{}) or {}
+    done=read(state/'complete.json',{}) or {}
+    if not done or plan.get('week')!=week or plan.get('selection_method')!='alle' or done.get('version')!=VERSION:
+        return 'neu'
+    return 'fertig' if done.get('bildpruefung') else 'pruefen'
 
 
 def start_rig():
@@ -452,7 +492,9 @@ def main():
         plan=read(ROOT/'beschaffung/quellen.json',{}).get('zeitplan',{})
         if os.environ.get('AF_OHNE_ABRUF')!='1':
             zeitplan.install(ROOT,STATE,plan)
-            print('PROSPEKTABRUF EINGERICHTET: '+plan.get('tage','Mo-Sa')+' um '+', '.join(plan.get('uhrzeiten',[]))+' Uhr (crontab).',flush=True)
+            print('PROSPEKTABRUF EINGERICHTET: '+plan.get('tage','Mo-Sa')+' um '+', '.join(plan.get('uhrzeiten',[]))+' Uhr (crontab).'+
+                  (' WOCHENLAUF: '+plan['wochenlauf']+' Uhr (ganze Woche auswerten, Bildprüfung und Suchbegriffe auf dem Rig, '
+                   'sobald es eingeschaltet ist).' if plan.get('wochenlauf') else ''),flush=True)
     except Exception as exc:
         print('Zeitplan für den Prospektabruf nicht eingerichtet: '+str(exc)[:200],flush=True)
     done=read(STATE/'complete.json',{})
@@ -537,6 +579,11 @@ if __name__=='__main__':
         if sys.argv[1:]==['collect']:collect()
         elif sys.argv[1:]==['rig']:rig_measurement()
         elif sys.argv[1:]==['rigcheck']:rig_check_process()
+        elif sys.argv[1:]==['wochenlauf']:
+            with (STATE/'client.lock').open('a') as lock:
+                try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                except BlockingIOError:print('Wochenlauf: ein Start läuft gerade, nichts zu tun.',flush=True);raise SystemExit(0)
+                weekly_run()
         else:
             with (STATE/'client.lock').open('a') as lock:
                 try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)

@@ -200,7 +200,8 @@
       "06:40",
       "18:40"
     ],
-    "zeitzone": "Europe/Berlin"
+    "zeitzone": "Europe/Berlin",
+    "wochenlauf": "Mo 07:30-21:30"
   },
   "auswahl": {
     "modus": "stichprobe",
