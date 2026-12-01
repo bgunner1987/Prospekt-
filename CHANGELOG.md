@@ -1,3 +1,21 @@
+# Änderungen 0.9.11 → 0.9.12
+
+* **Prüfprotokoll** unter der Angebotstabelle („Warum nicht bestätigt?“, aufklappbar): jede ausgeblendete und jede
+  „bitte prüfen“-Zeile mit Händler, Seite, Preis, Grund (z. B. „Zuordnung nicht eindeutig“, „Grundpreis passt nicht“,
+  „ab-Preis passt nicht zu Varianten“) und den Antworten der Bildmodelle.
+* **Kein Artikelname = ausgeblendet:** Zeilen, deren „Artikel“ nur aus Zahlen, Einheiten, Verpackungs- oder
+  Rabattwörtern besteht („1,00 € Rabatt2)“, „Ø: ca. 24 cm, ca. 7 L“, „4 x je 150-180-g-Dose“), erscheinen nicht mehr
+  als „bitte prüfen“ (in der Woche vom 30.11. vier solche Zeilen).
+* **Preisverlauf** (`preisverlauf.html`, Link oben in der Tabelle): je Begriff (Butter, Kaffee, Käse …) das günstigste
+  Angebot jeder Woche aus der Angebotsdatenbank, verglichen über den Grundpreis (€/kg, €/l), dazu „bestes Angebot
+  bisher“ und „diese Woche“; freie Suche nach Marken. Welche Angebote zu einem Begriff gehören, entscheidet dasselbe
+  Wörterbuch wie in der Home-Assistant-Integration (Butter findet Kerrygold-Butter, aber keine Erdnussbutter).
+  Die Datenbank wächst mit jedem Lauf; vollständige Wochen mit `AF_ALLE_SEITEN=1`.
+* **Rossmann** eingeschaltet (`quellen.json`). Hinweis: weekli zeigt unter „Rossmann“ für Bleckede nur BUDNI-Prospekte
+  (Barendorf); kaufDA führt den Rossmann-Prospekt nur als Seitenbilder. Ob rossmann.de selbst ein PDF mit Textebene
+  liefert, zeigt das Abrufprotokoll des nächsten Laufs.
+* Home-Assistant-Integration: „Crema“ ist kein Kaffee-Begriff mehr (fand Ramazzotti Crema Cappuccino).
+
 # Änderungen 0.9.10 → 0.9.11
 
 * **Feste Adresse der Fortschrittsseite:** Port und Zugangsteil der Webansicht bleiben über Neustarts und neue Pakete

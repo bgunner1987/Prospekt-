@@ -13,6 +13,7 @@ import csv
 import html
 import io
 import json
+import re
 import time
 from pathlib import Path
 
@@ -122,6 +123,12 @@ def write_outputs(state, data):
     _atomic(state / 'angebotstabelle.csv', to_csv([r for r in table if visible(r)]))
     _atomic(state / 'angebotstabelle-alle.csv', to_csv(table))  # nur für Messung und Diagnose, nicht verlinkt
     _atomic(state / 'angebotstabelle.html', to_html(table, open_items, summary))
+    try:  # Preisverlauf aus der Datenbank (Zusatznutzen; die Tabelle steht trotzdem)
+        from .preisverlauf import schreiben
+        schreiben(state)
+        summary.pop('preisverlauf_fehler', None)
+    except Exception as exc:  # noqa: BLE001
+        summary['preisverlauf_fehler'] = str(exc)[:200]
 
 
 def grundpreis_text(r):
@@ -168,9 +175,22 @@ def tier(r):
               Beschreibung (3 der 5 wirklich falschen Referenzzeilen, aber auch 8 richtige), oder kein Artikeltext."""
     if r['status'] in ('bestaetigt', 'wahrscheinlich'):
         return 'ja'
-    if HIDE_REASONS & set(r.get('gruende') or []) or not (r.get('artikel') or '').strip():
+    if HIDE_REASONS & set(r.get('gruende') or []) or ohne_artikel(r.get('artikel') or ''):
         return 'nein'
     return 'pruefen'
+
+
+FUELLWOERTER = re.compile(r'\b(je|ca|x|g|kg|mg|ml|cl|l|ltr|liter|cm|mm|m|st|stk|stück|set|dose|dosen|packung|packg|pckg|pack|'
+                          r'beutel|btl|flasche|fl|becher|glas|rabatt|euro|eur|cent|oder|und|bzw|z|b|uvp|statt|nur|ab|bis|'
+                          r'gültig|aktion|preis)\b', re.I)
+
+
+def ohne_artikel(name):
+    """Kein Artikelname erkannt: Nach Abzug von Zahlen, Einheiten, Verpackungs- und Rabattwörtern bleibt kein Wort
+    übrig („1,00 € Rabatt2)“, „Ø: ca. 24 cm, ca. 7 L“, „4 x je 150-180-g-Dose (1 kg = 7.50)“). Solche Zeilen haben
+    in der Tabelle keinen Nutzen und werden ausgeblendet (Prüfprotokoll: „kein Artikelname erkannt“)."""
+    rest = FUELLWOERTER.sub(' ', re.sub(r'[\d.,%€Ø:=()\-–/*+]+', ' ', name))
+    return not re.search(r'[A-Za-zÄÖÜäöüß]{2,}', rest)
 
 
 def visible(r):
@@ -192,6 +212,22 @@ def to_html(table, open_items, summary):
                 f"<td>{e(grundpreis_text(r))}</td><td><small>{e(str(r.get('gueltig_von') or ''))} – {e(str(r.get('gueltig_bis') or ''))}</small></td></tr>")
     head = ("<tr><th>Händler</th><th>Artikel</th><th>Preis €</th><th>App/Karte €</th><th>statt €</th>"
             "<th>Grundpreis</th><th>gültig</th></tr>")
+    offen = [r for r in table if tier(r) != 'ja']
+
+    def grund(r):
+        g = [REASONS.get(x, x) for x in r.get('gruende') or []] or ['nicht bestätigt (keine Rechenprobe, Lage nicht eindeutig)']
+        if ohne_artikel(r.get('artikel') or ''):
+            g = ['kein Artikelname erkannt'] + g
+        return '; '.join(g)
+    debug = ''.join(
+        f"<tr><td>{e(r['haendler'])} S.{e(str(r['seite']))}</td><td>{e(r['artikel'] or '(kein Artikeltext)')}"
+        f"<br><small>{e((r.get('beschreibung') or '')[:100])}</small></td><td class=n>{euro(r['preis_cent'])}</td>"
+        f"<td>{'<b class=p>bitte prüfen</b>' if tier(r) == 'pruefen' else 'ausgeblendet'}</td><td>{e(grund(r))}</td>"
+        f"<td><small>{e(r.get('bildpruefung') or '–')}</small></td></tr>"
+        for r in sorted(offen, key=lambda r: (tier(r) != 'nein', r['haendler'], r['seite'])))
+    debug_block = (f"<details><summary>Warum nicht bestätigt? ({len(offen)} Zeilen: {hidden} ausgeblendet, {check} bitte prüfen)</summary>"
+                   "<table><thead><tr><th>Händler</th><th>Artikel</th><th>Preis €</th><th>Anzeige</th><th>Grund</th>"
+                   f"<th>Bildprüfung (Antworten der Modelle)</th></tr></thead><tbody>{debug}</tbody></table></details>") if offen else ''
     return f"""<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Angebote der Woche</title><style>body{{font:15px/1.45 system-ui;margin:16px;max-width:1200px}}table{{border-collapse:collapse;width:100%}}
 th,td{{border-bottom:1px solid #ddd;padding:5px 6px;text-align:left;vertical-align:top}}th{{position:sticky;top:0;background:#f4f4f4}}
@@ -199,6 +235,8 @@ td.n{{text-align:right;white-space:nowrap}}small{{color:#555}}b.p{{color:#b45309
 <h1>Angebote der Woche</h1>
 <p>{len(shown)} Angebote aus den Prospekten: {len(shown) - check} verlässlich erkannt (Preis und Artikel unabhängig bestätigt
 oder eindeutig zugeordnet), {check} mit <b class=p>bitte prüfen</b> markiert (nicht bestätigt, nach Messung meist trotzdem
-richtig). {hidden} weitere Stellen sind vermutlich falsch und ausgeblendet. <a href="angebotstabelle.csv" download>Als CSV herunterladen</a></p>
+richtig). {hidden} weitere Stellen sind vermutlich falsch und ausgeblendet. <a href="angebotstabelle.csv" download>Als CSV herunterladen</a>
+· <a href="preisverlauf.html">Preisverlauf</a></p>
 <p><input id=q placeholder="Suchen, z. B. Butter, Kaffee, REWE" oninput="for(const t of document.querySelectorAll('tbody tr'))t.hidden=!t.textContent.toLowerCase().includes(this.value.toLowerCase())"></p>
-<table><thead>{head}</thead><tbody>{''.join(row(r) for r in shown)}</tbody></table></html>"""
+<table><thead>{head}</thead><tbody>{''.join(row(r) for r in shown)}</tbody></table>
+<h2>Prüfprotokoll</h2>{debug_block}</html>"""

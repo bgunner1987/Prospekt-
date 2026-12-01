@@ -1,0 +1,81 @@
+"""Preisverlauf aus der Datenbank, Prüfprotokoll der nicht bestätigten Zeilen, gleiche Abgleichdateien wie Home Assistant."""
+import datetime
+import hashlib
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from angebote import preisverlauf  # noqa: E402
+from angebote.wochentabelle import ohne_artikel, tier, to_html  # noqa: E402
+
+
+def zeile(db, key, woche, haendler, artikel, preis, gp, von, bis, status='bestaetigt'):
+    db.execute("INSERT INTO angebote(schluessel,woche,haendler,artikel,preis_cent,grundpreis_cent,grundpreis_einheit,status,quelle,"
+               "gueltig_von,gueltig_bis) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+               (key, woche, haendler, artikel, preis, gp, 'kg' if gp else None, status, 'prospekt_pdf', von, bis))
+
+
+class Preisverlauf(unittest.TestCase):
+    def test_cheapest_per_week_by_unit_price_and_best_so_far(self):
+        import datenbank
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            with datenbank.connect(state) as db:
+                zeile(db, 'a', '2026-KW47', 'LIDL', 'Meggle Feine Butter', 166, 664, '2026-11-16', '2026-11-21')
+                zeile(db, 'b', '2026-KW49', 'ALDI_NORD', 'Deutsche Markenbutter', 219, 876, '2026-11-30', '2026-12-05')
+                zeile(db, 'c', '2026-KW49', 'PENNY', 'Kerrygold Original Irische Butter', 249, 996, '2026-11-30', '2026-12-05')
+                zeile(db, 'd', '2026-KW49', 'REWE', 'Erdnussbutter Crunchy', 199, 568, '2026-11-30', '2026-12-05')
+                zeile(db, 'e', '2026-KW49', 'REWE', 'Buttermilch', 69, 138, '2026-11-30', '2026-12-05')
+            v = preisverlauf.verlauf(preisverlauf.angebote_aus_db(state), heute=datetime.date(2026, 12, 1))
+            butter = v['Butter']
+            self.assertEqual([w['woche'] for w in butter['wochen']], ['2026-KW49', '2026-KW47'])
+            self.assertEqual(butter['wochen'][0]['artikel'], 'Deutsche Markenbutter')   # günstigster Grundpreis der Woche
+            self.assertEqual(butter['bestes']['preis'], 166)
+            self.assertEqual(butter['aktuell']['preis'], 219)
+            alle = {w['artikel'] for w in butter['wochen']} | {butter['bestes']['artikel']}
+            self.assertFalse(any('Erdnuss' in a or 'milch' in a for a in alle))   # Erdnussbutter, Buttermilch gehören nicht dazu
+            self.assertGreater(preisverlauf.schreiben(state, heute=datetime.date(2026, 12, 1)), 0)
+            page = (state / 'preisverlauf.html').read_text()
+            self.assertIn('Meggle Feine Butter', page)
+            self.assertIn('Kerrygold', page)   # freie Suche nach Marken
+
+    def test_server_serves_price_history(self):
+        self.assertIn("'preisverlauf.html'", (ROOT / 'core' / 'server.py').read_text())
+
+    def test_matching_files_identical_to_home_assistant_integration(self):
+        for name in ('abgleich.py', 'angebotsdatei.py', 'begriffe.json'):
+            a = (ROOT / 'angebote' / 'einkauf' / name).read_bytes()
+            b = (ROOT / 'custom_components' / 'angebote_wunschliste' / name).read_bytes()
+            self.assertEqual(hashlib.sha256(a).hexdigest(), hashlib.sha256(b).hexdigest(), name)
+
+
+class Pruefprotokoll(unittest.TestCase):
+    def test_rows_without_article_name_are_hidden(self):
+        for junk in ('1,00 € Rabatt2)', 'Ø: ca. 24 cm, ca. 7 L', '4 x je 150 -180-g-Dose (1 kg = 7.50 -9.00)', ''):
+            self.assertTrue(ohne_artikel(junk), junk)
+        for real in ('Öl', 'Eier', 'Telefon', "M&M'S Peanut", 'FRICO Gouda jung'):
+            self.assertFalse(ohne_artikel(real), real)
+        self.assertEqual(tier({'status': 'unsicher', 'gruende': ['zuordnung_knapp'], 'artikel': '1,00 € Rabatt2)'}), 'nein')
+
+    def test_html_lists_reasons_for_unconfirmed_rows(self):
+        base = {'haendler': 'PENNY', 'seite': 43, 'beschreibung': '', 'variante': None, 'preis_cent': 1499, 'app_preis_cent': None,
+                'streichpreis_cent': None, 'grundpreis': [], 'gueltig_von': '2026-11-30', 'gueltig_bis': '2026-12-05', 'pruefungen': []}
+        rows = [dict(base, artikel='Original-Tamagotchi', status='unsicher', gruende=['zuordnung_knapp'],
+                     bildpruefung='4 von 6 Antworten bestätigen, 2 widersprechen'),
+                dict(base, artikel='1,00 € Rabatt2)', status='unsicher', gruende=['zuordnung_knapp']),
+                dict(base, artikel='Butter', status='bestaetigt', gruende=[])]
+        page = to_html(rows, [], {})
+        self.assertIn('Warum nicht bestätigt? (2 Zeilen: 1 ausgeblendet, 1 bitte prüfen)', page)
+        self.assertIn('Zuordnung nicht eindeutig', page)
+        self.assertIn('kein Artikelname erkannt', page)
+        self.assertIn('4 von 6 Antworten bestätigen', page)
+        self.assertIn('preisverlauf.html', page)
+
+
+if __name__ == '__main__':
+    unittest.main()

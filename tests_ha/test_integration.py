@@ -11,6 +11,7 @@ from custom_components.angebote_wunschliste.const import DOMAIN
 URL = "http://192.168.178.120:45745/token/angebotstabelle.csv"
 HEUTE = datetime.date.today()
 BIS = (HEUTE + datetime.timedelta(days=4)).isoformat()
+VON = (HEUTE - datetime.timedelta(days=2)).isoformat()  # Test-HA rechnet in US-Zeit: nicht „ab morgen“
 KOPF = ("Händler;Seite;Artikel;Variante;Beschreibung;Preis €;App-/Kartenpreis €;Streichpreis/UVP €;Rabatt %;Grundpreis;"
         "gültig von;gültig bis;Status;Prüfungen;Gründe für unsicher;Bildprüfung;Anzeige")
 
@@ -18,7 +19,7 @@ KOPF = ("Händler;Seite;Artikel;Variante;Beschreibung;Preis €;App-/Kartenpreis
 def zeile(haendler, artikel, preis, status="bestaetigt", anzeige="verlässlich"):
     if anzeige == "bitte prüfen":
         artikel += " – bitte prüfen"
-    return f"{haendler};1;{artikel};;je Stück;{preis};;;;;{HEUTE.isoformat()};{BIS};{status};;;;{anzeige}"
+    return f"{haendler};1;{artikel};;je Stück;{preis};;;;;{VON};{BIS};{status};;;;{anzeige}"
 
 
 CSV = "\n".join([KOPF,

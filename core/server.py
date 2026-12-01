@@ -58,7 +58,7 @@ def serve(state,host):
     p=state/'index.html';return self.send(200,p.read_bytes() if p.is_file() else PENDING.replace('@RELEASE@',RELEASE+' · Paket '+CODE[:8]).encode(),'text/html; charset=utf-8')
    allowed={'analysis.json':'application/json','preisuebersicht.csv':'text/csv; charset=utf-8',
             'angebotstabelle.html':'text/html; charset=utf-8','angebotstabelle.csv':'text/csv; charset=utf-8','angebotstabelle.json':'application/json',
-            'angebote.csv':'text/csv; charset=utf-8','angebote.db':'application/vnd.sqlite3'}
+            'angebote.csv':'text/csv; charset=utf-8','angebote.db':'application/vnd.sqlite3','preisverlauf.html':'text/html; charset=utf-8'}
    if re.fullmatch(r'input/seite-[1-9][0-9]*\.jpg',name):allowed[name]='image/jpeg'
    if name not in allowed:return self.send_error(404)
    p=state/name

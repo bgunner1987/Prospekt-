@@ -173,7 +173,7 @@
       ]
     },
     "ROSSMANN": {
-      "aktiv": false,
+      "aktiv": true,
       "start": [
         "https://www.rossmann.de/de/angebote/prospekte"
       ],
