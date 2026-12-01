@@ -217,26 +217,35 @@ async def test_recipe_suggestions_from_cookidoo_lists(hass, aioclient_mock):
     cookidoo_entry.add_to_hass(hass)
     cookidoo_entry.runtime_data = koord
     entry = await einrichten(hass, aioclient_mock)
-    # Optionen: die Listen aus Cookidoo stehen zur Auswahl
+    aioclient_mock.get("https://cookidoo.de/organize/de-DE/api/bookmark",
+                       json={"bookmarks": [{"recipe": {"id": "r3", "title": "Käsebrot"}}]})
+    # Optionen: Merkliste und Listen aus Cookidoo stehen zur Auswahl
     r = await hass.config_entries.options.async_init(entry.entry_id)
     assert r["type"] is T.FORM
-    werte = {**entry.data, "rezeptlisten": ["eigen:c1"]}
+    auswahl = next(k for k in r["data_schema"].schema if k == "rezeptlisten")
+    werte = {**entry.data, "rezeptlisten": ["merkliste", "eigen:c1"], "vorrat": "Wasser, Salz, Zwiebeln"}
     r = await hass.config_entries.options.async_configure(r["flow_id"], werte)
     assert r["type"] is T.CREATE_ENTRY, r
     await hass.async_block_till_done()
     zustand = hass.states.get("sensor.angebote_wunschliste_rezeptvorschlage")
-    assert zustand is not None and zustand.state == "2", zustand
+    assert zustand is not None and zustand.attributes["rezepte_werden_geladen"], zustand  # lädt im Hintergrund
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await hass.async_block_till_done()
+    zustand = hass.states.get("sensor.angebote_wunschliste_rezeptvorschlage")
+    assert zustand.state == "2", zustand
+    assert zustand.attributes["rezepte_gelesen"] == 3                           # Merkliste + Liste „Ideen“
     rezepte = zustand.attributes["rezepte"]
-    assert [x["name"] for x in rezepte] == ["Butterbrot", "Zwiebelkuchen"]     # Butterbrot: 1 von 1 Zutaten im Angebot
+    assert [x["name"] for x in rezepte] == ["Butterbrot", "Zwiebelkuchen"]     # beide: alle Zutaten im Angebot
     assert rezepte[1]["angebote"][0]["text"] == "Kerrygold Penny 2,22"
-    assert rezepte[1]["ohne_angebot"] == ["Zwiebeln"]
+    assert rezepte[1]["ohne_angebot"] == []                                     # Zwiebeln: Vorrat (eigenes Feld)
+    assert auswahl is not None
     # Rezept auf die Cookidoo-Einkaufsliste: per Aktion
     await hass.services.async_call(DOMAIN, "rezept_einkaufen", {"rezept_id": "r1"}, blocking=True)
     assert added == ["r1"] and koord.refreshed == 1
     # … oder im Dashboard: Rezept wählen, Knopf drücken
     wahl = "select.angebote_wunschliste_rezept_wahlen"
-    assert hass.states.get(wahl).attributes["options"] == ["Butterbrot (1/1 im Angebot)", "Zwiebelkuchen (1/2 im Angebot)"]
-    await hass.services.async_call("select", "select_option", {"entity_id": wahl, "option": "Zwiebelkuchen (1/2 im Angebot)"},
+    assert hass.states.get(wahl).attributes["options"] == ["Butterbrot (1/1 im Angebot)", "Zwiebelkuchen (1/1 im Angebot)"]
+    await hass.services.async_call("select", "select_option", {"entity_id": wahl, "option": "Zwiebelkuchen (1/1 im Angebot)"},
                                    blocking=True)
     await hass.services.async_call("button", "press", {"entity_id": "button.angebote_wunschliste_rezept_auf_die_einkaufsliste"},
                                    blocking=True)
@@ -248,5 +257,5 @@ async def test_recipe_suggestions_from_cookidoo_lists(hass, aioclient_mock):
     inhalt = "\n".join(z[2:] if z.startswith("  ") else z for z in inhalt.splitlines())
     text = Template(inhalt, hass).async_render(parse_result=False)
     assert "[Zwiebelkuchen](https://cookidoo.de/recipes/recipe/de-DE/r1)" in text
-    assert "1 von 2 Zutaten im Angebot" in text and "Butter (50 g): Kerrygold Penny 2,22" in text
-    assert "ohne Angebot: Zwiebeln" in text
+    assert "1 von 1 Zutaten im Angebot" in text and "Butter (50 g): Kerrygold Penny 2,22" in text
+    assert "an der Kasse 2,22 €" in text

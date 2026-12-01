@@ -68,4 +68,5 @@ class Rezeptvorschlaege(CoordinatorEntity, SensorEntity):
     def extra_state_attributes(self):
         daten = self.coordinator.data or {}
         return {"rezepte": daten.get("rezepte") or [], "rezepte_gelesen": daten.get("rezepte_gesamt"),
+                "rezepte_werden_geladen": bool(daten.get("rezepte_laden")),
                 "fehler": daten.get("rezepte_fehler"), "stand": daten.get("stand")}

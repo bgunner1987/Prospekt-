@@ -3,6 +3,7 @@ Wünsche als „Wunsch: …“ auf die Einkaufsliste setzen und normale Einträg
 from __future__ import annotations
 
 import logging
+import time
 from datetime import timedelta
 
 import aiohttp
@@ -15,7 +16,7 @@ from homeassistant.util import dt as dt_util
 from . import abgleich, cookidoo_quelle, logik, rezepte
 from .wunschliste import Aktion
 from .const import (CONF_ERGAENZEN, CONF_INTERVAL, CONF_MAX, CONF_PREFIX, CONF_SHOPPING, CONF_URL, CONF_WISHLIST,
-                    CONF_REZEPTLISTEN, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
+                    CONF_REZEPTLISTEN, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
 
 _LOGGER = logging.getLogger(__name__)
 REIHENFOLGE = ["entfernen", "kopie_entfernen", "aendern", "ergaenzen", "wunsch_beschreibung", "zutat_zurueck",
@@ -40,6 +41,8 @@ class WunschKoordinator(DataUpdateCoordinator):
         self.store_zutaten = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.zutaten")  # hochgeholte Rezeptzutaten
         self.store_rezepte = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.rezepte")  # Rezeptdetails aus Cookidoo
         self._aktuell = []
+        self._rezept_aufgabe = None  # Laden der Rezepte im Hintergrund (Merkliste: einige hundert Rezepte)
+        self._rezept_fehler = None
         self._wb = None
 
     @property
@@ -166,23 +169,40 @@ class WunschKoordinator(DataUpdateCoordinator):
                 "fehler": fehler, "stand": dt_util.now().isoformat(timespec="seconds")}
 
     async def _rezeptvorschlaege(self, einst, heute):
-        """Rezepte der gewählten Cookidoo-Listen nach den Angeboten bewerten (Zusatz: Fehler halten nichts auf)."""
+        """Rezepte der gewählten Cookidoo-Listen nach den Angeboten bewerten (Zusatz: Fehler halten nichts auf).
+        Die Rezepte selbst lädt eine Hintergrundaufgabe (beim ersten Mal einige Minuten); bis dahin und bei Fehlern
+        gelten die gespeicherten."""
         auswahl = list(einst.get(CONF_REZEPTLISTEN) or [])
         if not auswahl:
             return {}
-        cookidoo = cookidoo_quelle.client(self.hass)
         zwischenspeicher = await self.store_rezepte.async_load() or {}
+        cookidoo = cookidoo_quelle.client(self.hass)
+        laedt = False
         if cookidoo is None:
-            return {"rezepte": None, "rezepte_fehler": "Cookidoo-Integration nicht eingerichtet oder nicht geladen"}
-        fehler = None
+            self._rezept_fehler = "Cookidoo-Integration nicht eingerichtet oder nicht geladen"
+        elif not cookidoo_quelle.ist_frisch(zwischenspeicher, auswahl):
+            if self._rezept_aufgabe is None or self._rezept_aufgabe.done():
+                self._rezept_aufgabe = self.hass.async_create_background_task(
+                    self._rezepte_laden(cookidoo, auswahl, zwischenspeicher), f"{DOMAIN}_rezepte")
+            laedt = True
+        liste = cookidoo_quelle.aus_zwischenspeicher(zwischenspeicher)
+        vorrat = rezepte.vorrat_lesen(einst.get(CONF_VORRAT, DEFAULT_VORRAT))
+        vorschlaege = await self.hass.async_add_executor_job(
+            lambda: rezepte.bewerten(liste, self._aktuell, heute, self._wb, vorrat=vorrat))
+        return {"rezepte": vorschlaege, "rezepte_gesamt": len(liste), "rezepte_fehler": self._rezept_fehler,
+                "rezepte_laden": laedt}
+
+    async def _rezepte_laden(self, cookidoo, auswahl, zwischenspeicher):
+        from homeassistant.helpers.aiohttp_client import async_get_clientsession
         try:
-            liste, neu = await cookidoo_quelle.rezepte_laden(cookidoo, auswahl, zwischenspeicher)
-            if neu != zwischenspeicher:
-                await self.store_rezepte.async_save(neu)
-        except Exception as exc:  # noqa: BLE001 – Cookidoo nicht erreichbar: mit den gespeicherten Rezepten weiter
-            fehler = f"Cookidoo nicht erreichbar: {exc}"
-            _LOGGER.warning("Rezeptvorschläge: %s", fehler)
-            liste = [zwischenspeicher.get("details", {})[i] for i in zwischenspeicher.get("reihenfolge", [])
-                     if i in zwischenspeicher.get("details", {})]
-        vorschlaege = await self.hass.async_add_executor_job(rezepte.bewerten, liste, self._aktuell, heute, self._wb)
-        return {"rezepte": vorschlaege, "rezepte_gesamt": len(liste), "rezepte_fehler": fehler}
+            _, neu = await cookidoo_quelle.rezepte_laden(cookidoo, auswahl, zwischenspeicher,
+                                                         session=async_get_clientsession(self.hass))
+            await self.store_rezepte.async_save(neu)
+            self._rezept_fehler = None
+        except Exception as exc:  # noqa: BLE001 – Cookidoo nicht erreichbar: gespeicherte Rezepte bleiben
+            self._rezept_fehler = f"Cookidoo: {exc}"
+            _LOGGER.warning("Rezeptvorschläge: %s", self._rezept_fehler)
+            # nicht sofort wieder versuchen, aber nach etwa einer Stunde; gespeicherte Rezepte bleiben
+            nochmal = time.time() - (cookidoo_quelle.NEU_LADEN_STUNDEN - 1) * 3600
+            await self.store_rezepte.async_save(dict(zwischenspeicher, auswahl=sorted(auswahl), zeit=nochmal))
+        await self.async_request_refresh()

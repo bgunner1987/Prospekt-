@@ -43,18 +43,24 @@ Wunsch: Tamagotchi / Original-Tamagotchi Penny 14,99 (unsicher)
 
 ## Rezeptvorschläge aus Cookidoo (ab 0.5.0)
 
-Rezepte aus euren Cookidoo-Listen (z. B. einer Liste „Ideen“) werden jede Woche nach den Angeboten bewertet: Je Rezept
-steht, **wie viele Zutaten im Angebot sind**, was diese Angebote **zusammen kosten** (Packungspreise, App-Preis wenn
-günstiger), wie viel ihr gegenüber dem Streichpreis **spart** und welche Zutaten **nicht im Angebot** sind. Oben steht
-das Rezept, mit dem ihr am meisten Angebote nutzt. Wasser, Salz und Pfeffer zählen als Vorrat und nicht mit.
+Rezepte aus eurer **Merkliste** und euren Cookidoo-Listen werden jede Woche nach den Angeboten bewertet: Je Rezept
+steht, **wie viele Zutaten im Angebot sind**, was diese Angebote **an der Kasse** kosten (ganze Packungen, so viele
+wie das Rezept braucht; App-Preis, wenn günstiger), was davon **anteilig aufs Rezept** entfällt (Rezeptmenge ×
+Grundpreis; steht die Menge nicht in g, kg, ml oder l, zählt die Packung und es heißt „ca.“), wie viel ihr gegenüber
+dem Streichpreis **spart** und welche Zutaten **nicht im Angebot** sind. Oben steht das Rezept, mit dem ihr am
+meisten Angebote nutzt. Was ihr immer im Haus habt, tragt ihr unter **„Vorrat“** ein (Standard: Wasser, Salz, Pfeffer,
+Eiswürfel); „Öl“ gilt dabei auch für Olivenöl.
 
 Was ein Rezept insgesamt kostet, lässt sich nicht ehrlich ausrechnen: Die Angebotstabelle kennt nur Angebotspreise,
 keine Normalpreise der übrigen Zutaten. Deshalb stehen die Zutaten ohne Angebot einzeln da.
 
 **Einrichten:** Die Cookidoo-Integration von Home Assistant muss eingerichtet sein (sie liefert die Anmeldung, es gibt
 keine zweite). Dann *Angebote-Wunschliste → Konfigurieren → „Cookidoo-Listen für Rezeptvorschläge“* und die Listen
-ankreuzen. Zur Auswahl stehen eure eigenen Listen („Meine Listen“) und gespeicherte Cookidoo-Sammlungen. **Lesezeichen**
-und selbst erstellte Rezepte liest die Cookidoo-Schnittstelle nicht; legt die Ideen dafür in eine eigene Liste.
+ankreuzen: die **Merkliste**, eigene Listen und gespeicherte Kollektionen. Die Merkliste liest die Integration über
+dieselbe Adresse wie die Cookidoo-Web-App (die Cookidoo-Bibliothek von Home Assistant kennt sie nicht); ändert
+Cookidoo diese Adresse, steht der Fehler im Sensor und die gespeicherten Rezepte bleiben. Beim ersten Mal werden alle
+Rezepte einzeln geladen (Merkliste mit 247 Rezepten: einige Minuten, im Hintergrund); danach nur neue. Selbst
+erstellte Rezepte („Meine Kreationen“) werden nicht gelesen.
 
 Danach gibt es:
 
@@ -74,7 +80,7 @@ content: >
   {% set rs = state_attr('sensor.angebote_wunschliste_rezeptvorschlage', 'rezepte') or [] %}
   {% for r in rs %}
   ### [{{ r.name }}]({{ r.link }})
-  **{{ r.im_angebot }} von {{ r.zutaten }} Zutaten im Angebot** · zusammen {{ r.summe }} €{% if r.ersparnis %} · gespart ca. {{ r.ersparnis }} €{% endif %}{% if r.zeit %} · {{ r.zeit }} min{% endif %}
+  **{{ r.im_angebot }} von {{ r.zutaten }} Zutaten im Angebot** · an der Kasse {{ r.summe }} € · fürs Rezept {% if r.anteilig_geschaetzt %}ca. {% endif %}{{ r.anteilig }} €{% if r.ersparnis %} · gespart ca. {{ r.ersparnis }} €{% endif %}{% if r.zeit %} · {{ r.zeit }} min{% endif %}
 
   {% for a in r.angebote %}- {{ a.zutat }}{% if a.menge %} ({{ a.menge }}){% endif %}: {{ a.text }}
   {% endfor %}{% if r.ohne_angebot %}*ohne Angebot: {{ r.ohne_angebot | join(', ') }}*{% endif %}

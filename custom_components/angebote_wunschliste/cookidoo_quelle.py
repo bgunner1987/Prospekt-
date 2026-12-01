@@ -6,11 +6,15 @@ NEU_LADEN_STUNDEN neu gelesen (Rezepte ändern sich selten, Cookidoo soll nicht 
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
+from urllib.parse import quote, urlparse
 
 _LOGGER = logging.getLogger(__name__)
 NEU_LADEN_STUNDEN = 6
+MERKLISTE = "merkliste"
+PAUSE = 0.2  # Sekunden zwischen zwei Rezeptabrufen (beim ersten Laden der Merkliste einige hundert)
 
 
 def koordinator(hass):
@@ -49,9 +53,45 @@ async def _rufen(cookidoo, methode, *args):
         return await getattr(cookidoo, methode)(*args)
 
 
-async def sammlungen(cookidoo):
-    """[(schlüssel, name, rezepte)] aller eigenen Listen und gespeicherten Sammlungen."""
+class _Rezept:
+    def __init__(self, rid, name):
+        self.id, self.name = rid, name
+
+
+async def merkliste(cookidoo, session):
+    """Rezepte der Merkliste (Lesezeichen). Die Cookidoo-Bibliothek von Home Assistant kennt sie nicht; abgefragt
+    wird dieselbe Adresse wie in der Cookidoo-Web-App (GET /organize/<Sprache>/api/bookmark, Antwort
+    {"bookmarks": [{"recipe": {"id", "title"}}]}) mit der Anmeldung der Cookidoo-Integration. Inoffiziell: ändert
+    Cookidoo die Adresse, steht der Fehler im Sensor; die eigenen Listen funktionieren weiter."""
+    loc = cookidoo.localization
+    teile = urlparse(str(loc.url))
+    url = f"{teile.scheme}://{teile.netloc}/organize/{quote(loc.language, safe='')}/api/bookmark"
+    for versuch in (1, 2):
+        kopf = {"Accept": "application/json", "Authorization": f"Bearer {cookidoo.auth_data.access_token}"}
+        async with session.get(url, headers=kopf) as antwort:
+            if antwort.status in (401, 403) and versuch == 1:
+                await cookidoo.refresh_token()
+                continue
+            antwort.raise_for_status()
+            daten = await antwort.json(content_type=None)
+        break
     out = []
+    for eintrag in (daten or {}).get("bookmarks") or []:
+        r = eintrag.get("recipe") if isinstance(eintrag, dict) and isinstance(eintrag.get("recipe"), dict) else eintrag
+        rid = (r or {}).get("id") or (r or {}).get("recipeId")
+        if isinstance(rid, str) and rid:
+            out.append(_Rezept(rid, (r.get("title") or r.get("name") or rid)))
+    return out
+
+
+async def sammlungen(cookidoo, session=None):
+    """[(schlüssel, name, rezepte)]: Merkliste (wenn session), eigene Listen und gespeicherte Sammlungen."""
+    out = []
+    if session is not None:
+        try:
+            out.append((MERKLISTE, "Merkliste", await merkliste(cookidoo, session)))
+        except Exception as exc:  # noqa: BLE001
+            _LOGGER.warning("Cookidoo-Merkliste nicht lesbar: %s", exc)
     for art, zaehlen, holen in (("eigen", "count_custom_collections", "get_custom_collections"),
                                 ("cookidoo", "count_managed_collections", "get_managed_collections")):
         try:
@@ -74,17 +114,31 @@ def rezept_link(cookidoo, rid):
     return basis.replace("/foundation/", "/recipes/recipe/").rstrip("/") + f"/{rid}" if "/foundation/" in basis else None
 
 
-async def rezepte_laden(cookidoo, auswahl, zwischenspeicher, jetzt=None):
+def ist_frisch(zwischenspeicher, auswahl, jetzt=None):
+    z = zwischenspeicher or {}
+    return z.get("auswahl") == sorted(auswahl) and (jetzt or time.time()) - z.get("zeit", 0) < NEU_LADEN_STUNDEN * 3600
+
+
+def aus_zwischenspeicher(zwischenspeicher):
+    z = zwischenspeicher or {}
+    return [z["details"][i] for i in z.get("reihenfolge", []) if i in z.get("details", {})]
+
+
+async def rezepte_laden(cookidoo, auswahl, zwischenspeicher, jetzt=None, session=None, pause=PAUSE):
     """(rezepte, neuer_zwischenspeicher). auswahl: Schlüssel der gewählten Listen. Rezeptdetails aus dem
     Zwischenspeicher, neue werden nachgeladen; Listen neu lesen, wenn die Auswahl sich änderte oder sie älter sind
     als NEU_LADEN_STUNDEN."""
     jetzt = jetzt or time.time()
     z = dict(zwischenspeicher or {})
     details = dict(z.get("details") or {})
-    frisch = z.get("auswahl") == sorted(auswahl) and jetzt - z.get("zeit", 0) < NEU_LADEN_STUNDEN * 3600
-    if not frisch:
+    if not ist_frisch(z, auswahl, jetzt):
         ids, namen = [], {}
-        for schluessel, _name, rezepte in await sammlungen(cookidoo):
+        listen = await sammlungen(cookidoo, session if MERKLISTE in auswahl else None)
+        fehlt = set(auswahl) - {k for k, _, _ in listen}
+        if fehlt:  # Liste nicht lesbar (oder in Cookidoo gelöscht): gespeicherte Rezepte behalten, Fehler zeigen
+            raise RuntimeError("Cookidoo-Liste(n) nicht lesbar: " + ", ".join(sorted(fehlt)) +
+                               " (in Cookidoo gelöscht? Dann in den Optionen neu wählen.)")
+        for schluessel, _name, rezepte in listen:
             if schluessel in auswahl:
                 for r in rezepte:
                     if r.id not in namen:
@@ -93,6 +147,8 @@ async def rezepte_laden(cookidoo, auswahl, zwischenspeicher, jetzt=None):
         for rid in ids:
             if rid in details:
                 continue
+            if pause:
+                await asyncio.sleep(pause)
             try:
                 d = await _rufen(cookidoo, "get_recipe_details", rid)
             except Exception as exc:  # noqa: BLE001 – ein fehlendes Rezept hält die anderen nicht auf
@@ -104,4 +160,4 @@ async def rezepte_laden(cookidoo, auswahl, zwischenspeicher, jetzt=None):
                             "zutaten": [{"name": i.name, "menge": i.description} for i in d.ingredients]}
         z = {"auswahl": sorted(auswahl), "zeit": jetzt, "reihenfolge": [i for i in ids if i in details],
              "details": {i: details[i] for i in ids if i in details}}
-    return [z["details"][i] for i in z.get("reihenfolge", []) if i in z.get("details", {})], z
+    return aus_zwischenspeicher(z), z

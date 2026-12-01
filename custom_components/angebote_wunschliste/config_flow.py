@@ -8,7 +8,7 @@ from homeassistant.helpers import selector
 
 from . import angebotsdatei
 from .const import (CONF_ERGAENZEN, CONF_INTERVAL, CONF_MAX, CONF_PREFIX, CONF_SHOPPING, CONF_URL, CONF_WISHLIST,
-                    CONF_REZEPTLISTEN, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
+                    CONF_REZEPTLISTEN, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
 
 
 def _schema(werte, rezeptlisten=None):
@@ -19,6 +19,8 @@ def _schema(werte, rezeptlisten=None):
                                                         if w in {o["value"] for o in rezeptlisten}])] = \
             selector.SelectSelector(selector.SelectSelectorConfig(options=rezeptlisten, multiple=True,
                                                                   mode=selector.SelectSelectorMode.LIST))
+        zusatz[vol.Optional(CONF_VORRAT, default=werte.get(CONF_VORRAT, DEFAULT_VORRAT))] = \
+            selector.TextSelector(selector.TextSelectorConfig(multiline=True))
     return vol.Schema({
         vol.Required(CONF_URL, default=werte.get(CONF_URL, "")): str,
         vol.Required(CONF_WISHLIST, default=werte.get(CONF_WISHLIST, vol.UNDEFINED)): todo,
@@ -39,8 +41,9 @@ async def _rezeptlisten(hass):
     cookidoo = cookidoo_quelle.client(hass)
     if cookidoo is None:
         return []
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
     try:
-        listen = await cookidoo_quelle.sammlungen(cookidoo)
+        listen = await cookidoo_quelle.sammlungen(cookidoo, async_get_clientsession(hass))
     except Exception:  # noqa: BLE001
         return []
     return [{"value": k, "label": f"{n} ({len(r)} Rezepte{', Cookidoo-Sammlung' if k.startswith('cookidoo:') else ''})"}

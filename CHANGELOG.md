@@ -1,3 +1,17 @@
+# Home-Assistant-Integration 0.5.0 → 0.6.0
+
+* **Merkliste** als Quelle für Rezeptvorschläge (Cookidoo „Meine Rezepte → Merkliste“). Die Cookidoo-Bibliothek von
+  Home Assistant kennt sie nicht; gelesen wird dieselbe Adresse wie in der Web-App (GET /organize/<Sprache>/api/bookmark)
+  mit der Anmeldung der Cookidoo-Integration (abgelaufene Anmeldung wird erneuert). Inoffiziell: Schlägt das fehl,
+  steht der Fehler im Sensor, gespeicherte Rezepte bleiben, neuer Versuch nach etwa einer Stunde.
+* Rezepte werden **im Hintergrund** geladen (beim ersten Mal alle einzeln, mit kurzer Pause zwischen den Abrufen;
+  danach nur neue); der Abgleich der Listen wartet nicht darauf. Sensor-Attribut `rezepte_werden_geladen`.
+* **Vorrat** als Freitextfeld (Standard „Wasser, Salz, Pfeffer, Eiswürfel“); „Öl“ gilt auch für Olivenöl, „Salz“ für
+  Meersalz, aber nicht für Salzbrezeln.
+* **Kosten:** „an der Kasse“ (ganze Packungen, so viele wie das Rezept braucht: 600 g Butter = 3 × 250 g) und „fürs
+  Rezept“ anteilig über den Grundpreis (Rezeptmenge in g/kg/ml/l; sonst zählt die Packung, Kennzeichen „ca.“).
+  Ersparnis je Packung.
+
 # Home-Assistant-Integration 0.4.0 → 0.5.0
 
 * **Rezeptvorschläge aus Cookidoo-Listen** (Wunsch: aus der Ideen-Liste Rezepte vorschlagen, die möglichst viele
