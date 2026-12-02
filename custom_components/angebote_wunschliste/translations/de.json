@@ -12,13 +12,15 @@
           "max_vorschlaege": "Angebote je Wunsch (höchstens)",
           "intervall": "Abgleich alle … Minuten",
           "einkauf_ergaenzen": "Einkaufsliste mit Angeboten ergänzen („Butter“ -> „Butter / Kerrygold Penny 2,22“)",
-          "zutatenliste": "Cookidoo-Zutatenliste (optional): Zutaten im Angebot in die Einkaufsliste holen"
+          "zutatenliste": "Cookidoo-Zutatenliste (optional): Zutaten im Angebot in die Einkaufsliste holen",
+          "rig_steckdose": "Steckdose des Rigs (optional)"
         },
         "data_description": {
           "url": "Link „angebotstabelle.csv“ von der Fortschrittsseite des Angebotsfinders, z. B. http://192.168.178.120:45745/…/angebotstabelle.csv",
           "einkaufsliste": "Die Liste, auf die „Wunsch: …“-Einträge geschrieben werden. Bei Cookidoo nur „Zusätzliche Einkäufe“ (die Zutatenliste nimmt keine neuen Einträge an).",
           "einkauf_ergaenzen": "Auch normale Einträge der Einkaufsliste werden mit dem passenden Angebot ergänzt; ist das Angebot vorbei, steht wieder nur „Butter“ da. Abgleich alle … Minuten und kurz nach jeder Änderung an den Listen.",
-          "zutatenliste": "Zutaten aus Rezepten, die im Angebot sind, kommen mit Preis in die Einkaufsliste (z. B. „Butter, 250 g / Kerrygold Penny 2,22“) und werden in der Zutatenliste abgehakt, damit nichts doppelt dasteht. Ist das Angebot vorbei, bleibt „Butter, 250 g“ auf der Einkaufsliste. Braucht „Einkaufsliste mit Angeboten ergänzen“."
+          "zutatenliste": "Zutaten aus Rezepten, die im Angebot sind, kommen mit Preis in die Einkaufsliste (z. B. „Butter, 250 g / Kerrygold Penny 2,22“) und werden in der Zutatenliste abgehakt, damit nichts doppelt dasteht. Ist das Angebot vorbei, bleibt „Butter, 250 g“ auf der Einkaufsliste. Braucht „Einkaufsliste mit Angeboten ergänzen“.",
+          "rig_steckdose": "Schaltbare Steckdose des Rechners mit den Bildmodellen: Home Assistant schaltet sie ein, wenn der Angebotsfinder das Rig braucht (Wochenlauf), und aus, wenn er es sicher heruntergefahren hat. Nur selbst eingeschaltete Steckdosen werden ausgeschaltet."
         }
       }
     },
@@ -46,7 +48,8 @@
           "einkauf_ergaenzen": "Einkaufsliste mit Angeboten ergänzen („Butter“ -> „Butter / Kerrygold Penny 2,22“)",
           "zutatenliste": "Cookidoo-Zutatenliste (optional): Zutaten im Angebot in die Einkaufsliste holen",
           "rezeptlisten": "Cookidoo-Listen für Rezeptvorschläge (Merkliste, eigene Listen, Kollektionen)",
-          "vorrat": "Vorrat (zählt bei Rezeptvorschlägen nicht mit)"
+          "vorrat": "Vorrat (zählt bei Rezeptvorschlägen nicht mit)",
+          "rig_steckdose": "Steckdose des Rigs (optional)"
         },
         "data_description": {
           "url": "Link „angebotstabelle.csv“ von der Fortschrittsseite des Angebotsfinders, z. B. http://192.168.178.120:45745/…/angebotstabelle.csv",
@@ -54,7 +57,8 @@
           "einkauf_ergaenzen": "Auch normale Einträge der Einkaufsliste werden mit dem passenden Angebot ergänzt; ist das Angebot vorbei, steht wieder nur „Butter“ da. Abgleich alle … Minuten und kurz nach jeder Änderung an den Listen.",
           "zutatenliste": "Zutaten aus Rezepten, die im Angebot sind, kommen mit Preis in die Einkaufsliste (z. B. „Butter, 250 g / Kerrygold Penny 2,22“) und werden in der Zutatenliste abgehakt, damit nichts doppelt dasteht. Ist das Angebot vorbei, bleibt „Butter, 250 g“ auf der Einkaufsliste. Braucht „Einkaufsliste mit Angeboten ergänzen“.",
           "rezeptlisten": "Rezepte aus diesen Listen (z. B. „Ideen“) werden nach den Angeboten der Woche bewertet: Sensor „Rezeptvorschläge“. Erscheint nur, wenn die Cookidoo-Integration eingerichtet ist.",
-          "vorrat": "Zutaten, die ihr immer im Haus habt, durch Komma getrennt, z. B. „Wasser, Salz, Pfeffer, Öl, Mehl, Zucker“. „Öl“ gilt auch für Olivenöl, „Salz“ für Meersalz."
+          "vorrat": "Zutaten, die ihr immer im Haus habt, durch Komma getrennt, z. B. „Wasser, Salz, Pfeffer, Öl, Mehl, Zucker“. „Öl“ gilt auch für Olivenöl, „Salz“ für Meersalz.",
+          "rig_steckdose": "Schaltbare Steckdose des Rechners mit den Bildmodellen: Home Assistant schaltet sie ein, wenn der Angebotsfinder das Rig braucht (Wochenlauf), und aus, wenn er es sicher heruntergefahren hat. Nur selbst eingeschaltete Steckdosen werden ausgeschaltet."
         }
       }
     },

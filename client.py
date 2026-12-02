@@ -361,9 +361,10 @@ def rig_check_process():
         except Exception as exc:
             record={'status':'fehlgeschlagen','art':'rig','fehler':str(exc)[:1500],'zeit':time.time()}
             atomic(STATE/'bildpruefung-fehler.json',record)
-            progress('Angebotstabelle fertig, Bildprüfung auf dem Rig angehalten: '+str(exc)[:200]+'. Startblock erneut ausführen setzt fort.',
-                     state='complete');return
+            progress('Angebotstabelle fertig, Bildprüfung auf dem Rig angehalten: '+str(exc)[:200]+'. Startblock erneut ausführen setzt fort.'
+                     +_rig_freigeben(say),state='complete');return
         tags=_suchbegriffe(rig,say)
+        tags+=_rig_freigeben(say)
         done=read(STATE/'complete.json',{}) or {'version':VERSION,'outcome':'complete','modus':'pdf_textebene'}
         if summary is None:
             done.update(bildpruefung={'rig':True,'geprueft':0,'zeit':time.time()});atomic(STATE/'complete.json',done)
@@ -420,7 +421,12 @@ def weekly_run():
         return 'warten'
     state=weekly_state(STATE,week,pdfs)
     if state=='fertig':
-        print(now+' Wochenlauf: '+week+' ist ausgewertet und vom Rig geprüft.',flush=True);return state
+        print(now+' Wochenlauf: '+week+' ist ausgewertet und vom Rig geprüft.',flush=True)
+        if not _rigcheck_laeuft():  # z. B. Pi neu gestartet, bevor das Rig freigegeben war
+            text=_rig_freigeben(lambda t:print(time.strftime('%d.%m. %H:%M')+' '+t,flush=True))
+            if text:print(now+text,flush=True)
+        return state
+    print(now+' '+rig_bereitstellen(week),flush=True)
     if state=='neu':
         known=set((read(STATE/'wochenlauf.json',{}) or {}).get('pdfs') or []) if (read(STATE/'wochenlauf.json',{}) or {}).get('woche')==week else set()
         print(now+' Wochenlauf '+week+': '+('weitere Prospekte erschienen, Woche neu auswerten' if known else 'ganze Woche auswerten')+
@@ -431,6 +437,56 @@ def weekly_run():
         print(now+' Wochenlauf '+week+': Tabelle steht, Bildprüfung auf dem Rig nachholen.',flush=True)
     main()
     return state
+
+
+def _rigcheck_laeuft():
+    from autonomy.activity import process_identity
+    info=read(STATE/'process-rigcheck.json',{})
+    return bool(info.get('start') and process_identity(info.get('pid'))==info['start'])
+
+
+def rig_bereitstellen(week):
+    """Rig für den Wochenlauf anfordern (Steckdose über Home Assistant, rigstrom.py) und bis zu 10 Minuten warten.
+    Läuft es schon (von Hand eingeschaltet), wird nichts angefordert – und hinterher auch nicht ausgeschaltet."""
+    from angebote import rig,rigstrom
+    try:
+        if rig.known_rig(STATE):return 'Rig läuft schon (nicht vom Wochenlauf eingeschaltet, bleibt an).'
+    except Exception:pass
+    if not rigstrom.anfordern(STATE,'Wochenlauf '+week,week):
+        return 'Rig diese Woche schon '+str(rigstrom.VERSUCHE_JE_WOCHE)+'-mal angefordert – ohne Rig weiter.'
+    ende=time.monotonic()+rigstrom.HOCHFAHREN_SEKUNDEN
+    while time.monotonic()<ende:
+        time.sleep(20)
+        try:url=rig.known_rig(STATE)
+        except Exception:url=None
+        if url:
+            rigstrom.melden(STATE,phase='laeuft',text='Rig läuft ('+url+') · Wochenlauf')
+            return 'Rig eingeschaltet und erreichbar ('+url+').'
+    rigstrom.melden(STATE,phase='nicht_erreichbar',text='Rig nach 10 Minuten nicht erreichbar (Steckdose an? BIOS „Restore on AC Power Loss: Power On“?)')
+    return 'Rig nach 10 Minuten nicht erreichbar – Tabelle ohne Rig, neuer Versuch in einer Stunde.'
+
+
+def _rig_freigeben(say):
+    """Nach der Arbeit auf dem Rig: hat der Wochenlauf es eingeschaltet, per SSH herunterfahren und Home Assistant
+    melden, dass der Strom weg darf. Läuft die Rig-Messung, bleibt es an."""
+    from angebote import rig,rigstrom
+    if not rigstrom.bedarf_aktiv(STATE):return ''
+    info=read(STATE/'process-rig.json',{})
+    from autonomy.activity import process_identity
+    if info.get('start') and process_identity(info.get('pid'))==info['start']:
+        rigstrom.melden(STATE,phase='messung',text='Rig-Messung läuft – Rig bleibt an');return ' Rig bleibt an (Rig-Messung läuft).'
+    url=None
+    try:url=rig.known_rig(STATE)
+    except Exception:pass
+    url=url or (rig._read(rig.rig_dir(STATE)/'adresse.json',{}) or {}).get('rig')
+    if not url:
+        rigstrom.melden(STATE,bedarf=False,heruntergefahren=False,phase='fehler',text='Rig-Adresse unbekannt – Strom bleibt an')
+        return ' Rig-Adresse unbekannt, Strom bleibt an.'
+    rigstrom.melden(STATE,phase='herunterfahren',text='Rig fährt herunter')
+    say('Rig fährt herunter …')
+    ok,text=rigstrom.herunterfahren(STATE,url)
+    rigstrom.melden(STATE,bedarf=False,heruntergefahren=ok,phase='aus' if ok else 'fehler',text=text)
+    return ' '+text+('; Home Assistant schaltet die Steckdose aus.' if ok else '.')
 
 
 def weekly_state(state,week,pdfs):

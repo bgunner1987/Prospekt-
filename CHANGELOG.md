@@ -1,3 +1,17 @@
+# Angebotsfinder 0.9.15 → 0.9.16 und Home-Assistant-Integration 0.7.0 → 0.8.0
+
+* **Steckdose des Rigs** (Wunsch: Rig nur bei Bedarf an): Der Wochenlauf meldet Bedarf in `zustand/rig-strom.json`,
+  Home Assistant schaltet die gewählte Steckdose ein, der Pi wartet bis zu 10 Minuten auf das Rig, prüft, vergibt
+  Suchbegriffe und fährt es per SSH herunter (`sudo -n systemctl poweroff`). Home Assistant schaltet erst aus, wenn
+  der Pi meldet, dass das Rig eine Minute lang weder auf Ollama noch auf SSH antwortet, und nur, wenn es selbst
+  eingeschaltet hat. Gescheitertes Herunterfahren: Strom bleibt an, Fehler auf dem Sensor „Rig“. Höchstens zwei
+  Anforderungen je Woche. Kein Home-Assistant-Schlüssel auf dem Pi. Getestet mit simuliertem SSH und echter
+  Home-Assistant-Testumgebung, nicht mit dem echten Rig und der Eve-Steckdose.
+* Einkaufsliste (gemeldet am 2.12.): „Kinderschokolade“ ist eine Marke – nur noch Treffer im Artikelnamen, keine
+  Suchbegriffe vom Rig (kam „FIN CARRÉ“ und eine K-Classic-Schokolade); „Ferrero kinder Schokolade“ (getrennt
+  geschrieben) wird jetzt gefunden. Kein Kurzname „Grill-oder“ (aus „Grill- oder Ofenkäse“) und „Dtsch“ („Dtsch.“) mehr.
+  Weitere Marken in der Liste `MARKEN` (abgleich.py).
+
 # Angebotsfinder 0.9.14 → 0.9.15 und Home-Assistant-Integration 0.6.0 → 0.7.0
 
 * **Gesamtkosten je Gericht** (Wunsch): Der Pi schreibt `preisliste.csv` (Richtpreise je Begriff aus den Prospekten

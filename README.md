@@ -1,4 +1,4 @@
-# Angebotsfinder 0.9.15 – Angebotstabelle aus den Prospekt-PDFs, Bildprüfung auf dem Jetson, Messung großer Bildmodelle auf dem Rig
+# Angebotsfinder 0.9.16 – Angebotstabelle aus den Prospekt-PDFs, Bildprüfung auf dem Jetson, Messung großer Bildmodelle auf dem Rig
 
 Der Server-Pi ruft die aktuellen Prospekte selbst ab (örtliche Zeitungsbeilagen), archiviert sie und wählt je Händler
 3 Angebotsseiten aus. Die Angebote werden **direkt aus der Textebene der Original-PDFs** gelesen: Preise, Namen, Mengen
@@ -102,6 +102,26 @@ Suchbegriffe kommen, sobald das Rig antwortet. Erscheint im Laufe des Sonntags n
 neu ausgewertet (gespeicherte Rig-Antworten und Suchbegriffe werden wiederverwendet, gefragt wird nur Neues). Ist die
 Woche fertig geprüft und kein Prospekt hinzugekommen, tun weitere Versuche nichts. Protokoll: `zustand/wochenlauf.log`.
 Die Rig-Adresse merkt sich der Pi beim ersten erfolgreichen Kontakt (`zustand/rig/adresse.json`).
+
+**Steckdose des Rigs (ab 0.9.16):** Der Wochenlauf meldet in `zustand/rig-strom.json` (Webansicht), dass er das Rig
+braucht; Home Assistant (Integration Angebote-Wunschliste, Option „Steckdose des Rigs“) schaltet die Steckdose ein, das
+Rig startet mit dem Strom (BIOS: *Restore on AC/Power Loss = Power On*). Der Pi wartet bis zu 10 Minuten, prüft die
+Tabelle auf dem Rig, vergibt die Suchbegriffe und fährt das Rig per SSH herunter (`sudo -n systemctl poweroff`). Erst
+wenn es eine Minute lang weder auf Ollama noch auf SSH antwortet, meldet er „heruntergefahren“ und Home Assistant
+schaltet die Steckdose aus. Scheitert das Herunterfahren, bleibt der Strom an (Fehler auf dem Sensor „Rig“). War das
+Rig schon an (von Hand), wird es weder angefordert noch ausgeschaltet; läuft die Rig-Messung, bleibt es an. Höchstens
+zwei Anforderungen je Woche (kein Ein-Aus-Pendeln). Kein Home-Assistant-Schlüssel auf dem Pi.
+
+Einmal einrichten:
+1. Rig-BIOS (ASRock H110 Pro BTC+: *Advanced → Chipset Configuration → Restore on AC/Power Loss*): **Power On**.
+2. Auf dem Pi: `[ -f ~/.ssh/id_ed25519 ] || ssh-keygen -t ed25519 -N '' -f ~/.ssh/id_ed25519` und
+   `ssh-copy-id <rig-benutzer>@192.168.178.223`.
+3. Auf dem Rig: `echo "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff" | sudo tee /etc/sudoers.d/angebotsfinder-poweroff`,
+   `sudo chmod 440 /etc/sudoers.d/angebotsfinder-poweroff`, `sudo visudo -c`.
+4. Prüfen vom Pi (fährt nichts herunter): `ssh <rig-benutzer>@192.168.178.223 sudo -n -l /usr/bin/systemctl poweroff`
+   muss den Pfad ausgeben, ohne nach einem Passwort zu fragen.
+5. Heißt der Benutzer auf dem Rig nicht `user`: einmal `AF_RIG_SSH=<rig-benutzer>@192.168.178.223` vor den Startblock.
+6. In Home Assistant die Steckdose in den Optionen der Integration wählen; die Steckdose normal **aus** lassen.
 
 Das Rig wird **nur für den Wochenlauf** gebraucht. Der Prospektabruf Mo–Sa 06:40 und 18:40 läuft allein auf dem Pi
 (lädt nur neue Prospekte ins Archiv) und braucht das Rig nicht.

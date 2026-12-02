@@ -6,6 +6,7 @@ import tempfile
 import unittest
 import unittest.mock
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -62,6 +63,7 @@ class Wochenlauf(unittest.TestCase):
                    unittest.mock.patch.object(woche, 'run', return_value={'neue_seiten': 3}),
                    unittest.mock.patch.object(quellen, 'zielprospekte', return_value=pdfs),
                    unittest.mock.patch.object(quellen, '_fitz', return_value=None),
+                   unittest.mock.patch.object(client, 'rig_bereitstellen', return_value='Rig (Test)'),
                    unittest.mock.patch.dict(os.environ, {}, clear=False)]
         if weekly_state:
             patches.append(unittest.mock.patch.object(client, 'weekly_state', return_value=weekly_state))
@@ -143,6 +145,72 @@ class Wochenlauf(unittest.TestCase):
             with unittest.mock.patch.object(client, 'STATE', state):
                 self.assertIn('nicht ergänzt', client._suchbegriffe(broken, print))
                 self.assertTrue((state / 'suchbegriffe-fehler.json').is_file())
+
+
+class RigStrom(unittest.TestCase):
+    """0.9.16: Steckdose des Rigs über Home Assistant – Pi meldet Bedarf und sicheres Aus (zustand/rig-strom.json)."""
+
+    def test_request_is_limited_per_week_and_expires(self):
+        from angebote import rigstrom
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            self.assertTrue(rigstrom.anfordern(state, 'Wochenlauf', '2026-KW50', jetzt=1000))
+            self.assertTrue(rigstrom.bedarf_aktiv(state, jetzt=1001))
+            self.assertFalse(rigstrom.bedarf_aktiv(state, jetzt=1000 + rigstrom.BEDARF_MINUTEN * 60 + 1))   # abgelaufen
+            rigstrom.melden(state, bedarf=False, heruntergefahren=False)
+            self.assertTrue(rigstrom.anfordern(state, 'Wochenlauf', '2026-KW50', jetzt=5000))            # zweiter Versuch
+            rigstrom.melden(state, bedarf=False)
+            self.assertFalse(rigstrom.anfordern(state, 'Wochenlauf', '2026-KW50', jetzt=9000))           # kein Pendeln
+            self.assertTrue(rigstrom.anfordern(state, 'Wochenlauf', '2026-KW51', jetzt=9000))            # neue Woche
+
+    def run_shutdown(self, returncode, antworten, stderr=''):
+        from angebote import rigstrom
+        uhr = [0.0]
+        befehle = []
+
+        def ausfuehren(cmd):
+            befehle.append(cmd)
+            return SimpleNamespace(returncode=returncode, stdout='', stderr=stderr)
+
+        def offen(host, port):
+            return antworten(uhr[0], port)
+
+        def schlafen(s):
+            uhr[0] += s
+        with tempfile.TemporaryDirectory() as tmp:
+            ok, text = rigstrom.herunterfahren(Path(tmp), 'http://192.168.178.223:11434', ausfuehren=ausfuehren, offen=offen,
+                                               schlafen=schlafen, uhr=lambda: uhr[0])
+        return ok, text, befehle
+
+    def test_shutdown_reports_off_only_after_a_quiet_minute(self):
+        ok, text, befehle = self.run_shutdown(255, lambda t, port: t < 30)     # nach 30 s weg, Verbindung riss ab (255)
+        self.assertTrue(ok, text)
+        self.assertEqual(befehle[0][-5:], ['user@192.168.178.223', 'sudo', '-n', 'systemctl', 'poweroff'])
+        self.assertIn('BatchMode=yes', befehle[0])
+
+    def test_shutdown_refused_or_hanging_keeps_power_on(self):
+        ok, text, _ = self.run_shutdown(1, lambda t, port: True, stderr='sudo: a password is required')
+        self.assertFalse(ok)
+        self.assertIn('sudoers', text)
+        ok, text, _ = self.run_shutdown(0, lambda t, port: port == 22)        # SSH antwortet weiter: nicht aus
+        self.assertFalse(ok)
+        self.assertIn('Strom bleibt an', text)
+
+    def test_rig_released_after_rig_work_only_if_weekly_run_switched_it_on(self):
+        import client
+        from angebote import rigstrom
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            with unittest.mock.patch.object(client, 'STATE', state):
+                self.assertEqual(client._rig_freigeben(print), '')                   # kein Bedarf gemeldet: bleibt an
+                rigstrom.anfordern(state, 'Wochenlauf', '2026-KW50')
+                with unittest.mock.patch('angebote.rig.known_rig', return_value='http://192.168.178.223:11434'), \
+                        unittest.mock.patch.object(rigstrom, 'herunterfahren', return_value=(True, 'Rig heruntergefahren')):
+                    self.assertIn('Home Assistant schaltet die Steckdose aus', client._rig_freigeben(print))
+            d = rigstrom.status(state)
+            self.assertEqual((d['bedarf'], d['heruntergefahren'], d['phase']), (False, True, 'aus'))
+        self.assertIn("'rig-strom.json'", (ROOT / 'core' / 'server.py').read_text())
+        self.assertIn("'rig-strom.json'", (ROOT / 'laufwechsel.py').read_text())
 
 
 if __name__ == '__main__':

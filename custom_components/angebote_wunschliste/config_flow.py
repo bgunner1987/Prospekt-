@@ -8,7 +8,7 @@ from homeassistant.helpers import selector
 
 from . import angebotsdatei
 from .const import (CONF_ERGAENZEN, CONF_INTERVAL, CONF_MAX, CONF_PREFIX, CONF_SHOPPING, CONF_URL, CONF_WISHLIST,
-                    CONF_REZEPTLISTEN, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
+                    CONF_REZEPTLISTEN, CONF_RIG_STECKDOSE, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
 
 
 def _schema(werte, rezeptlisten=None):
@@ -28,6 +28,8 @@ def _schema(werte, rezeptlisten=None):
         vol.Optional(CONF_PREFIX, default=werte.get(CONF_PREFIX, DEFAULT_PREFIX)): str,
         vol.Optional(CONF_ERGAENZEN, default=werte.get(CONF_ERGAENZEN, DEFAULT_ERGAENZEN)): bool,
         vol.Optional(CONF_ZUTATEN, description={"suggested_value": werte.get(CONF_ZUTATEN)}): todo,
+        vol.Optional(CONF_RIG_STECKDOSE, description={"suggested_value": werte.get(CONF_RIG_STECKDOSE)}):
+            selector.EntitySelector(selector.EntitySelectorConfig(domain="switch")),
         vol.Optional(CONF_MAX, default=werte.get(CONF_MAX, DEFAULT_MAX)): vol.All(vol.Coerce(int), vol.Range(min=1, max=5)),
         vol.Optional(CONF_INTERVAL, default=werte.get(CONF_INTERVAL, DEFAULT_INTERVAL)):
             vol.All(vol.Coerce(int), vol.Range(min=5, max=1440)),
@@ -99,6 +101,7 @@ class Optionen(config_entries.OptionsFlow):
                 fehler["base"] = fehler_key
             else:
                 user_input.setdefault(CONF_ZUTATEN, None)
+                user_input.setdefault(CONF_RIG_STECKDOSE, None)
                 return self.async_create_entry(title="", data=user_input)
         werte = {**self.config_entry.data, **self.config_entry.options, **(user_input or {})}
         return self.async_show_form(step_id="init", data_schema=_schema(werte, await _rezeptlisten(self.hass)),

@@ -22,7 +22,7 @@ KEEP = {'archiv', 'auftraege', 'verwendete-seiten.json', 'angebotsdichte.json', 
         'fresh-checkpoints', 'preview-060.json', 'server.log', 'preview-server.lock', 'ssh.json', 'fruehere-laeufe',
         'client.lock', 'process-client.json', REQUEST, 'angebote.db', 'angebote.csv', 'prospektart.json', 'quellen-eigene.json',
         'rig', 'rig.log', 'rig.lock', 'process-rig.json',  # Rig-Messung läuft über Laufwechsel hinweg weiter
-        'wochenlauf.json', 'wochenlauf.log'}  # Wochenlauf (0.9.13): welche Woche mit welchen Prospekten ausgewertet ist
+        'wochenlauf.json', 'wochenlauf.log', 'rig-strom.json'}  # Steckdose des Rigs (rigstrom.py)  # Wochenlauf (0.9.13): welche Woche mit welchen Prospekten ausgewertet ist
 KEEP_PREFIX = ('pdf-runtime', 'python-pakete', '.quellen-')
 
 

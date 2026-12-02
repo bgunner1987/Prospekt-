@@ -78,7 +78,7 @@ async def test_wishes_on_offer_go_to_shopping_list_and_stay_on_wish_list(hass, a
     assert "Wunsch: M&M's / Peanut Penny 1,99" in liste                   # spezieller Wunsch: nur genau dieser Artikel
     assert not any(t.startswith("Wunsch: Ferrero Rocher") for t in liste)  # Küsschen sind keine Rocher
     assert any(t.startswith("Wunsch: Schokolade / ") and "Lidl 0,75" in t for t in liste)  # allgemeiner Wunsch
-    assert "Wunsch: Tamagotchi / Original-Tamagotchi Penny 14,99 (unsicher)" in liste
+    assert "Wunsch: Tamagotchi / Penny 14,99 (unsicher)" in liste
     assert not any("Raclette" in t for t in liste)
     assert len(await eintraege(hass, "todo.wunschliste")) == 5           # Wünsche bleiben auf der Wunschliste
     zustand = hass.states.get("sensor.angebote_wunschliste_wunsche_im_angebot")
@@ -267,3 +267,41 @@ def karte_rendern(hass):
     karte = yaml.safe_load("type: vertical-stack" + block)
     assert karte["cards"][1]["entities"][1]["entity"] == "button.angebote_wunschliste_rezept_auf_die_einkaufsliste"
     return Template(karte["cards"][0]["content"], hass).async_render(parse_result=False)
+
+
+async def test_rig_plug_follows_offer_finder(hass, aioclient_mock):
+    import json
+    import time
+
+    from pytest_homeassistant_custom_component.common import async_mock_service
+    await listen(hass)
+    entry = await einrichten(hass, aioclient_mock)
+    aufrufe_an = async_mock_service(hass, "switch", "turn_on")
+    aufrufe_aus = async_mock_service(hass, "switch", "turn_off")
+    hass.states.async_set("switch.eve_energy_rig", "off")
+    status = URL.rsplit("/", 1)[0] + "/rig-strom.json"
+    aioclient_mock.get(status, text=json.dumps({"bedarf": True, "bis": time.time() + 3600, "grund": "Wochenlauf 2026-KW50",
+                                                "phase": "einschalten"}))
+    hass.config_entries.async_update_entry(entry, options={**entry.data, "rig_steckdose": "switch.eve_energy_rig"})
+    await hass.async_block_till_done()
+    assert [c.data["entity_id"] for c in aufrufe_an] == ["switch.eve_energy_rig"]          # Bedarf: eingeschaltet
+    assert hass.states.get("sensor.angebote_wunschliste_rig").state == "wird eingeschaltet"
+    hass.states.async_set("switch.eve_energy_rig", "on")
+    koordinator = hass.data[DOMAIN][entry.entry_id]
+    # fertig, aber Herunterfahren gescheitert: Strom bleibt an
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, content=CSV)
+    aioclient_mock.get(status, text=json.dumps({"bedarf": False, "heruntergefahren": False, "phase": "fehler",
+                                                "text": "Herunterfahren abgelehnt"}))
+    await koordinator.rig_pruefen()
+    assert aufrufe_aus == []
+    # sicher heruntergefahren: ausgeschaltet
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, content=CSV)
+    aioclient_mock.get(status, text=json.dumps({"bedarf": False, "heruntergefahren": True, "phase": "aus"}))
+    await koordinator.rig_pruefen()
+    assert [c.data["entity_id"] for c in aufrufe_aus] == ["switch.eve_energy_rig"]
+    # von Hand eingeschaltet (nicht von uns): wird nicht ausgeschaltet
+    hass.states.async_set("switch.eve_energy_rig", "on")
+    await koordinator.rig_pruefen()
+    assert len(aufrufe_aus) == 1

@@ -13,6 +13,8 @@ async def async_setup_entry(hass, entry, async_add_entities):
     neu = [WuenscheImAngebot(koordinator, entry)]
     if {**entry.data, **entry.options}.get(CONF_REZEPTLISTEN):
         neu.append(Rezeptvorschlaege(koordinator, entry))
+    if {**entry.data, **entry.options}.get("rig_steckdose"):
+        neu.append(RigStrom(koordinator, entry))
     async_add_entities(neu)
 
 
@@ -70,3 +72,21 @@ class Rezeptvorschlaege(CoordinatorEntity, SensorEntity):
         return {"rezepte": daten.get("rezepte") or [], "rezepte_gelesen": daten.get("rezepte_gesamt"),
                 "rezepte_werden_geladen": bool(daten.get("rezepte_laden")),
                 "fehler": daten.get("rezepte_fehler"), "stand": daten.get("stand")}
+
+
+class RigStrom(CoordinatorEntity, SensorEntity):
+    """Stand des Rigs (Steckdose über Home Assistant, Bedarf und Herunterfahren vom Angebotsfinder)."""
+    _attr_name = "Angebote-Wunschliste Rig"
+    _attr_icon = "mdi:server"
+
+    def __init__(self, koordinator, entry):
+        super().__init__(koordinator)
+        self._attr_unique_id = f"{entry.entry_id}_rig"
+
+    @property
+    def native_value(self):
+        return (self.coordinator.rig or {}).get("phase") or "unbekannt"
+
+    @property
+    def extra_state_attributes(self):
+        return dict(self.coordinator.rig or {})

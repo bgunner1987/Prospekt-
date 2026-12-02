@@ -6,7 +6,7 @@ sie laut Angebotsfinder in einem Prospekt der Woche im Angebot sind:
 ```
 Wunsch: M&M's / Peanut Penny 1,99
 Wunsch: Schokolade / Fin Carré Lidl 0,75 · Lindt Edeka 2,99
-Wunsch: Tamagotchi / Original-Tamagotchi Penny 14,99 (unsicher)
+Wunsch: Tamagotchi / Penny 14,99 (unsicher)
 ```
 
 * **„Wunsch:“ davor:** Jeder im Haus sieht, dass der Eintrag automatisch kam und nicht eilig ist.
@@ -40,6 +40,15 @@ Wunsch: Tamagotchi / Original-Tamagotchi Penny 14,99 (unsicher)
   (neuer oder gelöschter Eintrag). „Jetzt abgleichen“ (Aktion `angebote_wunschliste.abgleichen`) gleicht sofort ab.
   Die Angebote selbst ändern sich einmal je Woche (Wochenlauf des Angebotsfinders, sonntags).
 * **Ohne Angebotstabelle passiert nichts:** Ist der Pi nicht erreichbar, bleibt die Einkaufsliste, wie sie ist.
+
+## Steckdose des Rigs (ab 0.8.0, Angebotsfinder ab 0.9.16)
+
+*Angebote-Wunschliste → Konfigurieren → „Steckdose des Rigs“* (z. B. `switch.eve_energy_20ebo8301_2`). Home Assistant
+fragt den Pi jede Minute (`…/rig-strom.json`) und schaltet die Steckdose **ein**, wenn der Wochenlauf das Rig braucht,
+und **aus**, wenn der Pi es sicher heruntergefahren hat. Ausgeschaltet wird nur, was Home Assistant selbst
+eingeschaltet hat; meldet der Pi kein sicheres Aus, bleibt der Strom an. Sensor `sensor.angebote_wunschliste_rig`:
+Stand (wird eingeschaltet, läuft, fährt herunter, aus, Fehler) mit Text. Einrichtung auf Rig und Pi (BIOS, SSH-Schlüssel,
+sudoers-Regel): README des Angebotsfinders, Abschnitt „Steckdose des Rigs“.
 
 ## Rezeptvorschläge aus Cookidoo (ab 0.5.0)
 

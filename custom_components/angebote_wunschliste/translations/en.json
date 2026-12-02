@@ -12,13 +12,15 @@
           "max_vorschlaege": "Offers per wish (max.)",
           "intervall": "Check every … minutes",
           "einkauf_ergaenzen": "Add offers to shopping list items (\"Butter\" -> \"Butter / Kerrygold Penny 2,22\")",
-          "zutatenliste": "Cookidoo ingredient list (optional): move ingredients on offer to the shopping list"
+          "zutatenliste": "Cookidoo ingredient list (optional): move ingredients on offer to the shopping list",
+          "rig_steckdose": "Rig smart plug (optional)"
         },
         "data_description": {
           "url": "Link to angebotstabelle.csv from the Angebotsfinder progress page",
           "einkaufsliste": "List that receives \"Wunsch: …\" entries. For Cookidoo use the additional purchases list.",
           "einkauf_ergaenzen": "Regular shopping list items get the matching offer appended; when the offer ends the item is restored. Sync every … minutes and shortly after every change to the lists.",
-          "zutatenliste": "Recipe ingredients on offer are added to the shopping list with the price and checked off in the ingredient list so nothing appears twice. When the offer ends the item stays on the shopping list. Requires \"Add offers to shopping list items\"."
+          "zutatenliste": "Recipe ingredients on offer are added to the shopping list with the price and checked off in the ingredient list so nothing appears twice. When the offer ends the item stays on the shopping list. Requires \"Add offers to shopping list items\".",
+          "rig_steckdose": "Smart plug of the GPU rig: switched on when the offer finder needs the rig and off after it has shut the rig down safely."
         }
       }
     },
@@ -46,7 +48,8 @@
           "einkauf_ergaenzen": "Add offers to shopping list items (\"Butter\" -> \"Butter / Kerrygold Penny 2,22\")",
           "zutatenliste": "Cookidoo ingredient list (optional): move ingredients on offer to the shopping list",
           "rezeptlisten": "Cookidoo lists for recipe suggestions (bookmarks, own lists, collections)",
-          "vorrat": "Pantry (ignored in recipe suggestions)"
+          "vorrat": "Pantry (ignored in recipe suggestions)",
+          "rig_steckdose": "Rig smart plug (optional)"
         },
         "data_description": {
           "url": "Link to angebotstabelle.csv from the Angebotsfinder progress page",
@@ -54,7 +57,8 @@
           "einkauf_ergaenzen": "Regular shopping list items get the matching offer appended; when the offer ends the item is restored. Sync every … minutes and shortly after every change to the lists.",
           "zutatenliste": "Recipe ingredients on offer are added to the shopping list with the price and checked off in the ingredient list so nothing appears twice. When the offer ends the item stays on the shopping list. Requires \"Add offers to shopping list items\".",
           "rezeptlisten": "Recipes from these lists are ranked by this week's offers (sensor \"Recipe suggestions\"). Shown only when the Cookidoo integration is set up.",
-          "vorrat": "Ingredients you always have, comma separated, e.g. \"Wasser, Salz, Pfeffer, Öl\"."
+          "vorrat": "Ingredients you always have, comma separated, e.g. \"Wasser, Salz, Pfeffer, Öl\".",
+          "rig_steckdose": "Smart plug of the GPU rig: switched on when the offer finder needs the rig and off after it has shut the rig down safely."
         }
       }
     },

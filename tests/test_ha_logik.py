@@ -192,6 +192,44 @@ class Rezeptzutaten(unittest.TestCase):
         self.assertEqual(aktionen, [])
 
 
+class Gemeldet0212(unittest.TestCase):
+    """Einkaufsliste vom 2.12.: „Kinderschokolade / K-classic … · Fin Lidl“, „Grill-oder Kaufland“, „Dtsch Kaufland“."""
+
+    def test_brand_wish_ignores_rig_terms_and_finds_split_name(self):
+        raw = tabelle_mit_begriffen(('LIDL', 'FIN CARRÉ', 'Kinder Schokolade 100 g', '0,65', 'Schokolade|Kinderschokolade'),
+                                    ('KAUFLAND', 'K-CLASSIC Milchschokolade', '100 g', '1,69', 'Schokolade|Kinderschokolade'),
+                                    ('REWE', 'Ferrero kinder Schokolade', '8 Riegel 100 g', '1,49', ''),
+                                    ('PENNY', "M&M'S Peanut", '', '1,99', 'Schokolinsen|Schokolade'))
+        texte = Suchbegriffe.plan(self, ['Kinderschokolade', 'Schokolinsen'], raw)
+        self.assertIn('Wunsch: Kinderschokolade / Ferrero Rewe 1,49', texte)      # „kinder Schokolade“ getrennt geschrieben
+        self.assertIn('Wunsch: Schokolinsen / M&M Penny 1,99', texte)            # Suchbegriffe wirken weiter, nur nicht für Marken
+
+    def test_no_junk_short_names(self):
+        raw = tabelle_mit_begriffen(('KAUFLAND', 'ROUGETTE Grill-oder Ofenkäse', 'je 180 g', '2,49', ''),
+                                    ('KAUFLAND', 'Dtsch. Speisekartoffeln, festkochend', '2,5 kg', '2,79', ''))
+        alle, aktuell = logik.angebote_lesen(raw, HEUTE)
+        e, _, _, _ = logik.einkauf_planen({'k': {'uid': 'k', 'summary': 'Kartoffeln, kleines Netz'},
+                                           'o': {'uid': 'o', 'summary': 'Ofenkäse'}}, alle, aktuell, {}, {},
+                                          {'max_vorschlaege': 2}, HEUTE)
+        texte = {a.text for a in e}
+        self.assertIn('Kartoffeln, kleines Netz / Speisekartoffeln Kaufland 2,79', texte)
+        self.assertFalse(any('Grill-oder' in t or 'Dtsch' in t for t in texte), texte)
+
+
+class RigSteckdose(unittest.TestCase):
+    def test_switch_on_for_demand_off_only_after_safe_shutdown_and_only_if_we_switched_on(self):
+        from custom_components.angebote_wunschliste import rigsteuerung as R
+        bedarf = {'bedarf': True, 'bis': 2000, 'grund': 'Wochenlauf 2026-KW50'}
+        self.assertEqual(R.entscheiden(bedarf, False, False, 1000)[:2], ('an', True))
+        self.assertEqual(R.entscheiden(bedarf, True, True, 1000)[:2], (None, True))              # läuft
+        self.assertEqual(R.entscheiden({**bedarf, 'bis': 900}, False, False, 1000)[:2], (None, False))  # abgelaufen
+        fertig = {'bedarf': False, 'heruntergefahren': True}
+        self.assertEqual(R.entscheiden(fertig, True, True, 1000)[:2], ('aus', False))
+        self.assertEqual(R.entscheiden(fertig, True, False, 1000)[:2], (None, False))            # von Hand an: bleibt an
+        fehler = {'bedarf': False, 'heruntergefahren': False, 'text': 'Herunterfahren abgelehnt'}
+        self.assertEqual(R.entscheiden(fehler, True, True, 1000)[:2], (None, True))              # kein sicheres Aus
+
+
 class Wunschabgleich(unittest.TestCase):
     def plan(self, wuensche, raw, einkauf=None, gedaechtnis=None):
         alle, aktuell = logik.angebote_lesen(raw, HEUTE)
@@ -207,7 +245,7 @@ class Wunschabgleich(unittest.TestCase):
         self.assertIn("Wunsch: M&M's / Peanut Penny 1,99", texte)
         self.assertFalse(any(t.startswith('Wunsch: Ferrero') for t in texte))          # Küsschen sind keine Rocher
         self.assertTrue(any(t.startswith('Wunsch: Schokolade / ') for t in texte))
-        self.assertIn('Wunsch: Tamagotchi / Original-Tamagotchi Penny 14,99 (unsicher)', texte)
+        self.assertIn('Wunsch: Tamagotchi / Penny 14,99 (unsicher)', texte)
         self.assertFalse(any(a.art == 'entfernen' for a in aktionen))
 
     def test_already_on_shopping_list_is_not_doubled(self):

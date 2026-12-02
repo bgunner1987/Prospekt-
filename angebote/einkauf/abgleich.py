@@ -44,7 +44,17 @@ KURZ_WEG = {'original', 'originale', 'classic', 'klassik', 'klassisch', 'klassis
             'frischer', 'frisches', 'deutsche', 'deutscher', 'deutsches', 'je', 'versch', 'verschiedene', 'sorten', 'sorte',
             'packung', 'neu', 'nur', 'aktion', 'xxl', 'family', 'familienpackung', 'vorteilspack', 'vorteilspackung',
             'beste', 'bester', 'premium', 'qualitaet', 'ca', 'oder', 'und', 'mit', 'aus', 'vom', 'von', 'der', 'die',
-            'das', 'den', 'dem', 'in', 'im', 'zum', 'zur', 'gramm', 'stueck', 'el', 'ml', 'kg', 'g', 'l', 'pack', 'ab'}
+            'das', 'den', 'dem', 'in', 'im', 'zum', 'zur', 'gramm', 'stueck', 'el', 'ml', 'kg', 'g', 'l', 'pack', 'ab',
+            'dtsch', 'dt', 'bzw', 'kl', 'lose', 'tk'}  # „Dtsch.“, „Kl. II“: Herkunft/Klasse, keine Marke
+
+# Wünsche, die eine Marke bzw. ein Markenprodukt sind (wie „M&M's“, aber mit bekanntem Grundwort: „Kinderschokolade“
+# ist Kinder Schokolade von Ferrero, nicht Schokolade für Kinder). Für sie zählen nur Treffer im Artikelnamen, keine
+# Suchbegriffe vom Rig – sonst kam „FIN CARRÉ“ (Suchbegriff „Kinderschokolade“) auf die Liste.
+MARKEN = {'kinderschokolade', 'kinderriegel', 'kinderbueno', 'kindercountry', 'kinderpingui', 'kindermaxi',
+          'kindermilchschnitte', 'milchschnitte', 'kinderueberraschung', 'kinderjoy', 'duplo', 'hanuta', 'nutella',
+          'raffaello', 'yogurette', 'toffifee', 'mms', 'ferrerorocher', 'ferrerokuesschen', 'milka', 'haribo', 'twix',
+          'snickers', 'mars', 'bounty', 'kitkat', 'lindt', 'ritter', 'rittersport', 'oreo', 'pringles', 'coca', 'cocacola',
+          'pepsi', 'nescafe', 'tempo', 'kerrygold', 'philadelphia', 'leerdammer', 'rougette', 'babybel'}
 UNTERSCHEIDER = {'gemischt', 'gemischtes', 'rind', 'rinder', 'schwein', 'schweine', 'haehnchen', 'pute', 'puten',
                  'gefluegel', 'bio', 'vegan', 'vegane', 'veganes', 'vegetarisch', 'vegetarische', 'fettarm', 'fettarme',
                  'laktosefrei', 'laktosefreie', 'mild', 'gesalzen', 'ungesalzen', 'zartbitter', 'vollmilch', 'light',
@@ -426,6 +436,7 @@ def _gesperrt(suche, wb, w):
 def _bester_treffer(terme, woerter, flach_text, suche, wb):
     best = (0, None)
     erlaubt = None
+    paare = None  # zwei Wörter hintereinander: „kinder Schokolade“ für „Kinderschokolade“
     for term in terme:
         if ' ' in term:
             if term.replace(' ', '') in flach_text:
@@ -434,6 +445,10 @@ def _bester_treffer(terme, woerter, flach_text, suche, wb):
         # Vorfilter: jeder Treffer (gleich, Plural, Kompositum, neutrale Endung) enthält den Wortstamm
         if stamm(term) not in flach_text:
             continue
+        if paare is None:
+            paare = {a + b for a, b in zip(woerter, woerter[1:])}
+        if term in paare:
+            return (3, term)
         if erlaubt is None:
             erlaubt = [w for w in woerter if not _gesperrt(suche, wb, w)]
         for w in erlaubt:
@@ -505,11 +520,14 @@ def angebot_pruefen(suche, angebot, wb, cache, einordnung=None):
 def treffer_finden(suche, angebote, wb, cache=None, wissen=None):
     """Alle Treffer zu einer Suche; Urteile des Jetson (wissen) werden eingerechnet."""
     cache = {} if cache is None else cache
+    marke = flach(suche.schluessel) in MARKEN or any(flach(w) in MARKEN for w in suche.schluessel.split())
     out = []
     for a in angebote:
         # Oberbegriffe dieses Angebots: vom Jetson (wissen) oder aus der Spalte „Suchbegriffe“ der Angebotstabelle
         # (Angebotsfinder ab 0.9.13: einmal je Woche vom Rig vergeben, z. B. Kerrygold Original -> Butter)
         einordnung = wissen.einordnung(a) if wissen else (list(getattr(a, 'suchbegriffe', None) or []) or None)
+        if marke:
+            einordnung = None
         tr = angebot_pruefen(suche, a, wb, cache, einordnung)
         if tr is None:
             continue
@@ -595,8 +613,10 @@ def kurzname(treffer, suche):
     marke = None
     for i, w in enumerate(worte[:2]):  # Marken stehen vorn im Artikelnamen
         f = flach(w)
+        teile = [flach(t) for t in re.split(r"[-&']", w) if flach(t)]
         if (not f or re.search(r'\d', w) or f in KURZ_WEG or f in UNTERSCHEIDER or len(f) < 2 or stamm(f) in marke_weg
-                or f == treffer.wort or (getroffen and f == flach(getroffen))):
+                or f == treffer.wort or (getroffen and f == flach(getroffen))
+                or any(t in KURZ_WEG for t in teile)):  # „Grill-oder“ (aus „Grill- oder Ofenkäse“) ist keine Marke
             continue
         marke = m.group(1) if (m and i == 0) else w
         break

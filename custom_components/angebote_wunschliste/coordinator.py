@@ -13,10 +13,10 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from . import abgleich, cookidoo_quelle, logik, rezepte
+from . import abgleich, cookidoo_quelle, logik, rezepte, rigsteuerung
 from .wunschliste import Aktion
 from .const import (CONF_ERGAENZEN, CONF_INTERVAL, CONF_MAX, CONF_PREFIX, CONF_SHOPPING, CONF_URL, CONF_WISHLIST,
-                    CONF_REZEPTLISTEN, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
+                    CONF_REZEPTLISTEN, CONF_RIG_STECKDOSE, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
 
 _LOGGER = logging.getLogger(__name__)
 REIHENFOLGE = ["entfernen", "kopie_entfernen", "aendern", "ergaenzen", "wunsch_beschreibung", "zutat_zurueck",
@@ -44,6 +44,8 @@ class WunschKoordinator(DataUpdateCoordinator):
         self._rezept_aufgabe = None  # Laden der Rezepte im Hintergrund (Merkliste: einige hundert Rezepte)
         self._rezept_fehler = None
         self._preise = {}  # preisliste.csv vom Pi (Richtpreise für Gesamtkosten); bleibt bei Abruffehlern
+        self.store_rig = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.rig")  # Steckdose von uns eingeschaltet?
+        self.rig = {}  # letzter Stand für den Sensor „Rig“
         self._wb = None
 
     @property
@@ -213,3 +215,37 @@ class WunschKoordinator(DataUpdateCoordinator):
             nochmal = time.time() - (cookidoo_quelle.NEU_LADEN_STUNDEN - 1) * 3600
             await self.store_rezepte.async_save(dict(zwischenspeicher, auswahl=sorted(auswahl), zeit=nochmal))
         await self.async_request_refresh()
+
+    async def rig_pruefen(self, _jetzt=None):
+        """Steckdose des Rigs nach dem Stand des Pi schalten (alle RIG_TAKT_SEKUNDEN)."""
+        einst = self.einst
+        steckdose = einst.get(CONF_RIG_STECKDOSE)
+        if not steckdose:
+            return
+        gemerkt = await self.store_rig.async_load() or {}
+        try:
+            roh = await csv_holen(self.hass, einst[CONF_URL].rsplit("/", 1)[0] + "/rig-strom.json")
+            import json
+            pi = json.loads(roh.decode("utf-8") or "{}")
+        except Exception as exc:  # noqa: BLE001 – Pi nicht erreichbar: nichts schalten
+            self.rig = dict(self.rig, fehler=f"Pi nicht erreichbar: {exc}")
+            self.async_update_listeners()
+            return
+        zustand = self.hass.states.get(steckdose)
+        an = zustand is not None and zustand.state == "on"
+        aktion, von_uns, text = rigsteuerung.entscheiden(pi, an, bool(gemerkt.get("von_uns")), time.time())
+        fehler = None
+        if aktion:
+            try:
+                await self.hass.services.async_call("switch", "turn_on" if aktion == "an" else "turn_off",
+                                                    {"entity_id": steckdose}, blocking=True)
+                _LOGGER.info("Rig: %s", text)
+            except HomeAssistantError as exc:
+                fehler, von_uns = f"Steckdose nicht geschaltet: {exc}", bool(gemerkt.get("von_uns"))
+        if von_uns != bool(gemerkt.get("von_uns")):
+            await self.store_rig.async_save({"von_uns": von_uns, "zeit": time.time()})
+        self.rig = {"phase": rigsteuerung.PHASEN.get(pi.get("phase"), pi.get("phase") or "aus"), "text": text,
+                    "bedarf": bool(pi.get("bedarf")), "heruntergefahren": pi.get("heruntergefahren"),
+                    "steckdose": "an" if (aktion == "an" or (an and aktion != "aus")) else "aus",
+                    "von_uns_eingeschaltet": von_uns, "fehler": fehler, "stand": dt_util.now().isoformat(timespec="seconds")}
+        self.async_update_listeners()
