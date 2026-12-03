@@ -381,12 +381,18 @@ def _suche_bauen(eintrag, wb, ki_begriff=None):
                  basis=nutzer + [t for t in terme if ' ' not in t])
 
 
+def _gewuenscht(m, rein):
+    """Ausschlussmuster, das der Eintrag selbst nennt („feuchtes Toilettenpapier“), gilt für ihn nicht."""
+    return m.text_passt(flach(rein)) or any(m.wort_passt(flach(w)) for w in rein.split())
+
+
 def _suche_aus_begriff(rein, schluessel, begriff, art, term, rest, nutzer):
     if art == 'wort':
         terme = begriff.woerter + begriff.unterarten
     else:  # Unterart: nur diese (Spaghetti ≠ Penne)
         terme = [term]
-    nicht = [m for m in begriff.nicht if not (m.wort_passt(term.replace(' ', '')) or m.text_passt(term.replace(' ', '')))]
+    nicht = [m for m in begriff.nicht if not (m.wort_passt(term.replace(' ', '')) or m.text_passt(term.replace(' ', '')))
+             and not _gewuenscht(m, rein)]
     return Suche(eintrag=rein, schluessel=schluessel, terme=terme, begriff=begriff.name, art=art, kopf=begriff.kopf,
                  min_kopf=begriff.min_kopf, extras=rest, nicht=nicht,
                  ki_begriffe=[norm(begriff.name)] + [w for w in begriff.woerter if ' ' not in w],

@@ -1,3 +1,15 @@
+# Home-Assistant-Integration 0.8.1 → 0.8.2
+
+* Gemeldet am 3.12.: „Eier / Michel alkohol-freier Kaufland“ – „alkoholfreier“ endet auf „-eier“ und galt als
+  Zusammensetzung mit Eier; „Müsli / Chicken Kaufland“ – „Crunchy“ war ein Müsli-Wort (jetzt nur „Crunchy Müsli“);
+  „Toilettenpapier / Tempo“ – feuchtes Toilettenpapier zählt nicht mehr als Toilettenpapier (wer „feuchtes
+  Toilettenpapier“ schreibt, findet es: ein Ausschluss, den der Eintrag selbst nennt, gilt für ihn nicht).
+* Alle Begriffe an den echten Angeboten aller Wochen durchgesehen (Treffer über zusammengesetzte Wörter) und
+  korrigiert: Lauch ≠ Knoblauch, Nudeln ≠ Zahnpasta, Essig ≠ „flüssig“/„durchlässig“, Wein ≠ Schwein/Wildschwein/
+  Christrose/Rosen, Eis ≠ Götterspeise/Puffreis/„teilweise“, Deo ≠ Fensterrollo, Spülung ≠ Mundspülung,
+  Pudding ≠ Géramont, Kekse ≠ Knabbergebäck, Reis ≠ Puffreis, Milch ≠ Müllermilch.
+* Pi (Preisverlauf, Preisliste): gleiche Wörterliste, kommt mit dem nächsten Angebotsfinder-Paket.
+
 # Angebotsfinder 0.9.16 → 0.9.17 und Home-Assistant-Integration 0.8.0 → 0.8.1
 
 * **Produktwelten** (gemeldet: „Eier“ fand Schoko-Eier): Angebote aus den Welten Süßwaren (Schoko, Nougat, Marzipan,

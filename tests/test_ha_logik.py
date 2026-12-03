@@ -264,6 +264,28 @@ class Produktwelten(unittest.TestCase):
             self.assertTrue(self.passt(suche, artikel), (suche, artikel))
 
 
+class Gemeldet0312(unittest.TestCase):
+    """Einkaufsliste vom 3.12. und Durchsicht aller Begriffe an den echten Angeboten: Wörter, die nur zufällig
+    mit einem Begriff enden, passen nicht."""
+
+    def test_false_compound_heads(self):
+        falsch = [('Eier', 'Michel alkohol-freier Glühwein'), ('Eier', 'Zuckerfreier Sirup'), ('Müsli', 'Chicken Crunchy'),
+                  ('Toilettenpapier', 'Tempo feuchtes Toilettenpapier'), ('Lauch', 'Knoblauch'), ('Nudeln', 'Zahnpasta'),
+                  ('Essig', 'Waschmittel flüssig'), ('Wein', 'Wildschwein-Gulasch'), ('Wein', 'Rosen, 10 Stück'),
+                  ('Eis', 'Götterspeise'), ('Eis', 'Puffreis'), ('Deo', 'Fenster-Raffrollo'), ('Spülung', 'Mundspülung'),
+                  ('Pudding', 'Géramont'), ('Kekse', 'Knabbergebäck')]
+        for suche, artikel in falsch:
+            self.assertFalse(Produktwelten.passt(self, suche, artikel), (suche, artikel))
+
+    def test_real_items_still_match(self):
+        richtig = [('Eier', 'Freilandeier'), ('Müsli', 'Crunchy Müsli Schoko'), ('Toilettenpapier', 'Hakle Toilettenpapier'),
+                   ('feuchtes Toilettenpapier', 'Tempo feuchtes Toilettenpapier'), ('Lauch', 'Porree'), ('Nudeln', 'Bandnudeln'),
+                   ('Essig', 'Balsamico Essig'), ('Wein', 'Rosé Wein'), ('Wein', 'Glühwein'), ('Eis', 'Stieleis'),
+                   ('Deo', 'Axe Deospray'), ('Pudding', 'Grießpudding'), ('Kekse', 'Haferkekse')]
+        for suche, artikel in richtig:
+            self.assertTrue(Produktwelten.passt(self, suche, artikel), (suche, artikel))
+
+
 class Wunschabgleich(unittest.TestCase):
     def plan(self, wuensche, raw, einkauf=None, gedaechtnis=None):
         alle, aktuell = logik.angebote_lesen(raw, HEUTE)
