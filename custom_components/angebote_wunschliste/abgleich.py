@@ -533,6 +533,35 @@ def fremde_welt(suche, t, wort, quelle, wb, angebot=None):
     return bool(wort) and any(wort in w and welten([w]) - erlaubt for w in t.name_alle)
 
 
+def _begriff_von(text, wb):
+    """Bekannter Begriff (nur direkt im Wörterbuch, keine Wortzusammensetzung) oder None."""
+    hit = wb.gruppe_im_text(' '.join(flach(w) for w in text.split())) or None
+    if hit:
+        return hit[1].name
+    hit = wb.nachschlagen(flach(text))
+    return hit[0].name if hit else None
+
+
+def _einordnung_glaubhaft(suche, t, einordnung, passend, wb):
+    """Ein Treffer nur über die Suchbegriffe vom Rig zählt nicht, wenn das Angebot erkennbar etwas anderes ist
+    (gemeldet: „Regina Küchentücher“ mit Suchbegriff „Toilettenpapier“):
+      * Name oder Beschreibung enthält ein Wort, das der Begriff ausschließt (Toilettenpapier: *küchentücher),
+      * der Artikelname enthält ein Wort eines anderen bekannten Begriffs (Küchentücher -> Küchenrolle),
+      * der erste Suchbegriff (die Gattung) ist ein anderer bekannter Begriff und der passende steht nur dahinter."""
+    if any(m.wort_passt(w) for m in suche.nicht if m.wort for w in t.alle_woerter) or \
+            any(m.text_passt(t.alle_flach) for m in suche.nicht if m.text):
+        return False
+    if suche.begriff:
+        for w in t.name_woerter:
+            hit = wb.nachschlagen(w)
+            if hit and hit[0].name != suche.begriff and not wb.ignoriert(w):
+                return False
+        gattung = _begriff_von(einordnung[0], wb)
+        if flach(einordnung[0]) != flach(passend) and gattung and gattung != suche.begriff:
+            return False
+    return True
+
+
 def angebot_pruefen(suche, angebot, wb, cache, einordnung=None):
     """Treffer oder None. einordnung: Jetson-Oberbegriffe dieses Angebots (Liste) oder None."""
     if not suche.terme:
@@ -558,7 +587,7 @@ def angebot_pruefen(suche, angebot, wb, cache, einordnung=None):
         # Treffer im Artikelnamen, auch wenn das Wort sonst nur in der Beschreibung steht.
         ziel = {stamm(flach(x)) for x in suche.ki_begriffe + suche.terme if x and ' ' not in x}
         passend = [e for e in einordnung if stamm(flach(e)) in ziel]
-        if passend:
+        if passend and _einordnung_glaubhaft(suche, t, einordnung, passend[0], wb):
             g, wort, staerke, quelle = 2, flach(passend[0]), 2, 'einordnung'
     if not g:
         return None

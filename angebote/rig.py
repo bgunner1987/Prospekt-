@@ -1010,8 +1010,10 @@ TAG_SYSTEM = (
     '"Butterersatz"]; "M&M\'S Peanut" -> ["Schokolinsen", "Schokodragees", "Schokolade"]; "Tempo Classic" -> '
     '["Taschentücher"]; "Hakle Kamille" -> ["Toilettenpapier", "Klopapier"]; "Meggle Kräuterbutter" -> ["Kräuterbutter"]; '
     '"Edelstahl-Pfanne Ø 28 cm" -> ["Pfanne"]. Keine Marken, keine Mengen, keine Eigenschaften wie "lecker" oder '
-    '"günstig", keine zu allgemeinen Begriffe wie Lebensmittel, Süßigkeiten, Getränke, Drogerieartikel, Angebot. Ist der '
-    'Artikel unklar, gib eine leere Liste. Nur JSON: {"1": [...], "2": [...]}')
+    '"günstig", keine zu allgemeinen Begriffe wie Lebensmittel, Süßigkeiten, Getränke, Drogerieartikel, Angebot. Keine '
+    'verwandten anderen Produkte: Küchentücher sind kein Toilettenpapier, Taschentücher kein Toilettenpapier, Schoko-Eier '
+    'keine Eier, Katzenfutter kein Lachs. Ist der Artikel unklar, gib eine leere Liste. Nur JSON: {"1": [...], "2": [...]}')
+TAG_VERSION = 2  # neue Anweisungen: früher vergebene Begriffe werden einmal neu gefragt
 
 
 def text_chat(url, model, system, user, fmt, num_predict, timeout=600):
@@ -1029,7 +1031,8 @@ def text_chat(url, model, system, user, fmt, num_predict, timeout=600):
 
 
 def _tag_key(r):
-    return _sha(json.dumps([r.get('artikel') or '', (r.get('beschreibung') or '')[:80]], ensure_ascii=False).encode())[:16]
+    return _sha(json.dumps([TAG_VERSION, r.get('artikel') or '', (r.get('beschreibung') or '')[:80]],
+                           ensure_ascii=False).encode())[:16]
 
 
 def suchbegriffe_aus_cache(state, rows):

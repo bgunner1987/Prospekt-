@@ -1,3 +1,13 @@
+# Home-Assistant-Integration 0.8.2 → 0.8.3
+
+* Gemeldet: Küchentücher als Toilettenpapier. Ursache: Das Rig hatte „Regina Küchentücher“ auch den Suchbegriff
+  „Toilettenpapier“ gegeben. Ein Treffer nur über Suchbegriffe zählt jetzt nicht, wenn das Angebot erkennbar etwas
+  anderes ist: ein Wort, das der Begriff ausschließt (Toilettenpapier: Küchentücher, Küchenrolle), ein Wort eines
+  anderen bekannten Begriffs im Artikelnamen (Küchentücher -> Küchenrolle) oder eine andere Gattung als erster
+  Suchbegriff. „Toilettenpapier oder Küchentücher“ (beides im Namen) passt weiter, ebenso M&M's zu Schokolinsen.
+* Pi (mit dem nächsten Paket): genauere Anweisung an das Rig für Suchbegriffe („Küchentücher sind kein
+  Toilettenpapier“ …); alle Artikel werden dafür einmal neu gefragt.
+
 # Home-Assistant-Integration 0.8.1 → 0.8.2
 
 * Gemeldet am 3.12.: „Eier / Michel alkohol-freier Kaufland“ – „alkoholfreier“ endet auf „-eier“ und galt als

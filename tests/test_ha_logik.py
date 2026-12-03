@@ -286,6 +286,27 @@ class Gemeldet0312(unittest.TestCase):
             self.assertTrue(Produktwelten.passt(self, suche, artikel), (suche, artikel))
 
 
+class Gemeldet0312b(unittest.TestCase):
+    """„Regina Küchentücher“ kam als Toilettenpapier: der Suchbegriff vom Rig nannte auch Toilettenpapier."""
+
+    def test_rig_terms_do_not_turn_a_different_product_into_the_wish(self):
+        for artikel, beschreibung, begriffe in [('Regina Küchentücher', '4 Rollen', 'Küchentücher|Küchenrolle|Toilettenpapier'),
+                                                ('Regina', 'Küchentücher 4 Rollen', 'Küchenrolle|Toilettenpapier'),
+                                                ('Edeka Küchenrolle', '', 'Toilettenpapier')]:
+            self.assertFalse(self.passt('Toilettenpapier', artikel, beschreibung, begriffe), artikel)
+        self.assertTrue(self.passt('Toilettenpapier', 'Regina Komfort', '8 Rollen à 150 Blatt', 'Toilettenpapier|Klopapier'))
+        self.assertTrue(self.passt('Küchenrolle', 'Regina Küchentücher', '4 Rollen', 'Küchentücher|Küchenrolle|Toilettenpapier'))
+        self.assertTrue(self.passt('Schokolade', "M&M'S Peanut", '', 'Schokolinsen|Schokodragees|Schokolade'))
+
+    def passt(self, suche, artikel, beschreibung, begriffe):
+        from custom_components.angebote_wunschliste import abgleich as A
+        from custom_components.angebote_wunschliste.angebotsdatei import Angebot
+        wb = A.Woerterbuch.laden()
+        a = Angebot(haendler='EDEKA', artikel=artikel, beschreibung=beschreibung, preis_cent=299,
+                    suchbegriffe=[b for b in begriffe.split('|') if b])
+        return bool(A.treffer_finden(A.suche_bauen(A.bereinigen(suche), wb), [a], wb, {}))
+
+
 class Wunschabgleich(unittest.TestCase):
     def plan(self, wuensche, raw, einkauf=None, gedaechtnis=None):
         alle, aktuell = logik.angebote_lesen(raw, HEUTE)
