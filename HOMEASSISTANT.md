@@ -17,6 +17,9 @@ Wunsch: Tamagotchi / Penny 14,99 (unsicher)
   Artikel Einkaufsbegriffe (CSV-Spalte „Suchbegriffe“). Damit findet „Butter“ auch „Kerrygold Original“ (aber nicht
   „Kerrygold Extra“, das ist Streichfett) und „Schokolinsen“ auch „M&M'S Peanut“. Ein spezieller Wunsch wie „M&M's“
   sucht weiterhin nur diesen Artikel. Ohne die Spalte (ältere Tabelle, Rig aus) gilt nur das eingebaute Wörterbuch.
+* **Produktwelten:** Süßwaren, Tierfutter, Spirituosen und Körperpflege passen nur, wenn der Wunsch oder Eintrag selbst
+  dazugehört. „Eier“ findet keine Schoko-Eier, „Lachs“ kein Katzenfutter mit Lachs, „Kartoffeln“ keine
+  Marzipankartoffeln; „Schokoeier“, „Kekse“ (auch Schokokekse) und Marken wie „Milka“ finden ihre Artikel weiter.
 * **„(unsicher)“:** Das Angebot stammt aus einer Zeile, die der Angebotsfinder mit „bitte prüfen“ markiert hat
   (nicht bestätigt, nach Messung meist trotzdem richtig).
 * **Der Wunsch bleibt auf der Wunschliste.** Auf der Einkaufsliste abhaken = gekauft: Für dieselben Angebote kommt er

@@ -230,6 +230,40 @@ class RigSteckdose(unittest.TestCase):
         self.assertEqual(R.entscheiden(fehler, True, True, 1000)[:2], (None, True))              # kein sicheres Aus
 
 
+class Produktwelten(unittest.TestCase):
+    """Gemeldet am 3.12.: „Eier“ fand Schoko-Eier. Allgemeine Regel: Süßwaren, Tierfutter, Spirituosen und
+    Körperpflege passen nur, wenn die Suche selbst dazugehört."""
+
+    def passt(self, suche, artikel, begriffe=''):
+        from custom_components.angebote_wunschliste import abgleich as A
+        from custom_components.angebote_wunschliste.angebotsdatei import Angebot
+        wb = A.Woerterbuch.laden()
+        s = A.suche_bauen(A.bereinigen(suche), wb)
+        a = Angebot(haendler='X', artikel=artikel, preis_cent=99, suchbegriffe=[b for b in begriffe.split('|') if b])
+        return bool(A.treffer_finden(s, [a], wb, {}))
+
+    def test_plain_food_does_not_find_sweets_pet_food_or_liqueur(self):
+        for suche, artikel in [('Eier', 'Schoko-Eier'), ('Eier', 'Ostereier aus Vollmilchschokolade'),
+                               ('Eier', 'Kinder Überraschung Eier'), ('Milch', 'Kakao-Milch'), ('Nüsse', 'Schoko-Nüsse'),
+                               ('Lachs', 'Katzenfutter mit Lachs'), ('Ostereier', 'Schoko-Ostereier')]:
+            self.assertFalse(self.passt(suche, artikel), (suche, artikel))
+        self.assertFalse(self.passt('Eier', 'Milka Feine Eier', 'Eier|Schokolade|Ostern'))        # auch nicht über Suchbegriffe
+        # echte Fälle aus der Datenbank (KW 48/49): einzig diese vier Treffer entfielen
+        for suche, artikel in [('Kartoffeln', 'Niederegger Marzipankartoffeln je 150-g-Btl.'),
+                               ('Milch', 'REWE Beste Wahl Kuchenglasur Edel-Kakao oder Vollmilch'),
+                               ('Hähnchen', 'Dokas Hundesnack Kaustange mit Huhn oder Ente'),
+                               ('Spülmaschinentabs', 'GLENALBA Blended Scotch Whisky Sherry Cask Finish')]:
+            self.assertFalse(self.passt(suche, artikel), (suche, artikel))
+
+    def test_matching_world_and_brands_still_match(self):
+        for suche, artikel in [('Eier', 'Freiland-Eier, Größe M'), ('Eier', 'Bio-Eier'), ('Schokoeier', 'Schoko-Eier'),
+                               ('Kekse', 'Schoko-Kekse'), ('Eis', 'Schokoladeneis'), ('Milka', 'Milka Schoko Eier'),
+                               ('Milka', 'Milka Alpenmilch Schokolade'), ('Lachs', 'Räucherlachs'), ('Handschuhe', 'Gummihandschuhe'),
+                               ('Ostereier', 'Ostereier, gefärbt'), ('Chips', 'Kartoffel-Chips mit Trüffel-Geschmack'),
+                               ('Spülung', 'Pantene Pro-V Shampoo oder Spülung')]:
+            self.assertTrue(self.passt(suche, artikel), (suche, artikel))
+
+
 class Wunschabgleich(unittest.TestCase):
     def plan(self, wuensche, raw, einkauf=None, gedaechtnis=None):
         alle, aktuell = logik.angebote_lesen(raw, HEUTE)

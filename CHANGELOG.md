@@ -1,3 +1,15 @@
+# Angebotsfinder 0.9.16 → 0.9.17 und Home-Assistant-Integration 0.8.0 → 0.8.1
+
+* **Produktwelten** (gemeldet: „Eier“ fand Schoko-Eier): Angebote aus den Welten Süßwaren (Schoko, Nougat, Marzipan,
+  Praline, Fruchtgummi, Lakritz, Kakao, Ü-Ei …), Tierfutter (Hunde, Katzen …), Spirituosen (Likör, Whisky …) und
+  Körperpflege (Shampoo, Duschgel, Spülung …) passen nur, wenn die Suche selbst dazugehört – im eigenen Text
+  („Schokoeier“) oder über ihren Begriff (Kekse kennt Schokokekse, Eis Schokoladeneis). Bei bekannten Begriffen zählen
+  Artikelname, Beschreibung und Suchbegriffe vom Rig; bei Marken und unbekannten Wünschen nur das getroffene Wort, damit
+  „Milka“ weiter „Milka Schokolade“ findet. Gilt für Wunschliste, Einkaufsliste, Rezeptvorschläge, Preisverlauf und
+  Preisliste. An den echten Angeboten aller Wochen (2746) entfielen genau vier Treffer, alle zu Recht:
+  Marzipankartoffeln (Kartoffeln), Kuchenglasur Kakao/Vollmilch (Milch), Hundesnack mit Huhn (Hähnchen),
+  Whisky „Cask Finish“ (Spülmaschinentabs).
+
 # Angebotsfinder 0.9.15 → 0.9.16 und Home-Assistant-Integration 0.7.0 → 0.8.0
 
 * **Steckdose des Rigs** (Wunsch: Rig nur bei Bedarf an): Der Wochenlauf meldet Bedarf in `zustand/rig-strom.json`,

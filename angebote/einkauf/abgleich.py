@@ -478,6 +478,55 @@ def _extra_passt(extra, woerter):
     return False
 
 
+# Produktwelten: Ein Angebot aus einer dieser Welten passt nur, wenn die Suche selbst dazugehört – im eigenen Text
+# („Schokoeier“) oder über ihren Begriff (Kekse kennt „Schokokekse“, Eis „Schokoladeneis“, Hundefutter „Hunde…“).
+# Sonst findet „Eier“ Schoko-Eier, „Lachs“ Katzenfutter mit Lachs, „Milch“ Kakaomilch, „Nüsse“ Schoko-Nüsse.
+WELTEN = {
+    'Süßwaren': ('schoko', 'nougat', 'marzipan', 'praline', 'fruchtgummi', 'gummibaer', 'weingummi', 'lakritz',
+                 'bonbon', 'karamell', 'krokant', 'kakao', 'dragee', 'konfekt', 'ueberraschung', 'zuckerguss', 'smarties'),
+    'Tierfutter': ('hunde', 'katzen', 'tierfutter', 'vogelfutter', 'nagerfutter', 'leckerli'),
+    'Spirituosen': ('likoer', 'schnaps', 'wodka', 'whisky', 'weinbrand', 'korn'),
+    'Körperpflege': ('duschgel', 'shampoo', 'bodylotion', 'badezusatz', 'handseife', 'deo', 'haarspuelung', '=spuelung',
+                     'conditioner'),
+}
+# „Trüffel“ fehlt absichtlich (Trüffel-Chips sind keine Süßwaren); „=“: nur das ganze Wort („Spülung“, nicht
+# „Klarspülung“ für die Spülmaschine)
+
+
+def welten(woerter):
+    out = set()
+    for w in woerter:
+        for welt, marker in WELTEN.items():
+            if any((w == m[1:]) if m.startswith('=') else (m in w) for m in marker) \
+                    and not (welt == 'Spirituosen' and w.startswith('korn') and w != 'korn'):
+                out.add(welt)  # „Kornspitz“, „Körner“ sind kein Schnaps
+    return out
+
+
+def _erlaubte_welten(suche, wb):
+    erlaubt = suche.__dict__.get('_welten')
+    if erlaubt is None:
+        woerter = [flach(w) for w in re.findall(r'[\wÄÖÜäöüß]+', suche.eintrag or '')] + [flach(t) for t in suche.terme]
+        b = next((x for x in wb.begriffe if x.name == suche.begriff), None) if suche.begriff else None
+        if b is not None:
+            woerter += [flach(x) for x in [b.name] + list(b.woerter) + list(b.unterarten)]
+        erlaubt = suche.__dict__['_welten'] = welten(woerter)
+    return erlaubt
+
+
+def fremde_welt(suche, t, wort, quelle, wb, angebot=None):
+    """Gehört das Angebot zu einer Produktwelt, die die Suche nicht nennt? Bei bekannten Begriffen (Eier, Milch,
+    Lachs) und Treffern über Suchbegriffe zählen Artikelname, Beschreibung und Suchbegriffe des Angebots
+    („Ostereier aus Vollmilchschokolade“, „Milka Feine Eier“ mit Suchbegriff Schokolade); bei unbekannten Wünschen
+    und Marken nur das getroffene Wort samt Bindestrich-Teilen („Schoko-Ostereier“), damit „Milka“ weiter
+    „Milka Schokolade“ findet."""
+    erlaubt = _erlaubte_welten(suche, wb)
+    if suche.begriff or quelle == 'einordnung':
+        woerter = list(t.alle_woerter) + [flach(b) for b in (getattr(angebot, 'suchbegriffe', None) or [])]
+        return bool(welten(woerter) - erlaubt)
+    return bool(wort) and any(wort in w and welten([w]) - erlaubt for w in t.name_alle)
+
+
 def angebot_pruefen(suche, angebot, wb, cache, einordnung=None):
     """Treffer oder None. einordnung: Jetson-Oberbegriffe dieses Angebots (Liste) oder None."""
     if not suche.terme:
@@ -514,6 +563,8 @@ def angebot_pruefen(suche, angebot, wb, cache, einordnung=None):
     for extra in suche.extras:
         if not _extra_passt(extra, t.alle_woerter):
             return None
+    if fremde_welt(suche, t, wort, quelle, wb, angebot):
+        return None
     return Treffer(angebot=angebot, staerke=staerke, guete=g, wort=wort or '', quelle=quelle)
 
 

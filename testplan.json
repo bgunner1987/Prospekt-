@@ -1,5 +1,5 @@
 {
-  "algorithm_sha256": "a761e603caf90381b2ebed4f1f0d605fcff66e6441b6cd2cf98e591110881657",
+  "algorithm_sha256": "e9f451b61fa3de1fccd26e542c484d78086dac8b91f4c8b4a01008a25e243c65",
   "execution": {
     "overnight_authorized": true,
     "paperless_windows": [
@@ -13,7 +13,7 @@
     "angebote/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "angebote/bildpruefung.py": "7d9d3cdc49e984cee64cc8649671bd3e4bad885c1f1a3e8499543712459b543b",
     "angebote/einkauf/__init__.py": "6432ae1cacff07701516ef19cbb5e4fe88b6516a6e65c21031b3b8c24e11ab14",
-    "angebote/einkauf/abgleich.py": "1019b25d111c05d20fba940e987d161c314503415c20476e566fbae6b9306693",
+    "angebote/einkauf/abgleich.py": "be4875c21831b9067d9cdc6ac89da9b21b69e5bc4b4a442102ee67f3e9c630ba",
     "angebote/einkauf/angebotsdatei.py": "f81c6b06f974aa5f5f282b547d80a0bcda06c92dfadacdca885eee7893d87770",
     "angebote/messlauf.py": "82b58cecf8d5ff7908972456bae60d469de5fad039dc70adf6f355d3c45858ae",
     "angebote/pdfleser.py": "308df253d2775fcadfff020d0b5756af3b50b73a8fc8493fa2ff0143c3df3387",
@@ -98,7 +98,7 @@
     "tests/test_rig.py": "50a1f66fd436180e22374f28db764cb846546fb9aa982ce5ad3f8a24332607a6",
     "tests/test_variants.py": "5dc7ef495d171f4ea63274d41136d7d4d3ff1aaf505184810cbd62d18c88d31f",
     "tests/test_wochenlauf.py": "b55bca8cb448b8eef2ea3ee1f74459baf5653340ad77daa638d0682ea0e977e1",
-    "util.py": "a229f65ae2144355fe248c7a47a932ccc61ee7b25a12ec20af3ff33bc7d1e016"
+    "util.py": "e211229cf845dfebccb1d05977481b39d4bfbaa07b2ad548d435abf43ac8eefb"
   },
   "models": {
     "gemma4:e2b-it-qat": "07ea59a474013479c8b6b802bef095c40e964a1d776ba02f264c0e30e1aede0c",
