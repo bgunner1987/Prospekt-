@@ -1,3 +1,9 @@
+# Home-Assistant-Integration 0.8.3 → 0.8.4
+
+* Der Link „Dokumentation“ der Integration in Home Assistant führte auf eine 404-Seite, weil er auf den Branch `main`
+  zeigte, den es im Repository nicht gibt. Er zeigt jetzt auf `HEAD`, also immer auf den Standardzweig, wie auch immer
+  der heißt.
+
 # Home-Assistant-Integration 0.8.2 → 0.8.3
 
 * Gemeldet: Küchentücher als Toilettenpapier. Ursache: Das Rig hatte „Regina Küchentücher“ auch den Suchbegriff

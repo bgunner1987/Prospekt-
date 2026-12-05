@@ -6,12 +6,12 @@
   "dependencies": [
     "todo"
   ],
-  "documentation": "https://github.com/bgunner1987/Prospekt-/blob/main/HOMEASSISTANT.md",
+  "documentation": "https://github.com/bgunner1987/Prospekt-/blob/HEAD/HOMEASSISTANT.md",
   "integration_type": "service",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/bgunner1987/Prospekt-/issues",
   "requirements": [],
-  "version": "0.8.3",
+  "version": "0.8.4",
   "after_dependencies": [
     "cookidoo"
   ]
