@@ -1,3 +1,11 @@
+# Angebotsfinder 0.9.18 → 0.9.19
+
+* **Rig wurde nach langem Wochenlauf nicht heruntergefahren** (6.12.: ganze Woche mit 2259 Artikeln, Bildprüfung und
+  2121 Suchbegriffe von morgens bis nach 16 Uhr). Die Anforderung „Rig wird gebraucht“ galt nur 2,5 Stunden; danach
+  galt sie als erledigt, das Herunterfahren entfiel und die Steckdose blieb an. Jetzt fährt der Pi das Rig nach der
+  Arbeit herunter, solange der Wochenlauf es angefordert hat – egal wie lange es dauerte; während das Rig arbeitet,
+  wird die Anforderung laufend verlängert.
+
 # Angebotsfinder 0.9.17 → 0.9.18 und Home-Assistant-Integration 0.8.4 → 0.9.0
 
 * **„*“ vor Bestpreisen** (Wunsch): „Butter / *Kerrygold Penny 1,66“ – so günstig (Grundpreis, App-Preis eingerechnet)

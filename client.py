@@ -353,9 +353,12 @@ def rig_check_process():
         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:return
         register(STATE,'rigcheck')
-        from angebote import rig
+        from angebote import rig,rigstrom
         from quellen import _fitz
-        say=lambda text:progress(text,stage='rig')
+
+        def say(text):
+            progress(text,stage='rig')
+            rigstrom.verlaengern(STATE)  # Anforderung bleibt gültig, solange das Rig arbeitet
         try:
             summary=rig.weekly_check(STATE,_fitz(ROOT,STATE,lambda text,**k:say(str(text))),say=say)
         except Exception as exc:
@@ -470,7 +473,7 @@ def _rig_freigeben(say):
     """Nach der Arbeit auf dem Rig: hat der Wochenlauf es eingeschaltet, per SSH herunterfahren und Home Assistant
     melden, dass der Strom weg darf. Läuft die Rig-Messung, bleibt es an."""
     from angebote import rig,rigstrom
-    if not rigstrom.bedarf_aktiv(STATE):return ''
+    if not rigstrom.angefordert(STATE):return ''
     info=read(STATE/'process-rig.json',{})
     from autonomy.activity import process_identity
     if info.get('start') and process_identity(info.get('pid'))==info['start']:

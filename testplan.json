@@ -1,5 +1,5 @@
 {
-  "algorithm_sha256": "daa5aff8c2d7c657265d8e24d5778d113a04cb70d85b00c60b624e562806b8f1",
+  "algorithm_sha256": "e9937fb28bc5f8c12c524e9e07f2f3c6a184ab83f4bb3109b772cdfd3f2ac5f3",
   "execution": {
     "overnight_authorized": true,
     "paperless_windows": [
@@ -19,7 +19,7 @@
     "angebote/pdfleser.py": "308df253d2775fcadfff020d0b5756af3b50b73a8fc8493fa2ff0143c3df3387",
     "angebote/preisverlauf.py": "ce6086fce0a7e72214e694aaf7fc4b7f6dd5c289d503c6579883190349d233da",
     "angebote/rig.py": "d33cf3556edb11da4c8c61f4179c289217fef08ba34e490b490efb2bb3d098ad",
-    "angebote/rigstrom.py": "f1b883a76637f89016fa6dab0bd184fea4e155b0e5b82af23ae7d15341065dc5",
+    "angebote/rigstrom.py": "6b8ad76d8111ebc6f08c5008dabb8edce946abdc1d96024bfb8cb97f72b4d444",
     "angebote/wochentabelle.py": "1e0a6bf3b3923f3a951ed00c742e9d60c586d22474058e42c597e4840ccf33bd",
     "autonomy/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "autonomy/activity.py": "7bec98096977776144e36090e2caacfb37f28cf50eac125269066c8a3734ea0e",
@@ -44,7 +44,7 @@
     "beschaffung/woche.py": "be854cf2bdbb6326bf35e9532fb06fb1978cb6ca5a5fa887736e97d6f7c233b2",
     "beschaffung/zeitplan.py": "f26197b71bb564454241bc1eaae7854636f4415580ab3d9c1ba5e3d01a30609d",
     "build.py": "6058d01179b2ccfcf029a0cc04049edcb47be25ba7dac10fa82d20b85a241258",
-    "client.py": "897f770489f3e3ba00dc88e5f3b8d6a4f14ca96ef8fb00aceb1eec2bcd1a326b",
+    "client.py": "1c492e2c74e59a20f952b46365ecdfcdbeb0ab977b59c15f6020e3ec22e6148d",
     "core/server.py": "d729e3a774340490c9d2292f4f4578117aa87b0ea57f1d5a8fb2c902e005860a",
     "datenbank.py": "5be53f97e1b0046a72ffbbee24d1fb2235612af6f46d17a5c567694e5d24f85e",
     "fresh.py": "b8ae0b89fd0dbec723757ea2cfeae58e7ccc9bd7913f56f66a89fb352781c841",
@@ -97,8 +97,8 @@
     "tests/test_retry.py": "922556964801df4244181d2950061daba99d866f353912d2e9a7ed2daaf17598",
     "tests/test_rig.py": "50a1f66fd436180e22374f28db764cb846546fb9aa982ce5ad3f8a24332607a6",
     "tests/test_variants.py": "5dc7ef495d171f4ea63274d41136d7d4d3ff1aaf505184810cbd62d18c88d31f",
-    "tests/test_wochenlauf.py": "1f2d7c0bd4919c20db7c75631f10fb1e2d366125363e870886c1b0a892ca3344",
-    "util.py": "09357fc4de294a585310d66c1d87fda521ac3ef4b9af539bde428ddc378c06bf"
+    "tests/test_wochenlauf.py": "5336b246eb801a02c369c19f2876570e9aee2e63cb58b8704e74ff6d8b243c00",
+    "util.py": "2d3c8892b17d87b7b144cd044e8c90e48cad729d216355089ab473382f0bd876"
   },
   "models": {
     "gemma4:e2b-it-qat": "07ea59a474013479c8b6b802bef095c40e964a1d776ba02f264c0e30e1aede0c",

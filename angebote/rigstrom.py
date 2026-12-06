@@ -56,6 +56,21 @@ def bedarf_aktiv(state, jetzt=None):
     return bool(d.get('bedarf')) and (jetzt or time.time()) < d.get('bis', 0)
 
 
+def angefordert(state):
+    """Hat der Wochenlauf das Rig angefordert und noch nicht freigegeben? Unabhängig von „bis“: Eine ganze Woche
+    auf dem Rig dauert Stunden (6.12.: 07:30 bis nach 16 Uhr) – auch danach muss es heruntergefahren werden."""
+    return bool(_lesen(state).get('bedarf'))
+
+
+def verlaengern(state, jetzt=None, alle=300):
+    """Während das Rig arbeitet: Anforderung gültig halten (höchstens alle `alle` Sekunden geschrieben)."""
+    jetzt = jetzt or time.time()
+    d = _lesen(state)
+    if d.get('bedarf') and jetzt - d.get('verlaengert', 0) >= alle:
+        d.update(bis=jetzt + BEDARF_MINUTEN * 60, verlaengert=jetzt)
+        _schreiben(state, d)
+
+
 def anfordern(state, grund, woche, jetzt=None):
     """Bedarf melden. False, wenn diese Woche schon VERSUCHE_JE_WOCHE-mal angefordert wurde."""
     jetzt = jetzt or time.time()

@@ -2,6 +2,7 @@
 import contextlib
 import json
 import sys
+import time
 import tempfile
 import unittest
 import unittest.mock
@@ -217,6 +218,23 @@ class RigStrom(unittest.TestCase):
         ok, text, _ = self.run_shutdown(0, lambda t, port: port == 22)        # SSH antwortet weiter: nicht aus
         self.assertFalse(ok)
         self.assertIn('Strom bleibt an', text)
+
+    def test_rig_released_even_after_a_long_week(self):
+        # 6.12.: Wochenlauf 07:30 bis nach 16 Uhr; die Anforderung (2,5 h) war abgelaufen, das Rig blieb an
+        import client
+        from angebote import rigstrom
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            rigstrom.anfordern(state, 'Wochenlauf', '2026-KW50', jetzt=1000)          # vor neun Stunden
+            self.assertFalse(rigstrom.bedarf_aktiv(state))
+            rigstrom.verlaengern(state, jetzt=time.time())
+            self.assertTrue(rigstrom.bedarf_aktiv(state))                               # verlängert, solange es arbeitet
+            with unittest.mock.patch.object(client, 'STATE', state), \
+                    unittest.mock.patch('angebote.rig.known_rig', return_value='http://192.168.178.223:11434'), \
+                    unittest.mock.patch.object(rigstrom, 'herunterfahren', return_value=(True, 'Rig heruntergefahren')):
+                rigstrom.melden(state, bis=1)                                           # abgelaufen
+                self.assertIn('Home Assistant schaltet die Steckdose aus', client._rig_freigeben(print))
+            self.assertTrue(rigstrom.status(state)['heruntergefahren'])
 
     def test_rig_released_after_rig_work_only_if_weekly_run_switched_it_on(self):
         import client
