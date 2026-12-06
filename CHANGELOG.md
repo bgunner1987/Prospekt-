@@ -1,4 +1,4 @@
-# Angebotsfinder 0.9.17 → 0.9.18 und Home-Assistant-Integration 0.8.3 → 0.9.0
+# Angebotsfinder 0.9.17 → 0.9.18 und Home-Assistant-Integration 0.8.4 → 0.9.0
 
 * **„*“ vor Bestpreisen** (Wunsch): „Butter / *Kerrygold Penny 1,66“ – so günstig (Grundpreis, App-Preis eingerechnet)
   wie in keiner Woche davor. Der Pi schreibt dazu in `preisliste.csv` je Begriff den günstigsten Grundpreis der Wochen
@@ -11,6 +11,11 @@
 * Mit dabei aus 0.8.2/0.8.3: korrigierte Wörterliste (Eier, Müsli, Toilettenpapier, Lauch, Nudeln, Essig, Wein …) und
   genauere Anweisung an das Rig für Suchbegriffe (gilt für neue Artikel; schon vergebene Begriffe bleiben gespeichert,
   damit der Sonntagslauf nicht noch einmal über eine Stunde Suchbegriffe vergibt).
+# Home-Assistant-Integration 0.8.3 → 0.8.4
+
+* Der Link „Dokumentation“ der Integration in Home Assistant führte auf eine 404-Seite, weil er auf den Branch `main`
+  zeigte, den es im Repository nicht gibt. Er zeigt jetzt auf `HEAD`, also immer auf den Standardzweig, wie auch immer
+  der heißt.
 
 # Home-Assistant-Integration 0.8.2 → 0.8.3
 
