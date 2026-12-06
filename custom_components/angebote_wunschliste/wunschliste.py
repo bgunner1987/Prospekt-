@@ -50,7 +50,7 @@ def planen(wuensche, ergebnisse, einkauf_offen, gedaechtnis, einst, heute, aktue
     aktuelle_schluessel: Schlüssel aller derzeit gültigen Angebote (abgehakte Angebote werden danach vergessen)
     normale_schluessel:  Suchschlüssel der normalen Einkaufslisten-Einträge (keine Doppelten)
     """
-    praefix = einst.get('praefix', 'Wunsch: ')
+    praefix = einst.get('praefix', 'W: ')
     anzahl = int(einst.get('max_vorschlaege', 2))
     aktionen, neu, uebersicht = [], {}, []
     for w in wuensche:

@@ -4,12 +4,17 @@ Wünsche von einer **Wunschliste** (To-do-Liste in Home Assistant) kommen automa
 sie laut Angebotsfinder in einem Prospekt der Woche im Angebot sind:
 
 ```
-Wunsch: M&M's / Peanut Penny 1,99
-Wunsch: Schokolade / Fin Carré Lidl 0,75 · Lindt Edeka 2,99
-Wunsch: Tamagotchi / Penny 14,99 (unsicher)
+W: M&M's / Peanut Penny 1,99
+W: Schokolade / Fin Carré Lidl 0,75 · Lindt Edeka 2,99
+W: Tamagotchi / Penny 14,99 (unsicher)
+Butter / *Kerrygold Penny 1,66 · Weihbauer Rewe 1,99
 ```
 
-* **„Wunsch:“ davor:** Jeder im Haus sieht, dass der Eintrag automatisch kam und nicht eilig ist.
+* **„W:“ davor:** Jeder im Haus sieht, dass der Eintrag von der Wunschliste kam und nicht eilig ist (bis 0.8.3
+  „Wunsch:“; vorhandene Einträge werden automatisch umbenannt).
+* **„*“ = Bestpreis:** Das Angebot ist so günstig wie in keiner Woche davor (Grundpreis je kg bzw. l, App-Preis
+  eingerechnet, verglichen mit allen früheren Wochen der Angebotsdatenbank). Erst ab drei Wochen Verlauf zu dem Begriff
+  – vorher wäre „am günstigsten“ keine Aussage. Braucht Angebotsfinder ab 0.9.18 (Preisliste mit Vorwochen).
 * **Allgemein oder speziell:** „Schokolade“ findet passende Schokoladen (auch Vollmilch-, Zartbitterschokolade, keine
   Schokokekse). „M&M's“ oder „Ferrero Rocher“ finden nur genau diesen Artikel. „Handschuhe Aldi“ sucht nur bei Aldi.
   Gesucht wird nur im Artikelnamen, nicht im Kleingedruckten – ungefragt soll nichts Falsches auf die Liste.
@@ -169,7 +174,7 @@ dem Add-on *File editor* oder *Samba*) und Home Assistant neu starten.
 | Adresse der Angebotstabelle | `http://192.168.178.120:45745/…/angebotstabelle.csv` |
 | Wunschliste | `todo.wunschliste` |
 | Einkaufsliste | Cookidoo „Zusätzliche Einkäufe“ |
-| Vorsatz | `Wunsch: ` |
+| Vorsatz | `W: ` |
 | Einkaufsliste mit Angeboten ergänzen | an |
 | Cookidoo-Zutatenliste (optional) | Cookidoo „Zutatenliste“ (Rezeptzutaten im Angebot hochholen) |
 | Angebote je Wunsch | 2 (gilt auch für normale Einträge; 1 = nur das günstigste) |

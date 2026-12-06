@@ -97,10 +97,22 @@ class Preisverlauf(unittest.TestCase):
             self.assertEqual(liste['Tomaten']['anzahl'], 3)
             self.assertIsNone(liste['Tomaten']['normal'])
             self.assertNotIn('Butter', liste)
+            self.assertEqual((liste['Zwiebeln']['wochen_vorher'], liste['Zwiebeln']['bestpreis_vorher']), (0, None))  # nur KW 49
             preisverlauf.schreiben(state, heute=datetime.date(2026, 12, 1))
             csv_text = (state / 'preisliste.csv').read_text(encoding='utf-8-sig')
             self.assertIn('Zwiebeln;kg;', csv_text)
         self.assertIn("'preisliste.csv'", (ROOT / 'core' / 'server.py').read_text())
+
+    def test_best_price_of_earlier_weeks(self):
+        import datenbank
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            with datenbank.connect(state) as db:
+                zeile(db, 'a', '2026-KW47', 'LIDL', 'Zwiebeln', 149, 149, '2026-11-16', '2026-11-21')
+                zeile(db, 'b', '2026-KW48', 'ALDI_NORD', 'Speisezwiebeln', 99, 99, '2026-11-23', '2026-11-28')
+                zeile(db, 'c', '2026-KW49', 'PENNY', 'Zwiebeln', 79, 79, '2026-11-30', '2026-12-05')
+            liste = preisverlauf.preisliste(preisverlauf.angebote_aus_db(state))
+            self.assertEqual((liste['Zwiebeln']['bestpreis_vorher'], liste['Zwiebeln']['wochen_vorher']), (99, 2))
 
     def test_server_serves_price_history(self):
         self.assertIn("'preisverlauf.html'", (ROOT / 'core' / 'server.py').read_text())

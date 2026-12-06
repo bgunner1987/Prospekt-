@@ -127,6 +127,28 @@ class Wochenlauf(unittest.TestCase):
             self.assertFalse(reused)
             self.assertFalse((state / 'selected-sources-plan.json').exists())
 
+    def test_new_package_keeps_a_week_already_checked_by_the_rig(self):
+        import os
+        import client
+        from autonomy.common import VERSION
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            (state / 'complete.json').write_text(json.dumps({'modus': 'pdf_textebene', 'version': 'alt', 'bildpruefung': {'rig': True}}))
+            (state / 'angebotstabelle.json').write_text(json.dumps({'angebote': [{'artikel': 'x'}], 'zusammenfassung': {}}))
+            geschrieben = []
+            with unittest.mock.patch.object(client, 'STATE', state), \
+                    unittest.mock.patch('angebote.wochentabelle.write_outputs', lambda st, t: geschrieben.append(t)), \
+                    unittest.mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop('AF_NEU_AUSWERTEN', None)
+                self.assertTrue(client.keep_checked_week())
+                self.assertEqual(len(geschrieben), 1)
+                self.assertEqual(json.loads((state / 'complete.json').read_text())['version'], VERSION)
+                os.environ['AF_NEU_AUSWERTEN'] = '1'
+                self.assertFalse(client.keep_checked_week())                      # neu auswerten erzwungen
+                os.environ.pop('AF_NEU_AUSWERTEN')
+                (state / 'complete.json').write_text(json.dumps({'modus': 'pdf_textebene'}))
+                self.assertFalse(client.keep_checked_week())                      # ohne Rig-Prüfung: wie bisher
+
     def test_text_path_does_not_render_page_images(self):
         source = (ROOT / 'client.py').read_text()
         self.assertIn('prepare_weekly_sources(ROOT,STATE,progress,render=False)', source)

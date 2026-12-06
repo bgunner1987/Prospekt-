@@ -75,10 +75,10 @@ async def test_wishes_on_offer_go_to_shopping_list_and_stay_on_wish_list(hass, a
     liste = await eintraege(hass, "todo.einkaufsliste")
     assert "Milch" in liste                                               # ohne Angebot: unverändert
     assert "Butter / Kerrygold Penny 2,22" in liste                     # normaler Eintrag mit Angebot ergänzt
-    assert "Wunsch: M&M's / Peanut Penny 1,99" in liste                   # spezieller Wunsch: nur genau dieser Artikel
-    assert not any(t.startswith("Wunsch: Ferrero Rocher") for t in liste)  # Küsschen sind keine Rocher
-    assert any(t.startswith("Wunsch: Schokolade / ") and "Lidl 0,75" in t for t in liste)  # allgemeiner Wunsch
-    assert "Wunsch: Tamagotchi / Penny 14,99 (unsicher)" in liste
+    assert "W: M&M's / Peanut Penny 1,99" in liste                   # spezieller Wunsch: nur genau dieser Artikel
+    assert not any(t.startswith("W: Ferrero Rocher") for t in liste)  # Küsschen sind keine Rocher
+    assert any(t.startswith("W: Schokolade / ") and "Lidl 0,75" in t for t in liste)  # allgemeiner Wunsch
+    assert "W: Tamagotchi / Penny 14,99 (unsicher)" in liste
     assert not any("Raclette" in t for t in liste)
     assert len(await eintraege(hass, "todo.wunschliste")) == 5           # Wünsche bleiben auf der Wunschliste
     zustand = hass.states.get("sensor.angebote_wunschliste_wunsche_im_angebot")
@@ -90,7 +90,7 @@ async def test_checked_offer_stays_away_and_ended_offer_is_removed(hass, aioclie
     await wuensche(hass, "M&M's", "Tamagotchi")
     entry = await einrichten(hass, aioclient_mock)
     liste = await eintraege(hass, "todo.einkaufsliste")
-    mm = next(t for t in liste if t.startswith("Wunsch: M&M's"))
+    mm = next(t for t in liste if t.startswith("W: M&M's"))
     # gekauft: abhaken
     await hass.services.async_call(TODO, "update_item", {"entity_id": "todo.einkaufsliste", "item": mm, "status": "completed"},
                                    blocking=True)
@@ -100,8 +100,8 @@ async def test_checked_offer_stays_away_and_ended_offer_is_removed(hass, aioclie
     await hass.services.async_call(DOMAIN, "abgleichen", {}, blocking=True)
     await hass.async_block_till_done()
     liste = await eintraege(hass, "todo.einkaufsliste")
-    assert not any(t.startswith("Wunsch: M&M's") for t in liste)       # abgehakt: kommt für dieses Angebot nicht wieder
-    assert not any(t.startswith("Wunsch: Tamagotchi") for t in liste)  # Angebot vorbei: weggeräumt
+    assert not any(t.startswith("W: M&M's") for t in liste)       # abgehakt: kommt für dieses Angebot nicht wieder
+    assert not any(t.startswith("W: Tamagotchi") for t in liste)  # Angebot vorbei: weggeräumt
     assert len(await eintraege(hass, "todo.wunschliste")) == 2
     assert entry.state.value == "loaded"
 
@@ -148,7 +148,7 @@ async def test_shopping_items_annotated_restored_and_synced_right_after_a_change
     await hass.async_block_till_done()
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=12))
     await hass.async_block_till_done()
-    assert "Wunsch: M&M's / Peanut Penny 1,99" in await eintraege(hass, "todo.einkaufsliste")
+    assert "W: M&M's / Peanut Penny 1,99" in await eintraege(hass, "todo.einkaufsliste")
     # Angebot vorbei: wieder nur „Butter“
     aioclient_mock.clear_requests()
     aioclient_mock.get(URL, content="\n".join(l for l in CSV.decode("utf-8-sig").splitlines() if "Kerrygold" not in l).encode())
@@ -165,7 +165,7 @@ async def test_shopping_items_annotated_restored_and_synced_right_after_a_change
     await hass.async_block_till_done()
     liste = await eintraege(hass, "todo.einkaufsliste")
     assert "Butter" in liste and not any(t.startswith("Butter /") for t in liste)
-    assert "Wunsch: M&M's / Peanut Penny 1,99" in liste                 # Wünsche laufen weiter
+    assert "W: M&M's / Peanut Penny 1,99" in liste                 # Wünsche laufen weiter
 
 
 async def test_recipe_ingredients_on_offer_move_to_shopping_list(hass, aioclient_mock):
@@ -305,3 +305,16 @@ async def test_rig_plug_follows_offer_finder(hass, aioclient_mock):
     hass.states.async_set("switch.eve_energy_rig", "on")
     await koordinator.rig_pruefen()
     assert len(aufrufe_aus) == 1
+
+
+async def test_old_prefix_is_switched_to_w(hass, aioclient_mock):
+    await listen(hass)
+    await wuensche(hass, "M&M's")
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, content=CSV)
+    r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {
+        "url": URL, "wunschliste": "todo.wunschliste", "einkaufsliste": "todo.einkaufsliste", "praefix": "Wunsch: "})
+    await hass.async_block_till_done()
+    liste = await eintraege(hass, "todo.einkaufsliste")
+    assert "W: M&M's / Peanut Penny 1,99" in liste and not any(t.startswith("Wunsch:") for t in liste)

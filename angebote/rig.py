@@ -1013,7 +1013,7 @@ TAG_SYSTEM = (
     '"günstig", keine zu allgemeinen Begriffe wie Lebensmittel, Süßigkeiten, Getränke, Drogerieartikel, Angebot. Keine '
     'verwandten anderen Produkte: Küchentücher sind kein Toilettenpapier, Taschentücher kein Toilettenpapier, Schoko-Eier '
     'keine Eier, Katzenfutter kein Lachs. Ist der Artikel unklar, gib eine leere Liste. Nur JSON: {"1": [...], "2": [...]}')
-TAG_VERSION = 2  # neue Anweisungen: früher vergebene Begriffe werden einmal neu gefragt
+TAG_VERSION = 2  # Stand der Anweisung (nicht im Schlüssel: gespeicherte Begriffe bleiben gültig)
 
 
 def text_chat(url, model, system, user, fmt, num_predict, timeout=600):
@@ -1031,8 +1031,9 @@ def text_chat(url, model, system, user, fmt, num_predict, timeout=600):
 
 
 def _tag_key(r):
-    return _sha(json.dumps([TAG_VERSION, r.get('artikel') or '', (r.get('beschreibung') or '')[:80]],
-                           ensure_ascii=False).encode())[:16]
+    # ohne TAG_VERSION: die schon vergebenen Begriffe (erstes Mal: über 2000 Artikel, gut eine Stunde) bleiben gültig;
+    # die genauere Anweisung gilt für neue Artikel, Fehlgriffe fängt der Abgleich in Home Assistant ab
+    return _sha(json.dumps([r.get('artikel') or '', (r.get('beschreibung') or '')[:80]], ensure_ascii=False).encode())[:16]
 
 
 def suchbegriffe_aus_cache(state, rows):

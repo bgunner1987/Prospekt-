@@ -1,3 +1,17 @@
+# Angebotsfinder 0.9.17 → 0.9.18 und Home-Assistant-Integration 0.8.3 → 0.9.0
+
+* **„*“ vor Bestpreisen** (Wunsch): „Butter / *Kerrygold Penny 1,66“ – so günstig (Grundpreis, App-Preis eingerechnet)
+  wie in keiner Woche davor. Der Pi schreibt dazu in `preisliste.csv` je Begriff den günstigsten Grundpreis der Wochen
+  vor der neuesten und deren Anzahl; Home Assistant setzt den Stern erst ab drei Wochen Verlauf. Gilt für Wünsche,
+  Einkaufsliste, hochgeholte Rezeptzutaten und Rezeptvorschläge.
+* **„W:“ statt „Wunsch:“** (Wunsch). Wer den alten Vorsatz eingestellt hatte, bekommt automatisch „W:“; vorhandene
+  Einträge werden umbenannt.
+* **Neues Paket behält eine vom Rig geprüfte Woche** und schreibt nur die Ausgaben neu (Tabelle, Datenbank,
+  Preisverlauf, Preisliste) – ohne Rig. Neu auswerten mit `AF_NEU_AUSWERTEN=1`.
+* Mit dabei aus 0.8.2/0.8.3: korrigierte Wörterliste (Eier, Müsli, Toilettenpapier, Lauch, Nudeln, Essig, Wein …) und
+  genauere Anweisung an das Rig für Suchbegriffe (gilt für neue Artikel; schon vergebene Begriffe bleiben gespeichert,
+  damit der Sonntagslauf nicht noch einmal über eine Stunde Suchbegriffe vergibt).
+
 # Home-Assistant-Integration 0.8.2 → 0.8.3
 
 * Gemeldet: Küchentücher als Toilettenpapier. Ursache: Das Rig hatte „Regina Küchentücher“ auch den Suchbegriff
@@ -6,7 +20,7 @@
   anderen bekannten Begriffs im Artikelnamen (Küchentücher -> Küchenrolle) oder eine andere Gattung als erster
   Suchbegriff. „Toilettenpapier oder Küchentücher“ (beides im Namen) passt weiter, ebenso M&M's zu Schokolinsen.
 * Pi (mit dem nächsten Paket): genauere Anweisung an das Rig für Suchbegriffe („Küchentücher sind kein
-  Toilettenpapier“ …); alle Artikel werden dafür einmal neu gefragt.
+  Toilettenpapier“ …) für neue Artikel.
 
 # Home-Assistant-Integration 0.8.1 → 0.8.2
 

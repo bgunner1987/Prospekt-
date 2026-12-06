@@ -736,9 +736,10 @@ class Vorschlag:
     status: str
     ki: bool | None
     angebot_schluessel: str
+    bestpreis: bool = False  # günstigster Grundpreis seit Wochen (Preisliste des Angebotsfinders): „*“ davor
 
     def text(self, heute, app_preis=True):
-        s = f'{self.kurz} {self.haendler} {euro(self.preis_cent)}'.lstrip()
+        s = ('*' if self.bestpreis else '') + f'{self.kurz} {self.haendler} {euro(self.preis_cent)}'.lstrip()
         if app_preis and self.app_preis_cent and self.app_preis_cent < self.preis_cent:
             s += f' (App {euro(self.app_preis_cent)})'
         if self.gueltig_von and self.gueltig_von > heute:
@@ -765,7 +766,7 @@ class Vorschlag:
                 'app_preis': euro(self.app_preis_cent) if self.app_preis_cent else None, 'grundpreis': self.grundpreis,
                 'artikel': self.artikel, 'gueltig_von': self.gueltig_von.isoformat() if self.gueltig_von else None,
                 'gueltig_bis': self.gueltig_bis.isoformat() if self.gueltig_bis else None, 'status': self.status,
-                'jetson': self.ki, 'text': self.text(heute)}
+                'jetson': self.ki, 'bestpreis': self.bestpreis, 'text': self.text(heute)}
 
 
 STATUS_RANG = {'bestaetigt': 3, 'wahrscheinlich': 2, 'offen': 1, 'unsicher': 0}

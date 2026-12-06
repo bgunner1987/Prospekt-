@@ -544,6 +544,21 @@ def week_table(url):
     return True
 
 
+def keep_checked_week():
+    """0.9.18: Ist die Woche fertig ausgewertet UND vom Rig geprüft, behält ein neues Paket sie und schreibt nur die
+    Ausgaben neu (Tabelle, CSV, Datenbank, Preisverlauf, Preisliste) – ohne das Rig, das sonst aus ist. Neu auswerten
+    erzwingt AF_NEU_AUSWERTEN=1 im Startblock. True, wenn behalten."""
+    done=read(STATE/'complete.json',{}) or {}
+    tabelle=read(STATE/'angebotstabelle.json',{}) or {}
+    if os.environ.get('AF_NEU_AUSWERTEN')=='1' or done.get('modus')!='pdf_textebene' or not done.get('bildpruefung') \
+            or not tabelle.get('angebote'):
+        return False
+    from angebote.wochentabelle import write_outputs
+    write_outputs(STATE,tabelle)
+    done.update(version=VERSION,neu_geschrieben_von=RELEASE);atomic(STATE/'complete.json',done)
+    return True
+
+
 def new_package_run():
     """Ein neues Programmpaket setzt nie den Lauf eines anderen fort (sonst zeigt es alte Ergebnisse). 0.9.14: War die
     Woche fertig aus der Textebene ausgewertet, wertet es aber dieselben Seiten neu aus (Sekunden) statt neu abzurufen
@@ -572,8 +587,14 @@ def main():
     elif foreign_run(STATE,RELEASE,code):
         # Ein neues Programmpaket setzt nie den Lauf eines anderen Pakets fort (sonst zeigt es alte Seiten und Ergebnisse).
         # Abgeschlossene Läufe sperren ihre Seiten (Ergebnis steht in der Datenbank); abgebrochene geben sie frei.
-        moved,reused=new_package_run()
-        if reused:
+        if keep_checked_week():
+            moved,reused=None,None
+            print('NEUES PROGRAMMPAKET '+RELEASE+': die fertig geprüfte Woche bleibt; Tabelle, Preisverlauf und Preisliste wurden '
+                  'neu geschrieben (Rig nicht nötig).',flush=True)
+        else:
+            moved,reused=new_package_run()
+        if reused is None:pass
+        elif reused:
             print('NEUES PROGRAMMPAKET '+RELEASE+': dieselben Prospektseiten werden mit dem neuen Programm ausgewertet (kein neuer '
                   'Abruf, gespeicherte Rig-Antworten werden wiederverwendet). Vorheriger Lauf: '+str(moved),flush=True)
             progress('Neues Programmpaket '+RELEASE+' · dieselben Seiten werden neu ausgewertet',state='starting')

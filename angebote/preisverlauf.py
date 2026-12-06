@@ -133,9 +133,12 @@ def preisliste(angebote, wb=None):
     """Richtpreise je Begriff aus allen Wochen der Datenbank (für die Gesamtkosten von Rezepten in Home Assistant):
     {begriff: {'einheit', 'normal', 'angebot', 'guenstigst', 'anzahl', 'zuletzt'}} in Cent je kg bzw. l.
     normal: Median der Normalpreise (Grundpreis × Streichpreis ÷ Angebotspreis, wo der Prospekt einen Streichpreis
-    nennt); angebot: Median der Angebots-Grundpreise (untere Grenze, wenn kein Normalpreis bekannt ist)."""
+    nennt); angebot: Median der Angebots-Grundpreise (untere Grenze, wenn kein Normalpreis bekannt ist);
+    bestpreis_vorher/wochen_vorher: günstigster Grundpreis vor der neuesten Woche und in wie vielen Wochen davor es den
+    Begriff gab (Home Assistant: „*“ vor Bestpreisen)."""
     wb = wb or abgleich.Woerterbuch.laden()
     cache, out = {}, {}
+    neueste = max((getattr(a, 'woche', '') for a in angebote), default='')  # Woche der aktuellen Prospekte
     for b in wb.begriffe:
         suche = abgleich.suche_bauen(b.name, wb)
         # nur das Produkt selbst (gleiches Wort im Artikelnamen: „Vollmilch“, „Markenbutter“), keine Zusammensetzungen
@@ -154,8 +157,11 @@ def preisliste(angebote, wb=None):
         # Normalpreis nur bei glaubhaftem Rabatt (höchstens die Hälfte); „statt 49,00“ für Tomaten ist ein Lesefehler
         normal = [round(a.grundpreis_cent * a.streichpreis_cent / a.preis_cent) for a in treffer
                   if a.streichpreis_cent and a.preis_cent and a.preis_cent < a.streichpreis_cent <= 2 * a.preis_cent]
+        vorher = [a for a in treffer if getattr(a, 'woche', '') and a.woche < neueste]
         out[b.name] = {'einheit': einheit, 'normal': _median(normal) if len(normal) >= 2 else None,
                        'angebot': _median([a.grundpreis_cent for a in treffer]),
+                       'bestpreis_vorher': min((a.grundpreis_cent for a in vorher), default=None),
+                       'wochen_vorher': len({a.woche for a in vorher}),
                        'guenstigst': min(a.grundpreis_cent for a in treffer), 'anzahl': len(treffer),
                        'zuletzt': max(getattr(a, 'woche', '') for a in treffer)}
     return out
@@ -167,10 +173,11 @@ def preisliste_csv(liste):
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=';')
     w.writerow(['Begriff', 'Einheit', 'Normalpreis €/Einheit', 'Angebotspreis typisch €/Einheit', 'Angebot günstigst €/Einheit',
-                'Angebote', 'zuletzt'])
+                'Angebote', 'zuletzt', 'Bestpreis vorher €/Einheit', 'Wochen vorher'])
     for name in sorted(liste):
         e = liste[name]
-        w.writerow([name, e['einheit'], _euro(e['normal']), _euro(e['angebot']), _euro(e['guenstigst']), e['anzahl'], e['zuletzt']])
+        w.writerow([name, e['einheit'], _euro(e['normal']), _euro(e['angebot']), _euro(e['guenstigst']), e['anzahl'], e['zuletzt'],
+                    _euro(e.get('bestpreis_vorher')), e.get('wochen_vorher', 0)])
     return '\ufeff' + buf.getvalue()
 
 

@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Angebote-Wunschliste",
-        "description": "Wünsche von der Wunschliste kommen als „Wunsch: …“ auf die Einkaufsliste, sobald sie im Angebot sind; normale Einträge der Einkaufsliste werden mit dem Angebot ergänzt. Der Wunsch bleibt auf der Wunschliste.",
+        "description": "Wünsche von der Wunschliste kommen als „W: …“ auf die Einkaufsliste, sobald sie im Angebot sind; normale Einträge der Einkaufsliste werden mit dem Angebot ergänzt. Der Wunsch bleibt auf der Wunschliste.",
         "data": {
           "url": "Adresse der Angebotstabelle (Pi)",
           "wunschliste": "Wunschliste",
@@ -17,7 +17,7 @@
         },
         "data_description": {
           "url": "Link „angebotstabelle.csv“ von der Fortschrittsseite des Angebotsfinders, z. B. http://192.168.178.120:45745/…/angebotstabelle.csv",
-          "einkaufsliste": "Die Liste, auf die „Wunsch: …“-Einträge geschrieben werden. Bei Cookidoo nur „Zusätzliche Einkäufe“ (die Zutatenliste nimmt keine neuen Einträge an).",
+          "einkaufsliste": "Die Liste, auf die „W: …“-Einträge geschrieben werden. Bei Cookidoo nur „Zusätzliche Einkäufe“ (die Zutatenliste nimmt keine neuen Einträge an).",
           "einkauf_ergaenzen": "Auch normale Einträge der Einkaufsliste werden mit dem passenden Angebot ergänzt; ist das Angebot vorbei, steht wieder nur „Butter“ da. Abgleich alle … Minuten und kurz nach jeder Änderung an den Listen.",
           "zutatenliste": "Zutaten aus Rezepten, die im Angebot sind, kommen mit Preis in die Einkaufsliste (z. B. „Butter, 250 g / Kerrygold Penny 2,22“) und werden in der Zutatenliste abgehakt, damit nichts doppelt dasteht. Ist das Angebot vorbei, bleibt „Butter, 250 g“ auf der Einkaufsliste. Braucht „Einkaufsliste mit Angeboten ergänzen“.",
           "rig_steckdose": "Schaltbare Steckdose des Rechners mit den Bildmodellen: Home Assistant schaltet sie ein, wenn der Angebotsfinder das Rig braucht (Wochenlauf), und aus, wenn er es sicher heruntergefahren hat. Nur selbst eingeschaltete Steckdosen werden ausgeschaltet."
@@ -37,7 +37,7 @@
     "step": {
       "init": {
         "title": "Angebote-Wunschliste",
-        "description": "Wünsche von der Wunschliste kommen als „Wunsch: …“ auf die Einkaufsliste, sobald sie im Angebot sind; normale Einträge der Einkaufsliste werden mit dem Angebot ergänzt. Der Wunsch bleibt auf der Wunschliste.",
+        "description": "Wünsche von der Wunschliste kommen als „W: …“ auf die Einkaufsliste, sobald sie im Angebot sind; normale Einträge der Einkaufsliste werden mit dem Angebot ergänzt. Der Wunsch bleibt auf der Wunschliste.",
         "data": {
           "url": "Adresse der Angebotstabelle (Pi)",
           "wunschliste": "Wunschliste",
@@ -53,7 +53,7 @@
         },
         "data_description": {
           "url": "Link „angebotstabelle.csv“ von der Fortschrittsseite des Angebotsfinders, z. B. http://192.168.178.120:45745/…/angebotstabelle.csv",
-          "einkaufsliste": "Die Liste, auf die „Wunsch: …“-Einträge geschrieben werden. Bei Cookidoo nur „Zusätzliche Einkäufe“ (die Zutatenliste nimmt keine neuen Einträge an).",
+          "einkaufsliste": "Die Liste, auf die „W: …“-Einträge geschrieben werden. Bei Cookidoo nur „Zusätzliche Einkäufe“ (die Zutatenliste nimmt keine neuen Einträge an).",
           "einkauf_ergaenzen": "Auch normale Einträge der Einkaufsliste werden mit dem passenden Angebot ergänzt; ist das Angebot vorbei, steht wieder nur „Butter“ da. Abgleich alle … Minuten und kurz nach jeder Änderung an den Listen.",
           "zutatenliste": "Zutaten aus Rezepten, die im Angebot sind, kommen mit Preis in die Einkaufsliste (z. B. „Butter, 250 g / Kerrygold Penny 2,22“) und werden in der Zutatenliste abgehakt, damit nichts doppelt dasteht. Ist das Angebot vorbei, bleibt „Butter, 250 g“ auf der Einkaufsliste. Braucht „Einkaufsliste mit Angeboten ergänzen“.",
           "rezeptlisten": "Rezepte aus diesen Listen (z. B. „Ideen“) werden nach den Angeboten der Woche bewertet: Sensor „Rezeptvorschläge“. Erscheint nur, wenn die Cookidoo-Integration eingerichtet ist.",

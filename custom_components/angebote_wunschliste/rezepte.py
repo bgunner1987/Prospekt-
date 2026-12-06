@@ -87,7 +87,9 @@ def preisliste_lesen(raw):
         if z.get('Begriff') and z.get('Einheit') in ('kg', 'l'):
             out[z['Begriff']] = {'einheit': z['Einheit'], 'normal': cent('Normalpreis €/Einheit'),
                                  'angebot': cent('Angebotspreis typisch €/Einheit'),
-                                 'anzahl': int(z['Angebote']) if (z.get('Angebote') or '').isdigit() else None}
+                                 'anzahl': int(z['Angebote']) if (z.get('Angebote') or '').isdigit() else None,
+                                 'bestpreis_vorher': cent('Bestpreis vorher €/Einheit'),
+                                 'wochen_vorher': int(z['Wochen vorher']) if (z.get('Wochen vorher') or '').isdigit() else 0}
     return out
 
 
@@ -128,7 +130,7 @@ def bewerten(rezepte, aktuell, heute, wb=None, anzahl=ANZAHL, vorrat=None, preis
                 continue
             n += 1
             if name not in merk:
-                merk[name] = logik.wunsch_treffer(name, aktuell, wb, heute, cache, index)[1]
+                merk[name] = logik.wunsch_treffer(name, aktuell, wb, heute, cache, index, preise)[1]
             vorschlaege = merk[name]
             if not vorschlaege:
                 ohne.append(name)

@@ -16,7 +16,7 @@ from homeassistant.util import dt as dt_util
 from . import abgleich, cookidoo_quelle, logik, rezepte, rigsteuerung
 from .wunschliste import Aktion
 from .const import (CONF_ERGAENZEN, CONF_INTERVAL, CONF_MAX, CONF_PREFIX, CONF_SHOPPING, CONF_URL, CONF_WISHLIST,
-                    CONF_REZEPTLISTEN, CONF_RIG_STECKDOSE, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
+                    ALTER_PREFIX, CONF_REZEPTLISTEN, CONF_RIG_STECKDOSE, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
 
 _LOGGER = logging.getLogger(__name__)
 REIHENFOLGE = ["entfernen", "kopie_entfernen", "aendern", "ergaenzen", "wunsch_beschreibung", "zutat_zurueck",
@@ -50,7 +50,10 @@ class WunschKoordinator(DataUpdateCoordinator):
 
     @property
     def einst(self):
-        return {**self.entry.data, **self.entry.options}
+        einst = {**self.entry.data, **self.entry.options}
+        if einst.get(CONF_PREFIX) == ALTER_PREFIX:  # gewünscht: „W: “ statt „Wunsch: “; Einträge werden umbenannt
+            einst[CONF_PREFIX] = DEFAULT_PREFIX
+        return einst
 
     async def _eintraege(self, liste, status=("needs_action",)):
         antwort = await self.hass.services.async_call(
@@ -67,8 +70,9 @@ class WunschKoordinator(DataUpdateCoordinator):
         alle, aktuell = logik.angebote_lesen(raw, heute)
         regeln = {"praefix": einst.get(CONF_PREFIX, DEFAULT_PREFIX), "max_vorschlaege": int(einst.get(CONF_MAX, DEFAULT_MAX))}
         offen = {e["uid"]: e for e in einkauf}
+        preise = self._preise
         e_aktionen, e_neu, e_uebersicht, originale = logik.einkauf_planen(
-            offen, alle, aktuell, gedaechtnis_einkauf, gedaechtnis, regeln, heute, self._wb)
+            offen, alle, aktuell, gedaechtnis_einkauf, gedaechtnis, regeln, heute, self._wb, preise)
         if not einst.get(CONF_ERGAENZEN, DEFAULT_ERGAENZEN):
             # ausgeschaltet: nur eigene, unveränderte Ergänzungen zurücknehmen („Butter / Kerrygold …“ -> „Butter“)
             e_aktionen = [Aktion("ergaenzen", "", text=z["original"], alt=offen[u]["summary"], uid=u)
@@ -79,8 +83,9 @@ class WunschKoordinator(DataUpdateCoordinator):
         if zutaten is not None and einst.get(CONF_ERGAENZEN, DEFAULT_ERGAENZEN):
             z_aktionen, z_neu, z_uebersicht = logik.zutaten_planen(
                 zutaten, {e["uid"]: e for e in einkauf_alle or einkauf}, originale, gedaechtnis_zutaten or {}, alle, aktuell,
-                regeln, heute, self._wb)
-        aktionen, neu, uebersicht = logik.planen(wuensche, offen, alle, aktuell, gedaechtnis, regeln, heute, self._wb, originale)
+                regeln, heute, self._wb, preise)
+        aktionen, neu, uebersicht = logik.planen(wuensche, offen, alle, aktuell, gedaechtnis, regeln, heute, self._wb, originale,
+                                                 preise)
         self._aktuell = aktuell
         return (len(alle), len(aktuell), aktionen + e_aktionen + z_aktionen, neu, uebersicht, e_neu, e_uebersicht, z_neu,
                 z_uebersicht)
@@ -105,6 +110,11 @@ class WunschKoordinator(DataUpdateCoordinator):
                 zutaten = await self._eintraege(zliste, ("needs_action", "completed"))
             except HomeAssistantError as exc:  # Zutatenliste ist Zusatz: Rest läuft weiter
                 _LOGGER.warning("Zutatenliste %s nicht lesbar: %s", zliste, exc)
+        try:  # Preisliste neben der Angebotstabelle (Angebotsfinder ab 0.9.15): Bestpreise „*“, Gesamtkosten von Rezepten
+            roh = await csv_holen(self.hass, einst[CONF_URL].rsplit("/", 1)[0] + "/preisliste.csv")
+            self._preise = await self.hass.async_add_executor_job(rezepte.preisliste_lesen, roh)
+        except Exception as exc:  # noqa: BLE001 – ohne Preisliste fehlen nur Sternchen und Gesamtkosten
+            _LOGGER.debug("Preisliste nicht abrufbar: %s", exc)
         gedaechtnis = await self.store.async_load() or {}
         gedaechtnis_einkauf = await self.store_einkauf.async_load() or {}
         gedaechtnis_zutaten = await self.store_zutaten.async_load() or {}
@@ -190,12 +200,7 @@ class WunschKoordinator(DataUpdateCoordinator):
             laedt = True
         liste = cookidoo_quelle.aus_zwischenspeicher(zwischenspeicher)
         vorrat = rezepte.vorrat_lesen(einst.get(CONF_VORRAT, DEFAULT_VORRAT))
-        try:  # Richtpreise liegen neben der Angebotstabelle (Angebotsfinder ab 0.9.15)
-            roh = await csv_holen(self.hass, einst[CONF_URL].rsplit("/", 1)[0] + "/preisliste.csv")
-            self._preise = await self.hass.async_add_executor_job(rezepte.preisliste_lesen, roh)
-        except Exception as exc:  # noqa: BLE001 – ohne Preisliste fehlen nur die Gesamtkosten
-            _LOGGER.debug("Preisliste nicht abrufbar: %s", exc)
-        preise = self._preise
+        preise = self._preise  # im Abgleich eben geholt
         vorschlaege = await self.hass.async_add_executor_job(
             lambda: rezepte.bewerten(liste, self._aktuell, heute, self._wb, vorrat=vorrat, preise=preise))
         return {"rezepte": vorschlaege, "rezepte_gesamt": len(liste), "rezepte_fehler": self._rezept_fehler,
