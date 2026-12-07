@@ -403,6 +403,79 @@ class Abteilungen(unittest.TestCase):
         self.assertTrue(wunschliste.ist_wunsch_eintrag({'uid': 'x', 'summary': '08. W: Duplo / Penny 1,99'}, {}, 'W: '))
 
 
+class AbteilungPerKiUndVonHand(unittest.TestCase):
+    """Unbekannte Einträge („Badeschaum“) ordnet die KI-Aufgabe einmal zu; eine von Hand geänderte Nummer gilt künftig
+    für diesen Eintrag – für jeden Eintrag gleich, ohne Liste je Artikel."""
+
+    def setUp(self):
+        self.heute = datetime.date(2026, 11, 30)
+        raw = tabelle_mit_begriffen(('PENNY', 'Kerrygold Original Irische Butter', '250 g', '2,22', 'Butter'))
+        self.alle, self.aktuell = logik.angebote_lesen(raw, self.heute)
+        self.r = logik.reihenfolge_lesen(logik.REIHENFOLGE_STANDARD)
+
+    def plan(self, eintraege, sortierung, gedaechtnis=None):
+        e = {str(i): {'uid': str(i), 'summary': s} for i, s in enumerate(eintraege)}
+        a, neu, _, _ = logik.einkauf_planen(e, self.alle, self.aktuell, gedaechtnis or {}, {}, {'max_vorschlaege': 1},
+                                            self.heute, reihenfolge=sortierung)
+        return {x.alt: x.text for x in a}, neu
+
+    def test_unknown_items_go_to_the_ai_once_and_its_answer_is_used(self):
+        so = logik.Sortierung(self.r)
+        texte, _ = self.plan(['Butter', 'Badeschaum', 'Blumenerde, 2 Säcke', '12. Handschuhe'], so)
+        self.assertEqual(texte['Badeschaum'], '12. Badeschaum')
+        # Butter kennt das Wörterbuch; Notiz nach dem Komma und alte Nummer gehören nicht zur Frage
+        self.assertEqual(sorted(so.offen.values()), ['Badeschaum', 'Blumenerde', 'Handschuhe'])
+        woerter = sorted(so.offen.values())
+        anfrage = logik.ki_anfrage(woerter, so.reihenfolge)
+        self.assertEqual(set(anfrage['structure']), {'e0', 'e1', 'e2'})
+        self.assertEqual(anfrage['structure']['e0']['selector']['select']['options'], self.r)
+        self.assertIn('e0: Badeschaum', anfrage['instructions'])
+        ki = logik.ki_antwort(woerter, {'e0': 'drogerie_haushalt', 'e1': 'Gartencenter', 'e2': 'sonstiges'})
+        self.assertEqual(ki, {'Badeschaum': 'drogerie_haushalt', 'Handschuhe': 'sonstiges'})  # Unbekanntes verworfen
+        self.assertEqual(logik.ki_antwort(woerter, 'kein JSON'), {})
+        so2 = logik.Sortierung(self.r, {'badeschaum': {'abteilung': 'drogerie_haushalt', 'quelle': 'ki'},
+                                        'handschuhe': {'abteilung': 'sonstiges', 'quelle': 'ki'}})
+        texte, _ = self.plan(['Badeschaum', 'Blumenerde, 2 Säcke', 'Handschuhe'], so2)
+        self.assertEqual(texte['Badeschaum'], '11. Badeschaum')
+        self.assertEqual(list(so2.offen.values()), ['Blumenerde'])   # „Sonstiges“ von der KI: nicht erneut fragen
+
+    def test_number_changed_by_hand_is_learned_and_wins(self):
+        so = logik.Sortierung(self.r, {'badeschaum': {'abteilung': 'drogerie_haushalt', 'quelle': 'ki'}})
+        texte, neu = self.plan(['Badeschaum', 'Butter'], so)
+        self.assertEqual(set(texte.values()), {'11. Badeschaum', '03. Butter / Kerrygold Penny 2,22'})
+        # von Hand: Badeschaum 11 -> 05, Butter 03 -> 06 (Rest des Texts unverändert)
+        e = {'0': {'uid': '0', 'summary': '05. Badeschaum'}, '1': {'uid': '1', 'summary': '06. Butter / Kerrygold Penny 2,22'}}
+        so2 = logik.Sortierung(self.r, so.zuordnungen)
+        a, neu2, _, _ = logik.einkauf_planen(e, self.alle, self.aktuell, neu, {}, {'max_vorschlaege': 1}, self.heute,
+                                             reihenfolge=so2)
+        self.assertEqual(a, [])                                           # bleibt so, wie geändert
+        self.assertEqual(so2.gelernt, {'badeschaum': {'abteilung': 'vorrat', 'quelle': 'hand'},
+                                       'butter': {'abteilung': 'backen_wuerzen', 'quelle': 'hand'}})
+        self.assertEqual(neu2['0'], {'original': 'Badeschaum', 'geschrieben': '05. Badeschaum'})
+        # nächste Woche neu aufgeschrieben: gelernte Nummer, auch vor dem Wörterbuch (Butter)
+        texte, _ = self.plan(['Butter', 'Badeschaum'], logik.Sortierung(self.r, so2.zuordnungen))
+        self.assertEqual(texte, {'Butter': '06. Butter / Kerrygold Penny 2,22', 'Badeschaum': '05. Badeschaum'})
+        # Nummer außerhalb der Abteilungen: nichts gelernt, Eintrag bekommt wieder seine Nummer
+        so3 = logik.Sortierung(self.r, so.zuordnungen)
+        a, _, _, _ = logik.einkauf_planen({'0': {'uid': '0', 'summary': '13. Badeschaum'}}, self.alle, self.aktuell, neu, {},
+                                          {'max_vorschlaege': 1}, self.heute, reihenfolge=so3)
+        self.assertEqual((so3.gelernt, [x.text for x in a]), ({}, ['11. Badeschaum']))
+
+    def test_wish_entry_number_changed_by_hand_stays_a_wish(self):
+        w = [{'uid': 'w', 'summary': 'Butter'}, {'uid': 'v', 'summary': 'Vogelhaus'}]
+        so = logik.Sortierung(self.r)
+        a, g, _ = logik.planen(w, {}, self.alle, self.aktuell, {}, {'max_vorschlaege': 1}, self.heute, reihenfolge=so)
+        self.assertEqual([x.text for x in a], ['03. W: Butter / Kerrygold Penny 2,22'])
+        self.assertEqual(so.offen, {})                    # Wunsch ohne Angebot steht nicht auf der Liste: keine KI-Frage
+        g['w']['uid'] = 'e1'
+        eink = {'e1': {'uid': 'e1', 'summary': '07. W: Butter / Kerrygold Penny 2,22'}}
+        so2 = logik.Sortierung(self.r)
+        a, g2, _ = logik.planen(w, eink, self.alle, self.aktuell, g, {'max_vorschlaege': 1}, self.heute, reihenfolge=so2)
+        self.assertEqual(a, [])
+        self.assertEqual(so2.gelernt, {'butter': {'abteilung': 'fruehstueck', 'quelle': 'hand'}})
+        self.assertEqual((g2['w']['uid'], g2['w']['geschrieben']), ('e1', '07. W: Butter / Kerrygold Penny 2,22'))
+
+
 class Wunschabgleich(unittest.TestCase):
     def plan(self, wuensche, raw, einkauf=None, gedaechtnis=None):
         alle, aktuell = logik.angebote_lesen(raw, HEUTE)

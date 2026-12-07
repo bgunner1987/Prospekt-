@@ -1,3 +1,16 @@
+# Home-Assistant-Integration 0.10.0 → 0.11.0
+
+* **Unbekannte Einträge sofort einordnen** (gefragt: „Wer klassifiziert Badeschaum als Drogerieartikel?“): Kennen
+  Wörterbuch und Rig einen Eintrag nicht, fragt die Integration die KI-Aufgabe von Home Assistant (`ai_task`, z. B.
+  Google Gemini) einmal nach der Abteilung – noch im selben Abgleich, ohne Rig. Gefragt wird mit einer festen Auswahl
+  der zwölf Abteilungen; die Antwort wird dauerhaft gespeichert (`.storage/angebote_wunschliste.<id>.abteilungen`).
+  Option „KI-Aufgabe für unbekannte Einträge“ (leer = aus). Fehler halten den Abgleich nicht auf (erneut nach einer
+  Stunde).
+* **Aus Korrekturen lernen:** Wer die Nummer eines Eintrags von Hand ändert, behält sie, und die Abteilung gilt künftig
+  für diesen Eintrag (vor Wörterbuch und KI), auch für „W:“-Einträge. Bisher hätte der nächste Abgleich die Nummer
+  zurückgesetzt bzw. den Wunsch-Eintrag als fremd behandelt.
+* Sensor „Wünsche im Angebot“: Attribut `abteilungen` (Anzahl von Hand / per KI, Einträge ohne Abteilung, KI-Fehler).
+
 # Home-Assistant-Integration 0.9.1 → 0.10.0
 
 * **Einkaufsliste nach Abteilungen sortiert** (Wunsch): Die Cookidoo-App sortiert „Zusätzliche Einkäufe“ nach

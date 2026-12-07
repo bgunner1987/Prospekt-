@@ -54,7 +54,7 @@ async def wuensche(hass, *texte):
         await hass.services.async_call(TODO, "add_item", {"entity_id": "todo.wunschliste", "item": t}, blocking=True)
 
 
-async def einrichten(hass, aioclient_mock, csv=CSV, weitere=None, sortieren=False):
+async def einrichten(hass, aioclient_mock, csv=CSV, weitere=None, sortieren=False, ki=None):
     aioclient_mock.clear_requests()
     aioclient_mock.get(URL, content=csv)
     for adresse, inhalt in (weitere or {}).items():
@@ -62,7 +62,8 @@ async def einrichten(hass, aioclient_mock, csv=CSV, weitere=None, sortieren=Fals
     r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     assert r["type"] is FlowResultType.FORM
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {
-        "url": URL, "wunschliste": "todo.wunschliste", "einkaufsliste": "todo.einkaufsliste", "sortieren": sortieren})
+        "url": URL, "wunschliste": "todo.wunschliste", "einkaufsliste": "todo.einkaufsliste", "sortieren": sortieren,
+        **({"ki_aufgabe": ki} if ki else {})})
     assert r["type"] is FlowResultType.CREATE_ENTRY, r
     await hass.async_block_till_done()
     return r["result"]
@@ -354,3 +355,59 @@ async def test_shopping_list_sorted_by_aisle_numbers(hass, aioclient_mock):
     await hass.async_block_till_done()
     liste = await eintraege(hass, "todo.einkaufsliste")
     assert "Butter / Kerrygold Penny 2,22" in liste and not any(t[:2].isdigit() for t in liste), liste
+
+
+async def test_unknown_items_sorted_by_ai_task_and_hand_corrections_stick(hass, aioclient_mock):
+    """„Badeschaum“ kennt weder Wörterbuch noch Rig: die KI-Aufgabe (z. B. Google Gemini) ordnet ihn im selben Abgleich
+    der Drogerie zu. Nummer von Hand geändert: bleibt und gilt beim nächsten Mal; die KI wird nicht erneut gefragt."""
+    from homeassistant.core import SupportsResponse
+    await listen(hass)
+    fragen = []
+    zuordnung = {"Badeschaum": "drogerie_haushalt", "Blumenerde": "sonstiges"}
+
+    async def ki(call):
+        fragen.append(dict(call.data))
+        felder = call.data["structure"]
+        return {"conversation_id": "1",
+                "data": {k: zuordnung.get(f["description"].split("„")[1].rstrip("“"), "quatsch") for k, f in felder.items()}}
+
+    hass.services.async_register("ai_task", "generate_data", ki, supports_response=SupportsResponse.ONLY)
+    for t in ("Butter", "Badeschaum", "Blumenerde"):
+        await hass.services.async_call(TODO, "add_item", {"entity_id": "todo.einkaufsliste", "item": t}, blocking=True)
+    entry = await einrichten(hass, aioclient_mock, sortieren=True, ki="ai_task.google_ai_task")
+    liste = sorted(await eintraege(hass, "todo.einkaufsliste"))
+    assert liste == ["03. Butter / Kerrygold Penny 2,22", "11. Badeschaum", "12. Blumenerde"], liste
+    assert len(fragen) == 1 and fragen[0]["entity_id"] == "ai_task.google_ai_task"
+    assert sorted(f["description"] for f in fragen[0]["structure"].values()) == ["Abteilung für „Badeschaum“",
+                                                                                 "Abteilung für „Blumenerde“"]
+    # von Hand: Badeschaum zu den Konserven (05.) – bleibt so
+    r = await hass.services.async_call(TODO, "get_items", {"entity_id": "todo.einkaufsliste"}, blocking=True,
+                                       return_response=True)
+    uid = next(i["uid"] for i in r["todo.einkaufsliste"]["items"] if i["summary"] == "11. Badeschaum")
+    await hass.services.async_call(TODO, "update_item", {"entity_id": "todo.einkaufsliste", "item": uid,
+                                                         "rename": "05. Badeschaum"}, blocking=True)
+    await hass.services.async_call(DOMAIN, "abgleichen", {}, blocking=True)
+    await hass.async_block_till_done()
+    assert "05. Badeschaum" in await eintraege(hass, "todo.einkaufsliste")
+    # abgehakt und nächste Woche neu aufgeschrieben: gelernte Nummer, keine neue Frage an die KI
+    await hass.services.async_call(TODO, "remove_item", {"entity_id": "todo.einkaufsliste", "item": [uid]}, blocking=True)
+    await hass.services.async_call(TODO, "add_item", {"entity_id": "todo.einkaufsliste", "item": "Badeschaum"}, blocking=True)
+    await hass.services.async_call(DOMAIN, "abgleichen", {}, blocking=True)
+    await hass.async_block_till_done()
+    assert "05. Badeschaum" in await eintraege(hass, "todo.einkaufsliste")
+    assert len(fragen) == 1
+    attr = hass.states.get("sensor.angebote_wunschliste_wunsche_im_angebot").attributes["abteilungen"]
+    assert (attr["von_hand"], attr["per_ki"], attr["ohne_abteilung"], attr["fehler"]) == (1, 1, [], None), attr
+    # nach einem Neustart ist alles noch da (gespeichert)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert "05. Badeschaum" in await eintraege(hass, "todo.einkaufsliste") and len(fragen) == 1
+
+
+async def test_unreachable_ai_task_does_not_stop_the_sync(hass, aioclient_mock):
+    await listen(hass)
+    await hass.services.async_call(TODO, "add_item", {"entity_id": "todo.einkaufsliste", "item": "Badeschaum"}, blocking=True)
+    await einrichten(hass, aioclient_mock, sortieren=True, ki="ai_task.gibt_es_nicht")  # kein ai_task-Dienst
+    assert await eintraege(hass, "todo.einkaufsliste") == ["12. Badeschaum"]
+    attr = hass.states.get("sensor.angebote_wunschliste_wunsche_im_angebot").attributes["abteilungen"]
+    assert attr["ohne_abteilung"] == ["Badeschaum"] and attr["fehler"], attr

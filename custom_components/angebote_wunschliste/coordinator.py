@@ -1,7 +1,12 @@
 """Abgleich (regelmäßig und kurz nach jeder Änderung an Wunsch- oder Einkaufsliste): Angebotstabelle vom Pi holen,
-Wünsche als „Wunsch: …“ auf die Einkaufsliste setzen und normale Einträge mit Angeboten ergänzen."""
+Wünsche als „W: …“ auf die Einkaufsliste setzen und normale Einträge mit Angeboten ergänzen.
+
+Abteilungsnummern („11. Badeschaum“): Wörterbuch und Suchbegriffe vom Rig; was dort unbekannt ist, ordnet die gewählte
+KI-Aufgabe von Home Assistant (ai_task, z. B. Google Gemini) einmal zu, noch im selben Abgleich. Ändert jemand die
+Nummer von Hand, gilt die künftig für diesen Eintrag. Beides steht dauerhaft in .storage/…abteilungen."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from datetime import timedelta
@@ -16,7 +21,7 @@ from homeassistant.util import dt as dt_util
 from . import abgleich, angebotsdatei, cookidoo_quelle, logik, rezepte, rigsteuerung
 from .wunschliste import Aktion
 from .const import (CONF_ERGAENZEN, CONF_INTERVAL, CONF_MAX, CONF_PREFIX, CONF_SHOPPING, CONF_URL, CONF_WISHLIST,
-                    ALTER_PREFIX, CONF_REIHENFOLGE, CONF_REZEPTLISTEN, CONF_SORTIEREN, DEFAULT_SORTIEREN, CONF_RIG_STECKDOSE, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
+                    ALTER_PREFIX, CONF_KI, CONF_REIHENFOLGE, CONF_REZEPTLISTEN, CONF_SORTIEREN, DEFAULT_SORTIEREN, CONF_RIG_STECKDOSE, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN, KI_PAUSE_SEKUNDEN)
 
 _LOGGER = logging.getLogger(__name__)
 REIHENFOLGE = ["entfernen", "kopie_entfernen", "aendern", "ergaenzen", "wunsch_beschreibung", "zutat_zurueck",
@@ -48,6 +53,9 @@ class WunschKoordinator(DataUpdateCoordinator):
         self._verlauf_zeit = 0
         self.store_rig = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.rig")  # Steckdose von uns eingeschaltet?
         self.rig = {}  # letzter Stand für den Sensor „Rig“
+        self.store_abteilungen = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.abteilungen")  # von Hand / per KI
+        self._ki_pause = {}  # Eintrag -> Zeit, ab der die KI wieder gefragt wird (nach Fehlern)
+        self._ki_stand = {}  # letzte KI-Anfrage für den Sensor
         self._wb = None
 
     @property
@@ -66,15 +74,15 @@ class WunschKoordinator(DataUpdateCoordinator):
         await self.hass.services.async_call("todo", dienst, {"entity_id": liste, **daten}, blocking=True)
 
     def _rechnen(self, raw, wuensche, einkauf, gedaechtnis, gedaechtnis_einkauf, einst, heute, zutaten=None,
-                 einkauf_alle=None, gedaechtnis_zutaten=None):
+                 einkauf_alle=None, gedaechtnis_zutaten=None, zuordnungen=None):
         if self._wb is None:
             self._wb = abgleich.Woerterbuch.laden()
         alle, aktuell = logik.angebote_lesen(raw, heute)
         regeln = {"praefix": einst.get(CONF_PREFIX, DEFAULT_PREFIX), "max_vorschlaege": int(einst.get(CONF_MAX, DEFAULT_MAX))}
         offen = {e["uid"]: e for e in einkauf}
         verlauf = self._verlauf
-        reihenfolge = (logik.reihenfolge_lesen(einst.get(CONF_REIHENFOLGE) or logik.REIHENFOLGE_STANDARD)
-                       if einst.get(CONF_SORTIEREN, DEFAULT_SORTIEREN) else None)
+        reihenfolge = (logik.Sortierung(logik.reihenfolge_lesen(einst.get(CONF_REIHENFOLGE) or logik.REIHENFOLGE_STANDARD),
+                                        zuordnungen) if einst.get(CONF_SORTIEREN, DEFAULT_SORTIEREN) else None)
         e_aktionen, e_neu, e_uebersicht, originale = logik.einkauf_planen(
             offen, alle, aktuell, gedaechtnis_einkauf, gedaechtnis, regeln, heute, self._wb, verlauf, reihenfolge)
         if not einst.get(CONF_ERGAENZEN, DEFAULT_ERGAENZEN):
@@ -92,7 +100,38 @@ class WunschKoordinator(DataUpdateCoordinator):
                                                  verlauf, reihenfolge)
         self._aktuell = aktuell
         return (len(alle), len(aktuell), aktionen + e_aktionen + z_aktionen, neu, uebersicht, e_neu, e_uebersicht, z_neu,
-                z_uebersicht)
+                z_uebersicht, reihenfolge)
+
+    async def _ki_einordnen(self, ki, sortierung):
+        """Unbekannte Einträge (sonst „Sonstiges“) von der KI-Aufgabe einer Abteilung zuordnen lassen.
+        Liefert {schlüssel: {'abteilung', 'quelle': 'ki'}}; Fehler halten den Abgleich nicht auf."""
+        jetzt = time.time()
+        offen = [(k, t) for k, t in sortierung.offen.items() if self._ki_pause.get(k, 0) <= jetzt][:logik.KI_JE_ANFRAGE]
+        if not offen:
+            return {}
+        texte = [t for _, t in offen]
+        try:
+            async with asyncio.timeout(90):
+                antwort = await self.hass.services.async_call(
+                    "ai_task", "generate_data", {**logik.ki_anfrage(texte, sortierung.reihenfolge), "entity_id": ki},
+                    blocking=True, return_response=True)
+        except Exception as exc:  # noqa: BLE001 – KI nicht erreichbar, Kontingent, falsche Antwort: später noch einmal
+            for k, _ in offen:
+                self._ki_pause[k] = jetzt + KI_PAUSE_SEKUNDEN
+            self._ki_stand = {"fehler": f"{type(exc).__name__}: {exc}", "zeit": dt_util.now().isoformat(timespec="seconds")}
+            _LOGGER.warning("Abteilungen per KI (%s) nicht ermittelt: %s", ki, exc)
+            return {}
+        ergebnis = logik.ki_antwort(texte, (antwort or {}).get("data"))
+        neu = {}
+        for k, t in offen:
+            if t in ergebnis:
+                neu[k] = {"abteilung": ergebnis[t], "quelle": "ki"}
+            else:
+                self._ki_pause[k] = jetzt + KI_PAUSE_SEKUNDEN
+        self._ki_stand = {"fehler": None, "zeit": dt_util.now().isoformat(timespec="seconds"),
+                          "zuletzt": {t: ergebnis.get(t) for t in texte}}
+        _LOGGER.info("Abteilungen per KI: %s", {t: ergebnis.get(t) for t in texte})
+        return neu
 
     async def _async_update_data(self):
         einst = self.einst
@@ -131,14 +170,28 @@ class WunschKoordinator(DataUpdateCoordinator):
         gedaechtnis = await self.store.async_load() or {}
         gedaechtnis_einkauf = await self.store_einkauf.async_load() or {}
         gedaechtnis_zutaten = await self.store_zutaten.async_load() or {}
+        zuordnungen = await self.store_abteilungen.async_load() or {}
         heute = dt_util.now().date()
         try:
-            (n_alle, n_aktuell, aktionen, neu, uebersicht, e_neu, e_uebersicht, z_neu,
-             z_uebersicht) = await self.hass.async_add_executor_job(
+            ergebnis = await self.hass.async_add_executor_job(
                 self._rechnen, raw, wuensche, einkauf, gedaechtnis, gedaechtnis_einkauf, einst, heute, zutaten,
-                einkauf_alle, gedaechtnis_zutaten)
+                einkauf_alle, gedaechtnis_zutaten, zuordnungen)
+            sortierung = ergebnis[-1]
+            ki_neu = {}
+            if sortierung and sortierung.offen and einst.get(CONF_KI):
+                ki_neu = await self._ki_einordnen(einst[CONF_KI], sortierung)
+            if ki_neu:  # gleich mit den neuen Abteilungen rechnen: „Badeschaum“ wird direkt zu „11. Badeschaum“
+                ergebnis = await self.hass.async_add_executor_job(
+                    self._rechnen, raw, wuensche, einkauf, gedaechtnis, gedaechtnis_einkauf, einst, heute, zutaten,
+                    einkauf_alle, gedaechtnis_zutaten, {**sortierung.zuordnungen, **ki_neu})
+                sortierung = ergebnis[-1]
         except ValueError as exc:  # Tabelle unlesbar (z. B. falsche Adresse liefert HTML)
             raise UpdateFailed(f"Angebotstabelle unlesbar: {exc}") from exc
+        n_alle, n_aktuell, aktionen, neu, uebersicht, e_neu, e_uebersicht, z_neu, z_uebersicht = ergebnis[:-1]
+        if sortierung and sortierung.zuordnungen != zuordnungen:
+            await self.store_abteilungen.async_save(sortierung.zuordnungen)
+        for k, z in (sortierung.gelernt if sortierung else {}).items():
+            _LOGGER.info("Abteilung von Hand: %s -> %s", k, z["abteilung"])
         fehler, neue = [], False
         for a in sorted(aktionen, key=lambda x: REIHENFOLGE.index(x.art)):
             try:
@@ -190,8 +243,13 @@ class WunschKoordinator(DataUpdateCoordinator):
         for f in fehler:
             _LOGGER.warning("Wunschliste: %s", f)
         rezept_daten = await self._rezeptvorschlaege(einst, heute)
+        zuordnungen = sortierung.zuordnungen if sortierung else zuordnungen
+        abteilungen = {"von_hand": sum(1 for z in zuordnungen.values() if z.get("quelle") == "hand"),
+                       "per_ki": sum(1 for z in zuordnungen.values() if z.get("quelle") == "ki"),
+                       "ohne_abteilung": sorted((sortierung.offen if sortierung else {}).values()),
+                       "ki": einst.get(CONF_KI), **self._ki_stand}
         return {"angebote": n_alle, "aktuell": n_aktuell, "wuensche": uebersicht, "einkaufsliste": e_uebersicht,
-                "zutaten": z_uebersicht, **rezept_daten,
+                "zutaten": z_uebersicht, "abteilungen": abteilungen, **rezept_daten,
                 "fehler": fehler, "stand": dt_util.now().isoformat(timespec="seconds")}
 
     async def _rezeptvorschlaege(self, einst, heute):

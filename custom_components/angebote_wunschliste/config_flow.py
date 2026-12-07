@@ -8,7 +8,7 @@ from homeassistant.helpers import selector
 
 from . import angebotsdatei
 from .const import (CONF_ERGAENZEN, CONF_INTERVAL, CONF_MAX, CONF_PREFIX, CONF_SHOPPING, CONF_URL, CONF_WISHLIST,
-                    CONF_REIHENFOLGE, CONF_REZEPTLISTEN, CONF_RIG_STECKDOSE, CONF_SORTIEREN, DEFAULT_SORTIEREN, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
+                    CONF_KI, CONF_REIHENFOLGE, CONF_REZEPTLISTEN, CONF_RIG_STECKDOSE, CONF_SORTIEREN, DEFAULT_SORTIEREN, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
 
 
 def _reihenfolge_standard():
@@ -35,6 +35,8 @@ def _schema(werte, rezeptlisten=None):
         vol.Optional(CONF_SORTIEREN, default=werte.get(CONF_SORTIEREN, DEFAULT_SORTIEREN)): bool,
         vol.Optional(CONF_REIHENFOLGE, default=werte.get(CONF_REIHENFOLGE) or _reihenfolge_standard()):
             selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
+        vol.Optional(CONF_KI, description={"suggested_value": werte.get(CONF_KI)}):
+            selector.EntitySelector(selector.EntitySelectorConfig(domain="ai_task")),
         vol.Optional(CONF_ZUTATEN, description={"suggested_value": werte.get(CONF_ZUTATEN)}): todo,
         vol.Optional(CONF_RIG_STECKDOSE, description={"suggested_value": werte.get(CONF_RIG_STECKDOSE)}):
             selector.EntitySelector(selector.EntitySelectorConfig(domain="switch")),
@@ -110,6 +112,7 @@ class Optionen(config_entries.OptionsFlow):
             else:
                 user_input.setdefault(CONF_ZUTATEN, None)
                 user_input.setdefault(CONF_RIG_STECKDOSE, None)
+                user_input.setdefault(CONF_KI, None)
                 return self.async_create_entry(title="", data=user_input)
         werte = {**self.config_entry.data, **self.config_entry.options, **(user_input or {})}
         return self.async_show_form(step_id="init", data_schema=_schema(werte, await _rezeptlisten(self.hass)),

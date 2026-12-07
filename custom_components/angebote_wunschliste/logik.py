@@ -118,8 +118,21 @@ def planen(wuensche, einkauf_offen, alle, aktuell, gedaechtnis, einst, heute, wb
     normale = {abgleich.suche_bauen(abgleich.bereinigen(originale.get(e['uid'], e['summary'])), wb).schluessel
                for e in einkauf_offen.values() if not wunschliste.ist_wunsch_eintrag(e, gedaechtnis, praefix)}
     je = {a.schluessel: a for a in aktuell}
-    nummern = {uid: nummer(s, wb, [je[v.angebot_schluessel] for v in vs if v.angebot_schluessel in je], reihenfolge)
-               for uid, (s, vs) in treffer_je.items()} if reihenfolge else None
+    sortierung = _sortierung(reihenfolge)
+    wtext = {w['uid']: w['summary'] for w in wuensche}
+    nummern = {uid: nummer(wtext.get(uid, ''), s, wb, [je[v.angebot_schluessel] for v in vs if v.angebot_schluessel in je],
+                           sortierung) for uid, (s, vs) in treffer_je.items() if vs} if sortierung else None
+    if sortierung:  # nur die Nummer eines W:-Eintrags von Hand geändert: lernen; der Eintrag bleibt bei der Wunschliste
+        gedaechtnis = dict(gedaechtnis)
+        for wuid, z in list(gedaechtnis.items()):
+            item = einkauf_offen.get(z.get('uid')) if z.get('uid') else None
+            alt = z.get('geschrieben')
+            if item and alt and item['summary'] != alt and NUMMER.match(item['summary']) \
+                    and ohne_nummer(item['summary']) == ohne_nummer(alt):
+                sortierung.lernen(z.get('wunsch') or wtext.get(wuid, ''), item['summary'])
+                gedaechtnis[wuid] = dict(z, geschrieben=item['summary'])
+                if wuid in nummern:
+                    nummern[wuid] = sortierung.vorsatz(wtext.get(wuid, ''), None, wb)
     return wunschliste.planen(wuensche, treffer_je, einkauf_offen, gedaechtnis, einst, heute, {a.schluessel for a in alle},
                               normale, mit_beschreibung=False, wunsch_beschreibung=False, nummern=nummern, **ANZEIGE)
 
@@ -153,13 +166,58 @@ def reihenfolge_lesen(text):
     return out + [k for k, _ in ABTEILUNGEN if k not in out]
 
 
-def abteilung(suche, wb, angebote=()):
+class Sortierung:
+    """Reihenfolge der Abteilungen und eigene Zuordnungen je Eintrag (Schlüssel: flacher Text vor dem ersten Komma,
+    „badeschaum“): {schlüssel: {'abteilung', 'quelle': 'hand' | 'ki'}}. Beim Planen sammelt sie Einträge, die sonst unter
+    Sonstiges landen (offen: für die KI), und Nummern, die jemand von Hand geändert hat (gelernt)."""
+
+    def __init__(self, reihenfolge, zuordnungen=None):
+        self.reihenfolge = list(reihenfolge)
+        self.zuordnungen = dict(zuordnungen or {})
+        self.offen, self.gelernt = {}, {}
+
+    @staticmethod
+    def schluessel(text):
+        return abgleich.flach(re.split(r',(?!\d)', ohne_nummer(text or ''))[0])
+
+    def nummer_von(self, k):
+        return f'{(self.reihenfolge.index(k) if k in self.reihenfolge else len(self.reihenfolge) - 1) + 1:02d}. '
+
+    def abteilung_zu_nummer(self, text):
+        m = re.match(r'^(\d{2})\. ', text or '')
+        i = int(m.group(1)) - 1 if m else -1
+        return self.reihenfolge[i] if 0 <= i < len(self.reihenfolge) else None
+
+    def vorsatz(self, text, suche, wb, angebote=()):
+        """„03. “ für einen Eintrag: von Hand korrigiert > Wörterbuch > KI > Suchbegriffe vom Rig > Sonstiges (dann
+        merkt sie sich den Eintrag für die KI)."""
+        k = self.schluessel(text)
+        z = self.zuordnungen.get(k) or {}
+        if z.get('quelle') == 'hand' and z.get('abteilung'):
+            return self.nummer_von(z['abteilung'])
+        ab = abteilung(suche, wb, (), nur_begriff=True) or z.get('abteilung')
+        if ab is None:
+            ab = abteilung(suche, wb, angebote)
+            if ab == 'sonstiges' and k and k not in self.zuordnungen:
+                self.offen[k] = re.split(r',(?!\d)', ohne_nummer(text))[0].strip()
+        return self.nummer_von(ab)
+
+    def lernen(self, text, nummer_text):
+        """Nummer von Hand geändert („12. Badeschaum“ -> „11. Badeschaum“): gilt künftig für diesen Eintrag."""
+        k, ab = self.schluessel(text), self.abteilung_zu_nummer(nummer_text)
+        if k and ab:
+            self.zuordnungen[k] = self.gelernt[k] = {'abteilung': ab, 'quelle': 'hand'}
+
+
+def abteilung(suche, wb, angebote=(), nur_begriff=False):
     """Abteilung eines Eintrags: Begriff des Wörterbuchs (Butter -> Kühlregal), sonst die Suchbegriffe vom Rig der
-    gefundenen Angebote (Duplo -> Schokolade -> Süßes), sonst Sonstiges."""
+    gefundenen Angebote (Duplo -> Schokolade -> Süßes), sonst Sonstiges (nur_begriff: dann None)."""
     for name in [suche.begriff] if suche and suche.begriff else []:
         b = next((x for x in wb.begriffe if x.name == name), None)
         if b is not None and b.abteilung:
             return b.abteilung
+    if nur_begriff:
+        return None
     for a in angebote:
         for tag in getattr(a, 'suchbegriffe', None) or []:
             name = abgleich._begriff_von(tag, wb)
@@ -169,11 +227,15 @@ def abteilung(suche, wb, angebote=()):
     return 'sonstiges'
 
 
-def nummer(suche, wb, angebote, reihenfolge):
+def _sortierung(reihenfolge):
+    """Liste der Abteilungen (ältere Aufrufer, Tests) oder Sortierung -> Sortierung; leer -> None (ohne Nummern)."""
     if not reihenfolge:
-        return ''
-    k = abteilung(suche, wb, angebote)
-    return f'{(reihenfolge.index(k) if k in reihenfolge else len(reihenfolge) - 1) + 1:02d}. '
+        return None
+    return reihenfolge if isinstance(reihenfolge, Sortierung) else Sortierung(reihenfolge)
+
+
+def nummer(text, suche, wb, angebote, sortierung):
+    return sortierung.vorsatz(text, suche, wb, angebote) if sortierung else ''
 
 
 def haendler_namen(angebote):
@@ -196,12 +258,17 @@ def einkauf_planen(einkauf_offen, alle, aktuell, gedaechtnis, wunsch_gedaechtnis
     anzahl = int(einst.get('max_vorschlaege', 2))
     trenner, zwischen = ANZEIGE['trenner'], ANZEIGE['zwischen']
     je = {a.schluessel: a for a in aktuell}
+    sortierung = _sortierung(reihenfolge)
     cache, aktionen, neu, uebersicht, originale = {}, [], {}, [], {}
     for uid, e in einkauf_offen.items():
         if wunschliste.ist_wunsch_eintrag(e, wunsch_gedaechtnis, praefix):
             continue
         summary = e['summary']
         g = gedaechtnis.get(uid)
+        if g and sortierung and summary != g.get('geschrieben') and NUMMER.match(summary) \
+                and ohne_nummer(summary) == ohne_nummer(g.get('geschrieben')):
+            sortierung.lernen(g.get('original', ''), summary)  # nur die Nummer von Hand geändert: Abteilung lernen
+            g = dict(g, geschrieben=summary)
         if g and summary == g.get('geschrieben'):
             original = g.get('original', summary)
         else:  # Abteilungsnummer und eigenen Zusatz abschneiden (auch nach Neustart oder Änderung von Hand)
@@ -210,7 +277,8 @@ def einkauf_planen(einkauf_offen, alle, aktuell, gedaechtnis, wunsch_gedaechtnis
         such_text = re.split(r',(?!\d)', original)[0].strip() or original
         suche, vorschlaege = wunsch_treffer(such_text, aktuell, wb, heute, cache, index, verlauf)
         zusatz = abgleich.zusatztext(vorschlaege[:anzahl], heute, zwischen, ANZEIGE['max_zeichen'], ANZEIGE['app_preis'])
-        vorn = nummer(suche, wb, [je[v.angebot_schluessel] for v in vorschlaege if v.angebot_schluessel in je], reihenfolge)
+        vorn = nummer(original, suche, wb, [je[v.angebot_schluessel] for v in vorschlaege if v.angebot_schluessel in je],
+                      sortierung)
         nachher = listeneintrag.neuer_text(vorn + original, zusatz, trenner)
         if nachher != summary:
             aktionen.append(Aktion('ergaenzen', '', text=nachher, alt=summary, uid=uid))
@@ -240,6 +308,7 @@ def zutaten_planen(zutaten, einkauf_alle, originale, gedaechtnis, alle, aktuell,
     index = haendler_index(aktuell)
     anzahl = int(einst.get('max_vorschlaege', 2))
     trenner, zwischen = ANZEIGE['trenner'], ANZEIGE['zwischen']
+    sortierung = _sortierung(reihenfolge)
     cache, aktionen, neu, uebersicht = {}, [], {}, []
     for z in zutaten:
         zuid, name = z['uid'], (z.get('summary') or '').strip()
@@ -278,9 +347,38 @@ def zutaten_planen(zutaten, einkauf_alle, originale, gedaechtnis, alle, aktuell,
         eintrag = name + (f', {menge}' if menge else '')
         zusatz = abgleich.zusatztext(vorschlaege[:anzahl], heute, zwischen, ANZEIGE['max_zeichen'], ANZEIGE['app_preis'])
         je = {a.schluessel: a for a in aktuell}
-        vorn = nummer(suche, wb, [je[v.angebot_schluessel] for v in vorschlaege if v.angebot_schluessel in je], reihenfolge)
+        vorn = nummer(name, suche, wb, [je[v.angebot_schluessel] for v in vorschlaege if v.angebot_schluessel in je],
+                      sortierung)
         text = listeneintrag.neuer_text(vorn + eintrag, zusatz, trenner)
         aktionen.append(Aktion('zutat_hoch', zuid, text=text, uid=zuid, alt=name))
         neu[zuid] = {'eintrag': eintrag, 'text': text, 'uid': None}
         uebersicht.append({'zutat': eintrag, 'text': text})
     return aktionen, neu, uebersicht
+
+
+KI_JE_ANFRAGE = 10  # so viele neue Einträge fragt eine Anfrage an die KI-Aufgabe höchstens
+
+
+def ki_anfrage(eintraege, reihenfolge):
+    """Daten für ai_task.generate_data: je Eintrag ein Auswahlfeld e0, e1, … mit den Abteilungen als Optionen."""
+    namen = dict(ABTEILUNGEN)
+    liste = '\n'.join(f'- {k}: {namen[k]}' for k in reihenfolge if k in namen)
+    struktur = {f'e{i}': {'description': f'Abteilung für „{t}“', 'required': True,
+                          'selector': {'select': {'options': [k for k in reihenfolge if k in namen]}}}
+                for i, t in enumerate(eintraege)}
+    anweisung = ('Ordne jeden Eintrag einer deutschen Einkaufsliste der Abteilung im Supermarkt zu, in der man ihn '
+                 'üblicherweise findet. Abteilungen:\n' + liste + '\n\nEinträge:\n' +
+                 '\n'.join(f'e{i}: {t}' for i, t in enumerate(eintraege)) +
+                 '\n\nPasst ein Eintrag in keine Abteilung (kein Supermarktartikel), wähle sonstiges.')
+    return {'task_name': 'Einkaufsliste: Abteilungen', 'instructions': anweisung, 'structure': struktur}
+
+
+def ki_antwort(eintraege, daten):
+    """{eintrag: abteilung} aus der Antwort der KI-Aufgabe; Unbekanntes wird verworfen."""
+    gueltig = {k for k, _ in ABTEILUNGEN}
+    out = {}
+    for i, t in enumerate(eintraege):
+        ab = (daten or {}).get(f'e{i}') if isinstance(daten, dict) else None
+        if isinstance(ab, str) and ab.strip() in gueltig:
+            out[t] = ab.strip()
+    return out

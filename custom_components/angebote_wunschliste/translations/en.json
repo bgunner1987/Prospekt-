@@ -15,7 +15,8 @@
           "zutatenliste": "Cookidoo ingredient list (optional): move ingredients on offer to the shopping list",
           "rig_steckdose": "Rig smart plug (optional)",
           "sortieren": "Sort shopping list by aisle (\"03. Butter\")",
-          "reihenfolge": "Aisle order (one per line)"
+          "reihenfolge": "Aisle order (one per line)",
+          "ki_aufgabe": "AI task for unknown items (optional)"
         },
         "data_description": {
           "url": "Link to angebotstabelle.csv from the Angebotsfinder progress page",
@@ -24,7 +25,8 @@
           "zutatenliste": "Recipe ingredients on offer are added to the shopping list with the price and checked off in the ingredient list so nothing appears twice. When the offer ends the item stays on the shopping list. Requires \"Add offers to shopping list items\".",
           "rig_steckdose": "Smart plug of the GPU rig: switched on when the offer finder needs the rig and off after it has shut the rig down safely.",
           "sortieren": "Prefixes each item with its aisle number; Cookidoo sorts alphabetically.",
-          "reihenfolge": "Reorder the lines to match your store. Missing aisles go to the end."
+          "reihenfolge": "Reorder the lines to match your store. Missing aisles go to the end.",
+          "ki_aufgabe": "Assigns items unknown to the vocabulary and the rig (\"Badeschaum\") to an aisle once, e.g. Google Gemini (Google Generative AI integration → \"Add AI task\"). Only the item text is sent to the provider. A number changed by hand is remembered for that item."
         }
       }
     },
@@ -55,7 +57,8 @@
           "vorrat": "Pantry (ignored in recipe suggestions)",
           "rig_steckdose": "Rig smart plug (optional)",
           "sortieren": "Sort shopping list by aisle (\"03. Butter\")",
-          "reihenfolge": "Aisle order (one per line)"
+          "reihenfolge": "Aisle order (one per line)",
+          "ki_aufgabe": "AI task for unknown items (optional)"
         },
         "data_description": {
           "url": "Link to angebotstabelle.csv from the Angebotsfinder progress page",
@@ -66,7 +69,8 @@
           "vorrat": "Ingredients you always have, comma separated, e.g. \"Wasser, Salz, Pfeffer, Öl\".",
           "rig_steckdose": "Smart plug of the GPU rig: switched on when the offer finder needs the rig and off after it has shut the rig down safely.",
           "sortieren": "Prefixes each item with its aisle number; Cookidoo sorts alphabetically.",
-          "reihenfolge": "Reorder the lines to match your store. Missing aisles go to the end."
+          "reihenfolge": "Reorder the lines to match your store. Missing aisles go to the end.",
+          "ki_aufgabe": "Assigns items unknown to the vocabulary and the rig (\"Badeschaum\") to an aisle once, e.g. Google Gemini (Google Generative AI integration → \"Add AI task\"). Only the item text is sent to the provider. A number changed by hand is remembered for that item."
         }
       }
     },

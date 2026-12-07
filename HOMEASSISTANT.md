@@ -25,6 +25,18 @@ Butter / *Kerrygold Penny 1,66 · Weihbauer Rewe 1,99
   die Suchbegriffe vom Rig der gefundenen Angebote, sonst Sonstiges. Die Reihenfolge lässt sich in den Optionen ändern
   (eine Abteilung je Zeile, der Anfang des Namens genügt). Ausschalten entfernt die Nummern. Mengen wie „10 Eier“
   bleiben Mengen (die Nummer hat immer einen Punkt).
+* **Unbekannte Einträge per KI einordnen** (ab 0.11.0, optional): Kennt weder das Wörterbuch noch das Rig einen
+  Eintrag („Badeschaum“, „Blumenerde“), fragt die Integration einmal die gewählte KI-Aufgabe von Home Assistant, in
+  welche Abteilung er gehört – noch im selben Abgleich, „Badeschaum“ wird also nach wenigen Sekunden direkt zu
+  „11. Badeschaum“. Die Antwort wird dauerhaft gespeichert, jeder Eintrag wird nur einmal gefragt (höchstens zehn je
+  Anfrage). An den Anbieter geht nur der Text des Eintrags (ohne Notiz nach dem Komma). Einrichten: Integration
+  „Google Generative AI“ (oder eine andere mit KI-Aufgaben) → „KI-Aufgabe hinzufügen“; danach in den Optionen der
+  Angebote-Wunschliste unter „KI-Aufgabe für unbekannte Einträge“ die neue Entität `ai_task.…` wählen. Ist die KI nicht
+  erreichbar, bleibt der Eintrag bei „12.“ und wird nach einer Stunde erneut versucht – der Abgleich läuft weiter.
+* **Nummer von Hand ändern = merken** (ab 0.11.0): Steht etwas in der falschen Abteilung, einfach die Nummer in der
+  App ändern („11. Badeschaum“ → „05. Badeschaum“). Die Integration lässt den Eintrag so und nimmt diese Abteilung
+  künftig für ihn – auch nächste Woche, vor Wörterbuch und KI. Gilt ebenso für „W:“-Einträge. Stand im Sensor
+  „Wünsche im Angebot“, Attribut `abteilungen` (von Hand, per KI, Einträge ohne Abteilung, letzter Fehler).
 * **Produktart:** Ein spezieller Wunsch (Marke oder Produkt wie „Kinder Bueno“, „Kerrygold“, „Milka“) passt nicht auf
   ein Angebot, das eine andere Produktart nennt („Kinder Bueno Eis“, „Kerrygold Cheddar“). Wer „Kinder Bueno Eis“
   schreibt, bekommt das Eis. Allgemeine Wünsche („Saft“, „Käse“) umfassen ihre Arten weiter (Apfelsaft, Schafskäse).
