@@ -1,3 +1,16 @@
+# Home-Assistant-Integration 0.9.0 → 0.9.1
+
+* **„*“ je Wunsch statt je Begriff** (gefragt: ab wann gibt es Sterne, Pfanner Eistee 0,99 € statt 1,29 €): Home
+  Assistant holt alle 6 Stunden die Angebotsdatenbank des Pi (`angebote.csv`, alle Wochen) und vergleicht jedes Angebot
+  mit den früheren Angeboten für genau diesen Wunsch bzw. Eintrag (gleiche Suche). „*“, wenn der Grundpreis (App-Preis
+  eingerechnet) höchstens so hoch ist wie in jeder früheren Woche; ohne Grundpreis auf beiden Seiten der Preis. Ein
+  früheres Angebot genügt (vorher: drei Wochen und Vergleich mit allen Eistees). Kein Pi-Update nötig.
+* **Produktart-Regel** (gemeldet: „W: KINDER Bueno / … · Eis Kaufland 3,99“): Spezielle Wünsche (Marken, Produkte)
+  passen nicht mehr auf Angebote, die eine andere Produktart aus dem Wörterbuch nennen (Kinder Bueno Eis, Kerrygold
+  Cheddar, Milka-Eis, Cordon bleu mit Gouda). „Oder“-Angebote mit der eigenen Art und Formwörter nach Süßwaren
+  („Milka Schoko Eier“) passen weiter; allgemeine Begriffe sind nicht betroffen. An allen echten Angeboten entfielen
+  sieben Treffer.
+
 # Angebotsfinder 0.9.18 → 0.9.19
 
 * **Rig wurde nach langem Wochenlauf nicht heruntergefahren** (6.12.: ganze Woche mit 2259 Artikeln, Bildprüfung und

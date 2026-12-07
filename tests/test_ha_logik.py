@@ -308,32 +308,72 @@ class Gemeldet0312b(unittest.TestCase):
 
 
 class Bestpreis(unittest.TestCase):
-    """Wunsch: „*“ vor Angeboten, die so günstig sind wie in keiner Woche davor (Grundpreis, Preisliste vom Pi)."""
+    """„*“ vor Angeboten, die für genau diesen Wunsch/Eintrag so günstig sind wie in keiner Woche davor (Verlauf aus
+    der Angebotsdatenbank des Pi). Gemeldet: Pfanner Eistee bei Aldi 0,99 €, vorher 1,29 €."""
 
-    PREISE = ('Begriff;Einheit;Normalpreis €/Einheit;Angebotspreis typisch €/Einheit;Angebot günstigst €/Einheit;Angebote;'
-              'zuletzt;Bestpreis vorher €/Einheit;Wochen vorher\nButter;kg;9,96;7,96;6,64;12;2026-KW50;7,16;4\n'
-              'Milch;l;;1,09;0,99;3;2026-KW50;0,99;2\n')
+    def verlauf(self):
+        from custom_components.angebote_wunschliste import angebotsdatei
+        roh = ('woche;haendler;artikel;variante;menge;preis_eur;app_preis_eur;streichpreis_eur;grundpreis_eur;'
+               'grundpreis_einheit;gueltig_von;gueltig_bis;status;quelle;prospekt_seite;quelle_url\n'
+               '2026-KW48;KAUFLAND;PFANNER Eistee;;;1,19;;;0,60;l;2026-11-23;2026-11-28;bestaetigt;prospekt_pdf;1;\n'
+               '2026-KW49;LIDL;PFANNER Eistee;;;1,29;;;0,65;l;2026-11-30;2026-12-05;bestaetigt;prospekt_pdf;1;\n'
+               '2026-KW49;PENNY;Kerrygold Original Irische Butter;;;1,99;;;7,96;kg;2026-11-30;2026-12-05;bestaetigt;prospekt_pdf;1;\n'
+               '2026-KW50;ALDI_NORD;PFANNER Eistee;;;0,99;;;0,50;l;2026-12-07;2026-12-12;bestaetigt;prospekt_pdf;1;\n')
+        return logik.Verlauf(angebotsdatei.aus_bytes(roh.encode('utf-8-sig'), 'angebote.csv'))
 
-    def test_star_before_best_price_only_with_enough_history(self):
-        from custom_components.angebote_wunschliste import rezepte
-        preise = rezepte.preisliste_lesen(self.PREISE.encode('utf-8-sig'))
-        self.assertEqual((preise['Butter']['bestpreis_vorher'], preise['Butter']['wochen_vorher']), (716, 4))
+    def tabelle(self, *zeilen):
         kopf = KOPF + ';Suchbegriffe'
-        zeilen = [kopf, "PENNY;1;Kerrygold Original Irische Butter;;250 g;1,66;;2,99;;6,64 €/kg;2026-11-30;2026-12-05;bestaetigt;;;;verlässlich;",
-                  "REWE;1;Weihbauer Markenbutter;;250 g;1,99;;;;7,96 €/kg;2026-11-30;2026-12-05;bestaetigt;;;;verlässlich;",
-                  "ALDI_NORD;1;Frische Vollmilch;;1 l;0,89;;;;0,89 €/l;2026-11-30;2026-12-05;bestaetigt;;;;verlässlich;"]
-        alle, aktuell = logik.angebote_lesen('\n'.join(zeilen).encode('utf-8-sig'), HEUTE)
-        e, _, _, _ = logik.einkauf_planen({'b': {'uid': 'b', 'summary': 'Butter'}, 'm': {'uid': 'm', 'summary': 'Milch'}},
-                                          alle, aktuell, {}, {}, {'max_vorschlaege': 2}, HEUTE, preise=preise)
-        texte = {a.alt: a.text for a in e}
-        self.assertEqual(texte['Butter'], 'Butter / *Kerrygold Penny 1,66 · Weihbauer Rewe 1,99')   # 6,64 €/kg < 7,16
-        self.assertEqual(texte['Milch'], 'Milch / Vollmilch Aldi 0,89')                     # erst 2 Wochen Verlauf: kein *
-        a, _, _ = logik.planen([{'uid': 'w', 'summary': 'Butter'}], {}, alle, aktuell, {}, {'max_vorschlaege': 1}, HEUTE,
-                               preise=preise)
-        self.assertEqual(a[0].text, 'W: Butter / *Kerrygold Penny 1,66')                    # neuer Vorsatz „W: “
+        return '\n'.join([kopf] + [f"{h};1;{a};;{m};{p};;;;{g};2026-12-07;2026-12-12;bestaetigt;;;;verlässlich;"
+                                    for h, a, m, p, g in zeilen]).encode('utf-8-sig')
+
+    def test_star_when_cheaper_than_all_earlier_weeks_of_this_wish(self):
+        heute = datetime.date(2026, 12, 7)
+        raw = self.tabelle(('ALDI_NORD', 'PFANNER Eistee', '2 l', '0,99', '0,50 €/l'),
+                           ('PENNY', 'Kerrygold Original Irische Butter', '250 g', '2,22', '8,88 €/kg'))
+        alle, aktuell = logik.angebote_lesen(raw, heute)
+        a, _, _ = logik.planen([{'uid': '1', 'summary': 'Pfanner Eistee'}, {'uid': '2', 'summary': 'Kerrygold'}], {}, alle,
+                               aktuell, {}, {'max_vorschlaege': 2}, heute, verlauf=self.verlauf())
+        texte = {x.text for x in a}
+        self.assertIn('W: Pfanner Eistee / *Aldi 0,99', texte)            # 0,50 €/l < 0,60 (KW 48) und 0,65 (KW 49)
+        self.assertIn('W: Kerrygold / Penny 2,22', texte)                 # 8,88 €/kg > 7,96 in KW 49: kein Stern
+        b, _, _ = logik.planen([{'uid': '1', 'summary': 'Pfanner Eistee'}], {}, alle, aktuell, {}, {'max_vorschlaege': 2},
+                               heute)
+        self.assertEqual(b[0].text, 'W: Pfanner Eistee / Aldi 0,99')     # ohne Verlauf kein Stern
         from custom_components.angebote_wunschliste import listeneintrag
         self.assertTrue(listeneintrag.ist_unser_zusatz('*Kerrygold Penny 1,66 · Weihbauer Rewe 1,99', ['Penny', 'Rewe']))
-        self.assertTrue(listeneintrag.ist_unser_zusatz('*Penny 1,99', ['Penny']))
+        self.assertTrue(listeneintrag.ist_unser_zusatz('*Aldi 0,99', ['Aldi']))
+
+    def test_no_star_without_earlier_offers_or_comparable_unit(self):
+        from custom_components.angebote_wunschliste.angebotsdatei import Angebot
+        jetzt = Angebot(haendler='ALDI_NORD', artikel='Pfanner Eistee', preis_cent=99, grundpreis_cent=50, grundpreis_einheit='l',
+                        gueltig_von=datetime.date(2026, 12, 7))
+        self.assertFalse(logik.ist_bestpreis(jetzt, []))
+        gleiche_woche = Angebot(haendler='LIDL', artikel='Pfanner Eistee', preis_cent=79, grundpreis_cent=40,
+                                grundpreis_einheit='l', gueltig_von=datetime.date(2026, 12, 8))
+        self.assertFalse(logik.ist_bestpreis(jetzt, [gleiche_woche]))     # nur frühere Wochen zählen
+        ohne = Angebot(haendler='ALDI_NORD', artikel='Kinder Bueno', preis_cent=249, gueltig_von=datetime.date(2026, 12, 7))
+        frueher = Angebot(haendler='LIDL', artikel='Kinder Bueno', preis_cent=279, gueltig_von=datetime.date(2026, 11, 30))
+        self.assertTrue(logik.ist_bestpreis(ohne, [frueher]))             # beide ohne Grundpreis: Preis zählt
+
+
+class Produktart(unittest.TestCase):
+    """Gemeldet: „W: KINDER Bueno / Lidl 2,49 · Eis Kaufland 3,99“. Allgemein: Ein spezieller Wunsch (Marke, Produkt)
+    passt nicht auf ein Angebot, das eine andere Produktart nennt."""
+
+    def test_brand_wish_without_other_product_type(self):
+        passt = Produktwelten.passt
+        self.assertFalse(passt(self, 'KINDER Bueno', 'Kinder Bueno Eis'))
+        self.assertTrue(passt(self, 'KINDER Bueno', 'KINDER Bueno'))
+        self.assertTrue(passt(self, 'Kinder Country', 'Kinder Country, 9 Riegel oder Bueno, 6 Riegel'))
+        self.assertTrue(passt(self, 'Kinder Bueno Eis', 'Kinder Bueno Eis'))                       # wer Eis schreibt, bekommt Eis
+        self.assertFalse(passt(self, 'Kerrygold', 'Kerrygold Cheddar herzhaft irischer Hartkäse'))
+        self.assertTrue(passt(self, 'Kerrygold', 'Kerrygold Butter oder Streichfett'))
+        self.assertTrue(passt(self, 'Milka', 'MILKA Alpenmilch Schokolade'))
+        self.assertFalse(passt(self, 'Gouda', 'Frische Schweine-Cordons-bleus mit Gouda und Kochschinken'))
+        # allgemeine Begriffe umfassen ihre Arten weiter
+        self.assertTrue(passt(self, 'Saft', 'K-CLASSIC Apfelsaft'))
+        self.assertTrue(passt(self, 'Öl', 'Natives Olivenöl extra'))
+        self.assertTrue(passt(self, 'Käse', 'Salakis Schafskäse'))
 
 
 class Wunschabgleich(unittest.TestCase):

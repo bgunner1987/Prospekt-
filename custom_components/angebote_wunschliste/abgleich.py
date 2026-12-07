@@ -562,6 +562,41 @@ def _einordnung_glaubhaft(suche, t, einordnung, passend, wb):
     return True
 
 
+def _produktarten(woerter, wb, eigene=()):
+    """Bekannte Produktarten (Begriffe des Wörterbuchs), die diese Wörter nennen. Marken des Wunsches selbst
+    (Unterarten wie „Kerrygold“, „Milka“) zählen nicht als eigene Art des Angebots."""
+    arten, vorher = set(), ''
+    for w in woerter:
+        hit = wb.nachschlagen(w)
+        # „Schoko Eier“, „Marzipan Kartoffeln“: das Wort nach einem Süßwaren-/Weltwort beschreibt nur die Form
+        if hit and not (hit[1] == 'unterart' and w in eigene) and not welten([vorher]):
+            arten.add(hit[0].name)
+        vorher = w
+    return arten
+
+
+def _ist_marke(suche):
+    return flach(suche.schluessel) in MARKEN or any(flach(w) in MARKEN for w in (suche.schluessel or '').split())
+
+
+def andere_produktart(suche, t, wb):
+    """Nennt der Artikelname eine andere Produktart als der Wunsch? „Kinder Bueno“ meint den Riegel, nicht „Kinder
+    Bueno Eis“; „Kerrygold“ die Butter, nicht „Kerrygold Cheddar“; „Milka“ Schokolade, nicht „Milka Eis“. Allgemein:
+    Steht im Namen ein Wort einer bekannten Produktart (Eis, Käse, Saft …) und keine davon ist die des Wunsches
+    (sein Begriff oder eine Art, die der Wunsch selbst nennt), passt das Angebot nicht. „Oder“-Angebote mit der
+    eigenen Art („Kerrygold Butter oder Streichfett“) passen weiter. Gezählt werden nur Grundwörter (bei
+    „Milch-Haselnuss-Schnitte“ nur „Schnitte“)."""
+    if suche.art not in ('unbekannt', 'unterart') and not _ist_marke(suche):
+        return False  # allgemeine Begriffe („Saft“, „Käse“) umfassen ihre Arten (Apfelsaft, Schafskäse)
+    eigene = suche.__dict__.get('_eigene_arten')
+    if eigene is None:
+        woerter = [flach(w) for w in (suche.schluessel or '').split()]
+        eigene = suche.__dict__['_eigene_arten'] = ({suche.begriff} if suche.begriff else set()) | _produktarten(woerter, wb)
+        suche.__dict__['_wunsch_woerter'] = set(woerter)
+    arten = _produktarten(t.name_woerter, wb, suche.__dict__['_wunsch_woerter'])
+    return bool(arten) and not (arten & eigene)
+
+
 def angebot_pruefen(suche, angebot, wb, cache, einordnung=None):
     """Treffer oder None. einordnung: Jetson-Oberbegriffe dieses Angebots (Liste) oder None."""
     if not suche.terme:
@@ -598,7 +633,7 @@ def angebot_pruefen(suche, angebot, wb, cache, einordnung=None):
     for extra in suche.extras:
         if not _extra_passt(extra, t.alle_woerter):
             return None
-    if fremde_welt(suche, t, wort, quelle, wb, angebot):
+    if fremde_welt(suche, t, wort, quelle, wb, angebot) or andere_produktart(suche, t, wb):
         return None
     return Treffer(angebot=angebot, staerke=staerke, guete=g, wort=wort or '', quelle=quelle)
 
@@ -606,7 +641,7 @@ def angebot_pruefen(suche, angebot, wb, cache, einordnung=None):
 def treffer_finden(suche, angebote, wb, cache=None, wissen=None):
     """Alle Treffer zu einer Suche; Urteile des Jetson (wissen) werden eingerechnet."""
     cache = {} if cache is None else cache
-    marke = flach(suche.schluessel) in MARKEN or any(flach(w) in MARKEN for w in suche.schluessel.split())
+    marke = _ist_marke(suche)
     out = []
     for a in angebote:
         # Oberbegriffe dieses Angebots: vom Jetson (wissen) oder aus der Spalte „Suchbegriffe“ der Angebotstabelle

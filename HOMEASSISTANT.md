@@ -12,9 +12,13 @@ Butter / *Kerrygold Penny 1,66 · Weihbauer Rewe 1,99
 
 * **„W:“ davor:** Jeder im Haus sieht, dass der Eintrag von der Wunschliste kam und nicht eilig ist (bis 0.8.3
   „Wunsch:“; vorhandene Einträge werden automatisch umbenannt).
-* **„*“ = Bestpreis:** Das Angebot ist so günstig wie in keiner Woche davor (Grundpreis je kg bzw. l, App-Preis
-  eingerechnet, verglichen mit allen früheren Wochen der Angebotsdatenbank). Erst ab drei Wochen Verlauf zu dem Begriff
-  – vorher wäre „am günstigsten“ keine Aussage. Braucht Angebotsfinder ab 0.9.18 (Preisliste mit Vorwochen).
+* **„*“ = Bestpreis:** Das Angebot ist für genau diesen Wunsch bzw. Eintrag so günstig wie in keiner früheren Woche
+  der Angebotsdatenbank des Pi (`angebote.csv`, seit Beginn der Aufzeichnung). Verglichen wird der Grundpreis je kg
+  bzw. l mit App-Preis; haben weder Angebot noch frühere einen Grundpreis, der Preis. Ein früheres Angebot genügt –
+  am Anfang heißt „*“ also „günstiger als alles bisher Gesehene“, mit jeder Woche wird die Aussage stärker.
+* **Produktart:** Ein spezieller Wunsch (Marke oder Produkt wie „Kinder Bueno“, „Kerrygold“, „Milka“) passt nicht auf
+  ein Angebot, das eine andere Produktart nennt („Kinder Bueno Eis“, „Kerrygold Cheddar“). Wer „Kinder Bueno Eis“
+  schreibt, bekommt das Eis. Allgemeine Wünsche („Saft“, „Käse“) umfassen ihre Arten weiter (Apfelsaft, Schafskäse).
 * **Allgemein oder speziell:** „Schokolade“ findet passende Schokoladen (auch Vollmilch-, Zartbitterschokolade, keine
   Schokokekse). „M&M's“ oder „Ferrero Rocher“ finden nur genau diesen Artikel. „Handschuhe Aldi“ sucht nur bei Aldi.
   Gesucht wird nur im Artikelnamen, nicht im Kleingedruckten – ungefragt soll nichts Falsches auf die Liste.

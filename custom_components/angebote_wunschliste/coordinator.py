@@ -13,7 +13,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from . import abgleich, cookidoo_quelle, logik, rezepte, rigsteuerung
+from . import abgleich, angebotsdatei, cookidoo_quelle, logik, rezepte, rigsteuerung
 from .wunschliste import Aktion
 from .const import (CONF_ERGAENZEN, CONF_INTERVAL, CONF_MAX, CONF_PREFIX, CONF_SHOPPING, CONF_URL, CONF_WISHLIST,
                     ALTER_PREFIX, CONF_REZEPTLISTEN, CONF_RIG_STECKDOSE, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
@@ -44,6 +44,8 @@ class WunschKoordinator(DataUpdateCoordinator):
         self._rezept_aufgabe = None  # Laden der Rezepte im Hintergrund (Merkliste: einige hundert Rezepte)
         self._rezept_fehler = None
         self._preise = {}  # preisliste.csv vom Pi (Richtpreise für Gesamtkosten); bleibt bei Abruffehlern
+        self._verlauf = None  # frühere Angebote (angebote.csv vom Pi) für „*“ vor Bestpreisen
+        self._verlauf_zeit = 0
         self.store_rig = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.rig")  # Steckdose von uns eingeschaltet?
         self.rig = {}  # letzter Stand für den Sensor „Rig“
         self._wb = None
@@ -70,9 +72,9 @@ class WunschKoordinator(DataUpdateCoordinator):
         alle, aktuell = logik.angebote_lesen(raw, heute)
         regeln = {"praefix": einst.get(CONF_PREFIX, DEFAULT_PREFIX), "max_vorschlaege": int(einst.get(CONF_MAX, DEFAULT_MAX))}
         offen = {e["uid"]: e for e in einkauf}
-        preise = self._preise
+        verlauf = self._verlauf
         e_aktionen, e_neu, e_uebersicht, originale = logik.einkauf_planen(
-            offen, alle, aktuell, gedaechtnis_einkauf, gedaechtnis, regeln, heute, self._wb, preise)
+            offen, alle, aktuell, gedaechtnis_einkauf, gedaechtnis, regeln, heute, self._wb, verlauf)
         if not einst.get(CONF_ERGAENZEN, DEFAULT_ERGAENZEN):
             # ausgeschaltet: nur eigene, unveränderte Ergänzungen zurücknehmen („Butter / Kerrygold …“ -> „Butter“)
             e_aktionen = [Aktion("ergaenzen", "", text=z["original"], alt=offen[u]["summary"], uid=u)
@@ -83,9 +85,9 @@ class WunschKoordinator(DataUpdateCoordinator):
         if zutaten is not None and einst.get(CONF_ERGAENZEN, DEFAULT_ERGAENZEN):
             z_aktionen, z_neu, z_uebersicht = logik.zutaten_planen(
                 zutaten, {e["uid"]: e for e in einkauf_alle or einkauf}, originale, gedaechtnis_zutaten or {}, alle, aktuell,
-                regeln, heute, self._wb, preise)
+                regeln, heute, self._wb, verlauf)
         aktionen, neu, uebersicht = logik.planen(wuensche, offen, alle, aktuell, gedaechtnis, regeln, heute, self._wb, originale,
-                                                 preise)
+                                                 verlauf)
         self._aktuell = aktuell
         return (len(alle), len(aktuell), aktionen + e_aktionen + z_aktionen, neu, uebersicht, e_neu, e_uebersicht, z_neu,
                 z_uebersicht)
@@ -115,6 +117,15 @@ class WunschKoordinator(DataUpdateCoordinator):
             self._preise = await self.hass.async_add_executor_job(rezepte.preisliste_lesen, roh)
         except Exception as exc:  # noqa: BLE001 – ohne Preisliste fehlen nur Sternchen und Gesamtkosten
             _LOGGER.debug("Preisliste nicht abrufbar: %s", exc)
+        if time.time() - self._verlauf_zeit > 6 * 3600:  # Angebotsdatenbank des Pi höchstens alle 6 Stunden holen
+            try:
+                roh = await csv_holen(self.hass, einst[CONF_URL].rsplit("/", 1)[0] + "/angebote.csv")
+                alte = await self.hass.async_add_executor_job(angebotsdatei.aus_bytes, roh, "angebote.csv")
+                self._verlauf = logik.Verlauf(alte)
+                self._verlauf_zeit = time.time()
+            except Exception as exc:  # noqa: BLE001 – ohne Verlauf fehlen nur die Sternchen; in 30 Minuten noch einmal
+                _LOGGER.debug("Angebotsdatenbank nicht abrufbar: %s", exc)
+                self._verlauf_zeit = time.time() - 6 * 3600 + 1800
         gedaechtnis = await self.store.async_load() or {}
         gedaechtnis_einkauf = await self.store_einkauf.async_load() or {}
         gedaechtnis_zutaten = await self.store_zutaten.async_load() or {}
@@ -202,7 +213,8 @@ class WunschKoordinator(DataUpdateCoordinator):
         vorrat = rezepte.vorrat_lesen(einst.get(CONF_VORRAT, DEFAULT_VORRAT))
         preise = self._preise  # im Abgleich eben geholt
         vorschlaege = await self.hass.async_add_executor_job(
-            lambda: rezepte.bewerten(liste, self._aktuell, heute, self._wb, vorrat=vorrat, preise=preise))
+            lambda: rezepte.bewerten(liste, self._aktuell, heute, self._wb, vorrat=vorrat, preise=preise,
+                                     verlauf=self._verlauf))
         return {"rezepte": vorschlaege, "rezepte_gesamt": len(liste), "rezepte_fehler": self._rezept_fehler,
                 "rezepte_laden": laedt}
 

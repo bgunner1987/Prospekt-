@@ -54,9 +54,11 @@ async def wuensche(hass, *texte):
         await hass.services.async_call(TODO, "add_item", {"entity_id": "todo.wunschliste", "item": t}, blocking=True)
 
 
-async def einrichten(hass, aioclient_mock, csv=CSV):
+async def einrichten(hass, aioclient_mock, csv=CSV, weitere=None):
     aioclient_mock.clear_requests()
     aioclient_mock.get(URL, content=csv)
+    for adresse, inhalt in (weitere or {}).items():
+        aioclient_mock.get(adresse, content=inhalt)
     r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     assert r["type"] is FlowResultType.FORM
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {
@@ -318,3 +320,15 @@ async def test_old_prefix_is_switched_to_w(hass, aioclient_mock):
     await hass.async_block_till_done()
     liste = await eintraege(hass, "todo.einkaufsliste")
     assert "W: M&M's / Peanut Penny 1,99" in liste and not any(t.startswith("Wunsch:") for t in liste)
+
+
+async def test_best_price_star_from_offer_history(hass, aioclient_mock):
+    import datetime as dt
+    await listen(hass)
+    await wuensche(hass, "M&M's")
+    alt = (HEUTE - dt.timedelta(days=14)).isoformat()
+    verlauf = ("woche;haendler;artikel;variante;menge;preis_eur;app_preis_eur;streichpreis_eur;grundpreis_eur;"
+               "grundpreis_einheit;gueltig_von;gueltig_bis;status;quelle;prospekt_seite;quelle_url\n"
+               f"2026-KW48;LIDL;M&M'S Peanut;;;2,29;;;;;{alt};{alt};bestaetigt;prospekt_pdf;1;\n").encode("utf-8-sig")
+    await einrichten(hass, aioclient_mock, weitere={URL.rsplit("/", 1)[0] + "/angebote.csv": verlauf})
+    assert "W: M&M's / *Peanut Penny 1,99" in await eintraege(hass, "todo.einkaufsliste")

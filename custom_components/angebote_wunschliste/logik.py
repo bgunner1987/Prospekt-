@@ -12,6 +12,7 @@ Regeln (aus der Einkaufsliste 0.2.0 übernommen, siehe wunschliste.py und abglei
 """
 from __future__ import annotations
 
+import datetime
 import re
 
 from . import abgleich, angebotsdatei, listeneintrag, wunschliste
@@ -37,23 +38,54 @@ def haendler_index(angebote):
     return index
 
 
-MIN_WOCHEN_BESTPREIS = 3  # erst mit so vielen Wochen Verlauf ist „günstigster Preis“ eine Aussage
+def _woche(datum):
+    return tuple(datum.isocalendar()[:2]) if datum else None
 
 
-def ist_bestpreis(angebot, begriff, preise):
-    """Grundpreis (App-Preis eingerechnet) höchstens so hoch wie der günstigste der Vorwochen (preisliste.csv vom Pi,
-    nur Artikel, die genau das Produkt sind) – und den Begriff gab es schon in MIN_WOCHEN_BESTPREIS Wochen."""
-    e = (preise or {}).get(begriff) if begriff else None
-    if not e or not e.get('bestpreis_vorher') or (e.get('wochen_vorher') or 0) < MIN_WOCHEN_BESTPREIS:
+def _je_einheit(a):
+    """Grundpreis in Cent mit App-Preis eingerechnet, oder None."""
+    if not a.grundpreis_cent or not a.grundpreis_einheit:
+        return None
+    return a.grundpreis_cent * min(a.preis_cent, a.app_preis_cent or a.preis_cent) / a.preis_cent
+
+
+class Verlauf:
+    """Frühere Angebote aus der Angebotsdatenbank des Pi (angebote.csv): je Wunsch bzw. Eintrag dieselbe Suche wie für
+    die aktuellen Angebote, Ergebnis je Suchtext zwischengespeichert."""
+
+    def __init__(self, angebote):
+        self.angebote = [a for a in angebote if a.gueltig_von]
+        self._text, self._suchen = {}, {}
+
+    def frueher(self, suche, wb):
+        if suche.schluessel not in self._suchen:
+            self._suchen[suche.schluessel] = [t.angebot for t in abgleich.treffer_finden(suche, self.angebote, wb, self._text)
+                                              if t.staerke >= 2]
+        return self._suchen[suche.schluessel]
+
+
+def ist_bestpreis(angebot, frueher):
+    """„*“: So günstig wie in keiner früheren Woche für genau diesen Wunsch/Eintrag (seit Beginn der Datenbank).
+    Verglichen wird der Grundpreis (€/kg, €/l, App-Preis eingerechnet); haben weder das Angebot noch die früheren einen
+    Grundpreis, der Preis. Ohne frühere Angebote kein Stern."""
+    if angebot is None:
         return False
-    if angebot is None or not angebot.grundpreis_cent or angebot.grundpreis_einheit != e.get('einheit'):
+    woche = _woche(angebot.gueltig_von) or _woche(datetime.date.today())
+    vorher = [a for a in frueher if _woche(a.gueltig_von) < woche]
+    if not vorher:
         return False
+    eigen = _je_einheit(angebot)
+    if eigen is not None:
+        vgl = [_je_einheit(a) for a in vorher if a.grundpreis_einheit == angebot.grundpreis_einheit and _je_einheit(a)]
+        return bool(vgl) and eigen <= min(vgl)
+    if any(_je_einheit(a) for a in vorher):
+        return False  # nicht vergleichbar (verschiedene Packungen)
     preis = min(angebot.preis_cent, angebot.app_preis_cent or angebot.preis_cent)
-    return angebot.grundpreis_cent * preis / angebot.preis_cent <= e['bestpreis_vorher']
+    return preis <= min(min(a.preis_cent, a.app_preis_cent or a.preis_cent) for a in vorher)
 
 
-def wunsch_treffer(text, angebote, wb, heute, cache, index, preise=None):
-    """(suche, vorschläge) für einen Wunsch – nur starke Treffer (im Artikelnamen). Mit preise: Bestpreise markiert."""
+def wunsch_treffer(text, angebote, wb, heute, cache, index, verlauf=None):
+    """(suche, vorschläge) für einen Wunsch – nur starke Treffer (im Artikelnamen). Mit verlauf: Bestpreise markiert."""
     such_text, haendler = abgleich.haendler_aus_eintrag(text, set(index))
     if haendler:
         erlaubt = set().union(*(index[h] for h in haendler))
@@ -61,14 +93,15 @@ def wunsch_treffer(text, angebote, wb, heute, cache, index, preise=None):
     suche = abgleich.suche_bauen(such_text, wb)
     treffer = [t for t in abgleich.treffer_finden(suche, angebote, wb, cache) if t.staerke >= 2]
     vorschlaege = abgleich.auswaehlen(suche, treffer, None, 5, heute)
-    if preise and suche.begriff:
+    if verlauf is not None and vorschlaege:
         je = {t.angebot.schluessel: t.angebot for t in treffer}
+        frueher = verlauf.frueher(suche, wb)
         for v in vorschlaege:
-            v.bestpreis = ist_bestpreis(je.get(v.angebot_schluessel), suche.begriff, preise)
+            v.bestpreis = ist_bestpreis(je.get(v.angebot_schluessel), frueher)
     return suche, vorschlaege
 
 
-def planen(wuensche, einkauf_offen, alle, aktuell, gedaechtnis, einst, heute, wb=None, originale=None, preise=None):
+def planen(wuensche, einkauf_offen, alle, aktuell, gedaechtnis, einst, heute, wb=None, originale=None, verlauf=None):
     """Liefert (aktionen, neues_gedaechtnis, übersicht) wie wunschliste.planen.
 
     wuensche:      offene Einträge der Wunschliste [{'uid', 'summary', ...}]
@@ -78,7 +111,7 @@ def planen(wuensche, einkauf_offen, alle, aktuell, gedaechtnis, einst, heute, wb
     wb = wb or abgleich.Woerterbuch.laden()
     index = haendler_index(aktuell)
     cache = {}
-    treffer_je = {w['uid']: wunsch_treffer(w['summary'], aktuell, wb, heute, cache, index, preise) for w in wuensche}
+    treffer_je = {w['uid']: wunsch_treffer(w['summary'], aktuell, wb, heute, cache, index, verlauf) for w in wuensche}
     praefix = einst.get('praefix', 'W: ')
     originale = originale or {}
     normale = {abgleich.suche_bauen(abgleich.bereinigen(originale.get(e['uid'], e['summary'])), wb).schluessel
@@ -91,7 +124,7 @@ def haendler_namen(angebote):
     return {abgleich.haendler_name(a.haendler, None) for a in angebote} | set(abgleich.HAENDLER_NAMEN.values())
 
 
-def einkauf_planen(einkauf_offen, alle, aktuell, gedaechtnis, wunsch_gedaechtnis, einst, heute, wb=None, preise=None):
+def einkauf_planen(einkauf_offen, alle, aktuell, gedaechtnis, wunsch_gedaechtnis, einst, heute, wb=None, verlauf=None):
     """Normale Einträge der Einkaufsliste mit Angeboten ergänzen: „Butter“ -> „Butter / Kerrygold Penny 2,22“
     (Einkaufsliste 0.2.0). Angebot vorbei: wieder „Butter“. Von Hand geändert: der neue Text gilt als Eintrag.
     Wunsch-Einträge („Wunsch: …“) bleiben außen vor. Text nach einem Komma ist eine Notiz, keine Suchbedingung
@@ -113,7 +146,7 @@ def einkauf_planen(einkauf_offen, alle, aktuell, gedaechtnis, wunsch_gedaechtnis
         original = listeneintrag.ursprung(summary, uid, gedaechtnis, trenner, namen, zwischen)
         originale[uid] = original
         such_text = re.split(r',(?!\d)', original)[0].strip() or original
-        _, vorschlaege = wunsch_treffer(such_text, aktuell, wb, heute, cache, index, preise)
+        _, vorschlaege = wunsch_treffer(such_text, aktuell, wb, heute, cache, index, verlauf)
         zusatz = abgleich.zusatztext(vorschlaege[:anzahl], heute, zwischen, ANZEIGE['max_zeichen'], ANZEIGE['app_preis'])
         nachher = listeneintrag.neuer_text(original, zusatz, trenner)
         if nachher != summary:
@@ -126,7 +159,7 @@ def einkauf_planen(einkauf_offen, alle, aktuell, gedaechtnis, wunsch_gedaechtnis
     return aktionen, neu, uebersicht, originale
 
 
-def zutaten_planen(zutaten, einkauf_alle, originale, gedaechtnis, alle, aktuell, einst, heute, wb=None, preise=None):
+def zutaten_planen(zutaten, einkauf_alle, originale, gedaechtnis, alle, aktuell, einst, heute, wb=None, verlauf=None):
     """Rezeptzutaten (Cookidoo-Zutatenliste: nur abhaken möglich) im Angebot in die Einkaufsliste holen (0.4.0).
 
     Offene Zutat mit Angebot -> „Butter, 250 g / Kerrygold Penny 2,22“ in die Einkaufsliste (dort umbenennbar) und die
@@ -174,7 +207,7 @@ def zutaten_planen(zutaten, einkauf_alle, originale, gedaechtnis, alle, aktuell,
             continue
         if not offen or not name:
             continue
-        _, vorschlaege = wunsch_treffer(name, aktuell, wb, heute, cache, index, preise)
+        _, vorschlaege = wunsch_treffer(name, aktuell, wb, heute, cache, index, verlauf)
         if not vorschlaege:
             continue
         menge = (z.get('description') or '').strip()

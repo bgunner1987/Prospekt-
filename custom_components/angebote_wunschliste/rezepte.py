@@ -110,7 +110,7 @@ def richtpreis(name, menge, preise, wb):
     return round(cent * m[0]), f"Prospektpreis ({eintrag.get('anzahl') or '?'} Angebote)"
 
 
-def bewerten(rezepte, aktuell, heute, wb=None, anzahl=ANZAHL, vorrat=None, preise=None):
+def bewerten(rezepte, aktuell, heute, wb=None, anzahl=ANZAHL, vorrat=None, preise=None, verlauf=None):
     """rezepte: [{'id', 'name', 'link', 'portionen', 'zeit', 'zutaten': [{'name', 'menge'}]}]
     Liefert die Rezepte mit Angebotszutaten, bestes zuerst: meiste Zutaten im Angebot, dann größter Anteil, dann
     größte Ersparnis. Je Rezept: 'summe' (an der Kasse: ganze Packungen) und 'anteilig' (nur die Rezeptmenge, über
@@ -130,7 +130,7 @@ def bewerten(rezepte, aktuell, heute, wb=None, anzahl=ANZAHL, vorrat=None, preis
                 continue
             n += 1
             if name not in merk:
-                merk[name] = logik.wunsch_treffer(name, aktuell, wb, heute, cache, index, preise)[1]
+                merk[name] = logik.wunsch_treffer(name, aktuell, wb, heute, cache, index, verlauf)[1]
             vorschlaege = merk[name]
             if not vorschlaege:
                 ohne.append(name)
