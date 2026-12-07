@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "hinweis": "Begriffe für den Abgleich Einkaufsliste <-> Prospekt. 'woerter' = gleichbedeutend (Klopapier = Toilettenpapier); 'unterarten' = speziellere Artikel, die zum Oberbegriff passen, aber nicht umgekehrt (Nudeln -> Spaghetti, nicht Spaghetti -> Penne); 'nicht' = ähnlich lautende andere Produkte (* = beliebige Zeichen). Zusammengesetzte Wörter mit dem Begriff am Ende passen automatisch (Süßrahmbutter, Rinderhack). Groß-/Kleinschreibung und Umlaute sind egal. Eigene Ergänzungen gehören in zustand/begriffe-eigene.json (gleiches Format).",
+  "hinweis": "Begriffe für den Abgleich Einkaufsliste <-> Prospekt. 'woerter' = gleichbedeutend (Klopapier = Toilettenpapier); 'unterarten' = speziellere Artikel, die zum Oberbegriff passen, aber nicht umgekehrt (Nudeln -> Spaghetti, nicht Spaghetti -> Penne); 'nicht' = ähnlich lautende andere Produkte (* = beliebige Zeichen). Zusammengesetzte Wörter mit dem Begriff am Ende passen automatisch (Süßrahmbutter, Rinderhack). Groß-/Kleinschreibung und Umlaute sind egal. Eigene Ergänzungen gehören in zustand/begriffe-eigene.json (gleiches Format). 'abteilung' = Gang im Supermarkt für die Sortierung der Einkaufsliste (obst_gemuese, backwaren, kuehlregal, fleisch_fisch, vorrat, backen_wuerzen, fruehstueck, suesses, getraenke, tiefkuehl, drogerie_haushalt, sonstiges).",
   "ignorieren": [
     "*preis",
     "*preise",
@@ -16,6 +16,7 @@
   "begriffe": [
     {
       "name": "Butter",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Butter",
         "Markenbutter",
@@ -45,6 +46,7 @@
     },
     {
       "name": "Milch",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Milch",
         "Kuhmilch"
@@ -87,12 +89,14 @@
     },
     {
       "name": "Buttermilch",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Buttermilch"
       ]
     },
     {
       "name": "Hafermilch",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Hafermilch",
         "Haferdrink",
@@ -102,6 +106,7 @@
     },
     {
       "name": "Sahne",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Sahne",
         "Schlagsahne",
@@ -133,6 +138,7 @@
     },
     {
       "name": "Saure Sahne",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Saure Sahne",
         "Sauerrahm",
@@ -142,6 +148,7 @@
     },
     {
       "name": "Crème fraîche",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Crème fraîche",
         "Creme fraiche",
@@ -151,6 +158,7 @@
     },
     {
       "name": "Joghurt",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Joghurt",
         "Jogurt",
@@ -171,6 +179,7 @@
     },
     {
       "name": "Quark",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Quark",
         "Speisequark"
@@ -184,12 +193,14 @@
     },
     {
       "name": "Skyr",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Skyr"
       ]
     },
     {
       "name": "Käse",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Käse",
         "Schnittkäse"
@@ -227,6 +238,7 @@
     },
     {
       "name": "Ofenkäse",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Ofenkäse",
         "Backkäse",
@@ -242,6 +254,7 @@
     },
     {
       "name": "Frischkäse",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Frischkäse",
         "Philadelphia",
@@ -253,6 +266,7 @@
     },
     {
       "name": "Mozzarella",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Mozzarella",
         "Büffelmozzarella"
@@ -260,6 +274,7 @@
     },
     {
       "name": "Parmesan",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Parmesan",
         "Parmigiano",
@@ -269,6 +284,7 @@
     },
     {
       "name": "Feta",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Feta",
         "Hirtenkäse",
@@ -279,6 +295,7 @@
     },
     {
       "name": "Hüttenkäse",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Hüttenkäse",
         "Körniger Frischkäse",
@@ -287,6 +304,7 @@
     },
     {
       "name": "Eier",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Eier",
         "Ei",
@@ -323,6 +341,7 @@
     },
     {
       "name": "Margarine",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Margarine",
         "Pflanzenmargarine",
@@ -338,6 +357,7 @@
     },
     {
       "name": "Hefe",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Hefe",
         "Frischhefe",
@@ -352,6 +372,7 @@
     },
     {
       "name": "Hackfleisch",
+      "abteilung": "fleisch_fisch",
       "woerter": [
         "Hackfleisch",
         "Hack",
@@ -368,6 +389,7 @@
     },
     {
       "name": "Mett",
+      "abteilung": "fleisch_fisch",
       "woerter": [
         "Mett",
         "Hackepeter",
@@ -378,6 +400,7 @@
     },
     {
       "name": "Hähnchen",
+      "abteilung": "fleisch_fisch",
       "woerter": [
         "Hähnchen",
         "Hühnchen",
@@ -408,6 +431,7 @@
     },
     {
       "name": "Pute",
+      "abteilung": "fleisch_fisch",
       "woerter": [
         "Pute",
         "Truthahn",
@@ -428,6 +452,7 @@
     },
     {
       "name": "Schnitzel",
+      "abteilung": "fleisch_fisch",
       "woerter": [
         "Schnitzel"
       ],
@@ -443,6 +468,7 @@
     },
     {
       "name": "Steak",
+      "abteilung": "fleisch_fisch",
       "woerter": [
         "Steak",
         "Steaks"
@@ -460,6 +486,7 @@
     },
     {
       "name": "Gulasch",
+      "abteilung": "fleisch_fisch",
       "woerter": [
         "Gulasch"
       ],
@@ -475,6 +502,7 @@
     },
     {
       "name": "Bratwurst",
+      "abteilung": "fleisch_fisch",
       "woerter": [
         "Bratwurst",
         "Bratwürste",
@@ -489,6 +517,7 @@
     },
     {
       "name": "Würstchen",
+      "abteilung": "fleisch_fisch",
       "woerter": [
         "Würstchen",
         "Würstel",
@@ -512,6 +541,7 @@
     },
     {
       "name": "Salami",
+      "abteilung": "fleisch_fisch",
       "woerter": [
         "Salami"
       ],
@@ -524,6 +554,7 @@
     },
     {
       "name": "Schinken",
+      "abteilung": "fleisch_fisch",
       "woerter": [
         "Schinken"
       ],
@@ -548,6 +579,7 @@
     },
     {
       "name": "Aufschnitt",
+      "abteilung": "fleisch_fisch",
       "woerter": [
         "Aufschnitt",
         "Wurstaufschnitt",
@@ -565,6 +597,7 @@
     },
     {
       "name": "Speck",
+      "abteilung": "fleisch_fisch",
       "woerter": [
         "Speck",
         "Bacon",
@@ -584,6 +617,7 @@
     },
     {
       "name": "Leberwurst",
+      "abteilung": "fleisch_fisch",
       "woerter": [
         "Leberwurst",
         "Leberpastete"
@@ -594,6 +628,7 @@
     },
     {
       "name": "Lachs",
+      "abteilung": "fleisch_fisch",
       "woerter": [
         "Lachs",
         "Salm"
@@ -613,6 +648,7 @@
     },
     {
       "name": "Thunfisch",
+      "abteilung": "vorrat",
       "woerter": [
         "Thunfisch",
         "Thun"
@@ -624,12 +660,14 @@
     },
     {
       "name": "Fischstäbchen",
+      "abteilung": "tiefkuehl",
       "woerter": [
         "Fischstäbchen"
       ]
     },
     {
       "name": "Garnelen",
+      "abteilung": "fleisch_fisch",
       "woerter": [
         "Garnelen",
         "Shrimps",
@@ -641,6 +679,7 @@
     },
     {
       "name": "Tofu",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Tofu"
       ],
@@ -651,6 +690,7 @@
     },
     {
       "name": "Kartoffeln",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Kartoffeln",
         "Kartoffel",
@@ -682,6 +722,7 @@
     },
     {
       "name": "Zwiebeln",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Zwiebeln",
         "Zwiebel",
@@ -705,6 +746,7 @@
     },
     {
       "name": "Knoblauch",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Knoblauch"
       ],
@@ -717,6 +759,7 @@
     },
     {
       "name": "Tomaten",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Tomaten",
         "Tomate",
@@ -748,6 +791,7 @@
     },
     {
       "name": "Passierte Tomaten",
+      "abteilung": "vorrat",
       "woerter": [
         "Passierte Tomaten",
         "Passata",
@@ -761,12 +805,14 @@
     },
     {
       "name": "Tomatenmark",
+      "abteilung": "vorrat",
       "woerter": [
         "Tomatenmark"
       ]
     },
     {
       "name": "Gurke",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Gurke",
         "Gurken",
@@ -789,6 +835,7 @@
     },
     {
       "name": "Gewürzgurken",
+      "abteilung": "vorrat",
       "woerter": [
         "Gewürzgurken",
         "Essiggurken",
@@ -799,6 +846,7 @@
     },
     {
       "name": "Paprika",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Paprika",
         "Paprikaschoten",
@@ -821,6 +869,7 @@
     },
     {
       "name": "Möhren",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Möhren",
         "Möhre",
@@ -841,6 +890,7 @@
     },
     {
       "name": "Salat",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Salat",
         "Blattsalat",
@@ -891,6 +941,7 @@
     },
     {
       "name": "Brokkoli",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Brokkoli",
         "Broccoli"
@@ -898,6 +949,7 @@
     },
     {
       "name": "Blumenkohl",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Blumenkohl",
         "Karfiol"
@@ -905,6 +957,7 @@
     },
     {
       "name": "Zucchini",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Zucchini",
         "Zucchetti"
@@ -912,6 +965,7 @@
     },
     {
       "name": "Champignons",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Champignons",
         "Champignon",
@@ -932,6 +986,7 @@
     },
     {
       "name": "Lauch",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Lauch",
         "Porree"
@@ -945,6 +1000,7 @@
     },
     {
       "name": "Spinat",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Spinat",
         "Blattspinat"
@@ -956,12 +1012,14 @@
     },
     {
       "name": "Kohlrabi",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Kohlrabi"
       ]
     },
     {
       "name": "Avocado",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Avocado",
         "Avocados"
@@ -969,6 +1027,7 @@
     },
     {
       "name": "Mais",
+      "abteilung": "vorrat",
       "woerter": [
         "Mais",
         "Gemüsemais",
@@ -987,6 +1046,7 @@
     },
     {
       "name": "Äpfel",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Äpfel",
         "Apfel",
@@ -1027,6 +1087,7 @@
     },
     {
       "name": "Bananen",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Bananen",
         "Banane"
@@ -1039,6 +1100,7 @@
     },
     {
       "name": "Zitronen",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Zitronen",
         "Zitrone"
@@ -1055,6 +1117,7 @@
     },
     {
       "name": "Limetten",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Limetten",
         "Limette"
@@ -1062,6 +1125,7 @@
     },
     {
       "name": "Orangen",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Orangen",
         "Orange",
@@ -1082,6 +1146,7 @@
     },
     {
       "name": "Mandarinen",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Mandarinen",
         "Mandarine",
@@ -1096,6 +1161,7 @@
     },
     {
       "name": "Weintrauben",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Weintrauben",
         "Trauben",
@@ -1114,6 +1180,7 @@
     },
     {
       "name": "Erdbeeren",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Erdbeeren",
         "Erdbeere"
@@ -1127,6 +1194,7 @@
     },
     {
       "name": "Heidelbeeren",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Heidelbeeren",
         "Blaubeeren",
@@ -1135,6 +1203,7 @@
     },
     {
       "name": "Birnen",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Birnen",
         "Birne",
@@ -1149,6 +1218,7 @@
     },
     {
       "name": "Kiwi",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Kiwi",
         "Kiwis"
@@ -1156,6 +1226,7 @@
     },
     {
       "name": "Ananas",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Ananas"
       ],
@@ -1165,6 +1236,7 @@
     },
     {
       "name": "Nudeln",
+      "abteilung": "vorrat",
       "woerter": [
         "Nudeln",
         "Pasta",
@@ -1209,6 +1281,7 @@
     },
     {
       "name": "Reis",
+      "abteilung": "vorrat",
       "woerter": [
         "Reis"
       ],
@@ -1243,6 +1316,7 @@
     },
     {
       "name": "Mehl",
+      "abteilung": "backen_wuerzen",
       "woerter": [
         "Mehl",
         "Weizenmehl",
@@ -1264,6 +1338,7 @@
     },
     {
       "name": "Zucker",
+      "abteilung": "backen_wuerzen",
       "woerter": [
         "Zucker",
         "Haushaltszucker",
@@ -1292,6 +1367,7 @@
     },
     {
       "name": "Salz",
+      "abteilung": "backen_wuerzen",
       "woerter": [
         "Salz",
         "Speisesalz",
@@ -1315,6 +1391,7 @@
     },
     {
       "name": "Pfeffer",
+      "abteilung": "backen_wuerzen",
       "woerter": [
         "Pfeffer",
         "Pfeffer schwarz",
@@ -1335,6 +1412,7 @@
     },
     {
       "name": "Brot",
+      "abteilung": "backwaren",
       "woerter": [
         "Brot",
         "Brote"
@@ -1376,6 +1454,7 @@
     },
     {
       "name": "Toastbrot",
+      "abteilung": "backwaren",
       "woerter": [
         "Toastbrot",
         "Toast",
@@ -1390,6 +1469,7 @@
     },
     {
       "name": "Brötchen",
+      "abteilung": "backwaren",
       "woerter": [
         "Brötchen",
         "Semmeln",
@@ -1411,6 +1491,7 @@
     },
     {
       "name": "Knäckebrot",
+      "abteilung": "backwaren",
       "woerter": [
         "Knäckebrot",
         "Knäcke"
@@ -1418,6 +1499,7 @@
     },
     {
       "name": "Haferflocken",
+      "abteilung": "fruehstueck",
       "woerter": [
         "Haferflocken",
         "Hafer Flocken",
@@ -1430,6 +1512,7 @@
     },
     {
       "name": "Müsli",
+      "abteilung": "fruehstueck",
       "woerter": [
         "Müsli",
         "Muesli",
@@ -1447,6 +1530,7 @@
     },
     {
       "name": "Cornflakes",
+      "abteilung": "fruehstueck",
       "woerter": [
         "Cornflakes",
         "Frühstücksflocken",
@@ -1461,6 +1545,7 @@
     },
     {
       "name": "Honig",
+      "abteilung": "fruehstueck",
       "woerter": [
         "Honig",
         "Blütenhonig",
@@ -1479,6 +1564,7 @@
     },
     {
       "name": "Marmelade",
+      "abteilung": "fruehstueck",
       "woerter": [
         "Marmelade",
         "Konfitüre",
@@ -1500,6 +1586,7 @@
     },
     {
       "name": "Nuss-Nougat-Creme",
+      "abteilung": "fruehstueck",
       "woerter": [
         "Nuss-Nougat-Creme",
         "Nussnougatcreme",
@@ -1512,6 +1599,7 @@
     },
     {
       "name": "Erdnussbutter",
+      "abteilung": "fruehstueck",
       "woerter": [
         "Erdnussbutter",
         "Erdnusscreme",
@@ -1521,6 +1609,7 @@
     },
     {
       "name": "Öl",
+      "abteilung": "backen_wuerzen",
       "woerter": [
         "Öl",
         "Speiseöl",
@@ -1568,6 +1657,7 @@
     },
     {
       "name": "Olivenöl",
+      "abteilung": "backen_wuerzen",
       "woerter": [
         "Olivenöl",
         "Natives Olivenöl",
@@ -1576,6 +1666,7 @@
     },
     {
       "name": "Essig",
+      "abteilung": "backen_wuerzen",
       "woerter": [
         "Essig",
         "Essigessenz",
@@ -1604,6 +1695,7 @@
     },
     {
       "name": "Ketchup",
+      "abteilung": "vorrat",
       "woerter": [
         "Ketchup",
         "Tomatenketchup",
@@ -1614,6 +1706,7 @@
     },
     {
       "name": "Senf",
+      "abteilung": "vorrat",
       "woerter": [
         "Senf",
         "Mostrich",
@@ -1631,6 +1724,7 @@
     },
     {
       "name": "Mayonnaise",
+      "abteilung": "vorrat",
       "woerter": [
         "Mayonnaise",
         "Mayo",
@@ -1645,6 +1739,7 @@
     },
     {
       "name": "Brühe",
+      "abteilung": "vorrat",
       "woerter": [
         "Brühe",
         "Bouillon",
@@ -1661,6 +1756,7 @@
     },
     {
       "name": "Kaffee",
+      "abteilung": "fruehstueck",
       "woerter": [
         "Kaffee",
         "Röstkaffee",
@@ -1700,6 +1796,7 @@
     },
     {
       "name": "Tee",
+      "abteilung": "fruehstueck",
       "woerter": [
         "Tee",
         "Teebeutel"
@@ -1740,6 +1837,7 @@
     },
     {
       "name": "Kakao",
+      "abteilung": "fruehstueck",
       "woerter": [
         "Kakao",
         "Kakaopulver",
@@ -1756,6 +1854,7 @@
     },
     {
       "name": "Wasser",
+      "abteilung": "getraenke",
       "woerter": [
         "Wasser",
         "Mineralwasser",
@@ -1804,6 +1903,7 @@
     },
     {
       "name": "Saft",
+      "abteilung": "getraenke",
       "woerter": [
         "Saft",
         "Fruchtsaft",
@@ -1835,6 +1935,7 @@
     },
     {
       "name": "Apfelsaft",
+      "abteilung": "getraenke",
       "woerter": [
         "Apfelsaft",
         "Apfeldirektsaft",
@@ -1843,6 +1944,7 @@
     },
     {
       "name": "Orangensaft",
+      "abteilung": "getraenke",
       "woerter": [
         "Orangensaft",
         "O-Saft",
@@ -1853,6 +1955,7 @@
     },
     {
       "name": "Cola",
+      "abteilung": "getraenke",
       "woerter": [
         "Cola",
         "Coca-Cola",
@@ -1873,6 +1976,7 @@
     },
     {
       "name": "Limonade",
+      "abteilung": "getraenke",
       "woerter": [
         "Limonade",
         "Limo",
@@ -1896,6 +2000,7 @@
     },
     {
       "name": "Bier",
+      "abteilung": "getraenke",
       "woerter": [
         "Bier"
       ],
@@ -1953,6 +2058,7 @@
     },
     {
       "name": "Wein",
+      "abteilung": "getraenke",
       "woerter": [
         "Wein"
       ],
@@ -2010,6 +2116,7 @@
     },
     {
       "name": "Sekt",
+      "abteilung": "getraenke",
       "woerter": [
         "Sekt",
         "Schaumwein",
@@ -2036,6 +2143,7 @@
     },
     {
       "name": "Schokolade",
+      "abteilung": "suesses",
       "woerter": [
         "Schokolade",
         "Tafelschokolade",
@@ -2069,6 +2177,7 @@
     },
     {
       "name": "Chips",
+      "abteilung": "suesses",
       "woerter": [
         "Chips",
         "Kartoffelchips",
@@ -2100,6 +2209,7 @@
     },
     {
       "name": "Kekse",
+      "abteilung": "suesses",
       "woerter": [
         "Kekse",
         "Keks",
@@ -2152,6 +2262,7 @@
     },
     {
       "name": "Gummibärchen",
+      "abteilung": "suesses",
       "woerter": [
         "Gummibärchen",
         "Gummibären",
@@ -2169,6 +2280,7 @@
     },
     {
       "name": "Eis",
+      "abteilung": "tiefkuehl",
       "woerter": [
         "Eis",
         "Speiseeis",
@@ -2257,6 +2369,7 @@
     },
     {
       "name": "Pizza",
+      "abteilung": "tiefkuehl",
       "woerter": [
         "Pizza",
         "Tiefkühlpizza",
@@ -2298,6 +2411,7 @@
     },
     {
       "name": "Pommes",
+      "abteilung": "tiefkuehl",
       "woerter": [
         "Pommes",
         "Pommes frites",
@@ -2323,6 +2437,7 @@
     },
     {
       "name": "Toilettenpapier",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Toilettenpapier",
         "Klopapier",
@@ -2359,6 +2474,7 @@
     },
     {
       "name": "Küchenrolle",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Küchenrolle",
         "Küchenrollen",
@@ -2380,6 +2496,7 @@
     },
     {
       "name": "Taschentücher",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Taschentücher",
         "Papiertaschentücher",
@@ -2396,6 +2513,7 @@
     },
     {
       "name": "Feuchttücher",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Feuchttücher",
         "Feuchte Tücher",
@@ -2408,6 +2526,7 @@
     },
     {
       "name": "Spülmittel",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Spülmittel",
         "Handspülmittel",
@@ -2426,6 +2545,7 @@
     },
     {
       "name": "Spülmaschinentabs",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Spülmaschinentabs",
         "Spülmaschinen-Tabs",
@@ -2454,12 +2574,14 @@
     },
     {
       "name": "Klarspüler",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Klarspüler"
       ]
     },
     {
       "name": "Spülmaschinensalz",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Spülmaschinensalz",
         "Regeneriersalz",
@@ -2469,6 +2591,7 @@
     },
     {
       "name": "Waschmittel",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Waschmittel",
         "Vollwaschmittel",
@@ -2510,6 +2633,7 @@
     },
     {
       "name": "Weichspüler",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Weichspüler",
         "Lenor",
@@ -2524,6 +2648,7 @@
     },
     {
       "name": "Müllbeutel",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Müllbeutel",
         "Müllsäcke",
@@ -2547,6 +2672,7 @@
     },
     {
       "name": "Alufolie",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Alufolie",
         "Aluminiumfolie",
@@ -2559,6 +2685,7 @@
     },
     {
       "name": "Frischhaltefolie",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Frischhaltefolie",
         "Klarsichtfolie",
@@ -2567,6 +2694,7 @@
     },
     {
       "name": "Backpapier",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Backpapier",
         "Backtrennpapier",
@@ -2575,6 +2703,7 @@
     },
     {
       "name": "Gefrierbeutel",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Gefrierbeutel",
         "Gefriertüten",
@@ -2586,6 +2715,7 @@
     },
     {
       "name": "Zahnpasta",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Zahnpasta",
         "Zahncreme",
@@ -2609,6 +2739,7 @@
     },
     {
       "name": "Zahnbürste",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Zahnbürste",
         "Zahnbürsten",
@@ -2624,6 +2755,7 @@
     },
     {
       "name": "Duschgel",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Duschgel",
         "Duschbad",
@@ -2671,6 +2803,7 @@
     },
     {
       "name": "Shampoo",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Shampoo",
         "Haarshampoo",
@@ -2698,6 +2831,7 @@
     },
     {
       "name": "Spülung",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Spülung",
         "Haarspülung",
@@ -2714,6 +2848,7 @@
     },
     {
       "name": "Deo",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Deo",
         "Deodorant",
@@ -2741,6 +2876,7 @@
     },
     {
       "name": "Seife",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Seife",
         "Seifen",
@@ -2768,6 +2904,7 @@
     },
     {
       "name": "Windeln",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Windeln",
         "Babywindeln",
@@ -2789,6 +2926,7 @@
     },
     {
       "name": "Rasierklingen",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Rasierklingen",
         "Klingen",
@@ -2812,6 +2950,7 @@
     },
     {
       "name": "Rasierschaum",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Rasierschaum",
         "Rasiergel",
@@ -2820,6 +2959,7 @@
     },
     {
       "name": "Batterien",
+      "abteilung": "sonstiges",
       "woerter": [
         "Batterien",
         "Batterie",
@@ -2849,6 +2989,7 @@
     },
     {
       "name": "Katzenfutter",
+      "abteilung": "sonstiges",
       "woerter": [
         "Katzenfutter",
         "Katzennahrung",
@@ -2879,6 +3020,7 @@
     },
     {
       "name": "Hundefutter",
+      "abteilung": "sonstiges",
       "woerter": [
         "Hundefutter",
         "Hundenahrung",
@@ -2907,6 +3049,7 @@
     },
     {
       "name": "Katzenstreu",
+      "abteilung": "sonstiges",
       "woerter": [
         "Katzenstreu",
         "Klumpstreu",
@@ -2924,6 +3067,7 @@
     },
     {
       "name": "Reiniger",
+      "abteilung": "drogerie_haushalt",
       "woerter": [
         "Reiniger",
         "Allzweckreiniger",
@@ -2973,6 +3117,7 @@
     },
     {
       "name": "Glühbirne",
+      "abteilung": "sonstiges",
       "woerter": [
         "Glühbirne",
         "Glühbirnen",
@@ -2998,6 +3143,7 @@
     },
     {
       "name": "Kerzen",
+      "abteilung": "sonstiges",
       "woerter": [
         "Kerzen",
         "Kerze",
@@ -3021,6 +3167,7 @@
     },
     {
       "name": "Grillkohle",
+      "abteilung": "sonstiges",
       "woerter": [
         "Grillkohle",
         "Holzkohle",
@@ -3037,6 +3184,7 @@
     },
     {
       "name": "Pudding",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Pudding",
         "Dessert",
@@ -3066,6 +3214,7 @@
     },
     {
       "name": "Rotkohl",
+      "abteilung": "vorrat",
       "woerter": [
         "Rotkohl",
         "Rotkraut",
@@ -3075,6 +3224,7 @@
     },
     {
       "name": "Sauerkraut",
+      "abteilung": "vorrat",
       "woerter": [
         "Sauerkraut",
         "Weinsauerkraut"
@@ -3082,6 +3232,7 @@
     },
     {
       "name": "Nüsse",
+      "abteilung": "suesses",
       "woerter": [
         "Nüsse",
         "Nusskerne",
@@ -3115,6 +3266,7 @@
     },
     {
       "name": "Ingwer",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Ingwer",
         "Ingwerknolle"
@@ -3129,6 +3281,7 @@
     },
     {
       "name": "Sprühsahne",
+      "abteilung": "kuehlregal",
       "woerter": [
         "Sprühsahne",
         "Sahne aus der Dose",
@@ -3137,6 +3290,7 @@
     },
     {
       "name": "Süßkartoffeln",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Süßkartoffeln",
         "Süßkartoffel",
@@ -3145,6 +3299,7 @@
     },
     {
       "name": "Frühlingszwiebeln",
+      "abteilung": "obst_gemuese",
       "woerter": [
         "Frühlingszwiebeln",
         "Frühlingszwiebel",

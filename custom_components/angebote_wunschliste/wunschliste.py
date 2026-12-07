@@ -19,6 +19,7 @@ steht dort, wo und bis wann es den Wunsch gerade gibt.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from . import abgleich, listeneintrag
@@ -40,7 +41,7 @@ def _zeilen(vorschlaege, heute, anzahl=3):
 
 def planen(wuensche, ergebnisse, einkauf_offen, gedaechtnis, einst, heute, aktuelle_schluessel,
            normale_schluessel=(), mit_beschreibung=False, wunsch_beschreibung=False, trenner=' / ', zwischen=' · ',
-           max_zeichen=100, app_preis=True):
+           max_zeichen=100, app_preis=True, nummern=None):
     """Liefert (aktionen, neues_gedaechtnis, uebersicht). Keine HA-Aufrufe; die führt der Aufrufer aus.
 
     wuensche:        offene Einträge der Wunschliste
@@ -73,7 +74,7 @@ def planen(wuensche, ergebnisse, einkauf_offen, gedaechtnis, einst, heute, aktue
         geschrieben = None
         if offen and not doppelt:
             zusatz = abgleich.zusatztext(offen[:anzahl], heute, zwischen, max_zeichen, app_preis)
-            text = listeneintrag.neuer_text(praefix + wunsch, zusatz, trenner)
+            text = listeneintrag.neuer_text((nummern or {}).get(wuid, '') + praefix + wunsch, zusatz, trenner)
             beschreibung = None
             if mit_beschreibung:
                 beschreibung = listeneintrag.neue_beschreibung(None, _zeilen(offen, heute) + ['Von der Wunschliste. Abhaken = erledigt; '
@@ -120,4 +121,4 @@ def ist_wunsch_eintrag(eintrag, gedaechtnis, praefix):
     """Gehört der Einkaufslisten-Eintrag zur Wunschliste? (dann ergänzt der normale Abgleich ihn nicht)"""
     if any(z.get('uid') == eintrag['uid'] for z in gedaechtnis.values()):
         return True
-    return bool(praefix) and eintrag['summary'].startswith(praefix.strip())
+    return bool(praefix) and re.sub(r'^\d{2}\. ', '', eintrag['summary']).startswith(praefix.strip())

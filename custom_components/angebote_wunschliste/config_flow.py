@@ -8,7 +8,12 @@ from homeassistant.helpers import selector
 
 from . import angebotsdatei
 from .const import (CONF_ERGAENZEN, CONF_INTERVAL, CONF_MAX, CONF_PREFIX, CONF_SHOPPING, CONF_URL, CONF_WISHLIST,
-                    CONF_REZEPTLISTEN, CONF_RIG_STECKDOSE, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
+                    CONF_REIHENFOLGE, CONF_REZEPTLISTEN, CONF_RIG_STECKDOSE, CONF_SORTIEREN, DEFAULT_SORTIEREN, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
+
+
+def _reihenfolge_standard():
+    from .logik import REIHENFOLGE_STANDARD
+    return REIHENFOLGE_STANDARD
 
 
 def _schema(werte, rezeptlisten=None):
@@ -27,6 +32,9 @@ def _schema(werte, rezeptlisten=None):
         vol.Required(CONF_SHOPPING, default=werte.get(CONF_SHOPPING, vol.UNDEFINED)): todo,
         vol.Optional(CONF_PREFIX, default=werte.get(CONF_PREFIX, DEFAULT_PREFIX)): str,
         vol.Optional(CONF_ERGAENZEN, default=werte.get(CONF_ERGAENZEN, DEFAULT_ERGAENZEN)): bool,
+        vol.Optional(CONF_SORTIEREN, default=werte.get(CONF_SORTIEREN, DEFAULT_SORTIEREN)): bool,
+        vol.Optional(CONF_REIHENFOLGE, default=werte.get(CONF_REIHENFOLGE) or _reihenfolge_standard()):
+            selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
         vol.Optional(CONF_ZUTATEN, description={"suggested_value": werte.get(CONF_ZUTATEN)}): todo,
         vol.Optional(CONF_RIG_STECKDOSE, description={"suggested_value": werte.get(CONF_RIG_STECKDOSE)}):
             selector.EntitySelector(selector.EntitySelectorConfig(domain="switch")),

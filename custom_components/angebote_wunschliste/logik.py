@@ -101,7 +101,8 @@ def wunsch_treffer(text, angebote, wb, heute, cache, index, verlauf=None):
     return suche, vorschlaege
 
 
-def planen(wuensche, einkauf_offen, alle, aktuell, gedaechtnis, einst, heute, wb=None, originale=None, verlauf=None):
+def planen(wuensche, einkauf_offen, alle, aktuell, gedaechtnis, einst, heute, wb=None, originale=None, verlauf=None,
+           reihenfolge=None):
     """Liefert (aktionen, neues_gedaechtnis, übersicht) wie wunschliste.planen.
 
     wuensche:      offene Einträge der Wunschliste [{'uid', 'summary', ...}]
@@ -116,15 +117,71 @@ def planen(wuensche, einkauf_offen, alle, aktuell, gedaechtnis, einst, heute, wb
     originale = originale or {}
     normale = {abgleich.suche_bauen(abgleich.bereinigen(originale.get(e['uid'], e['summary'])), wb).schluessel
                for e in einkauf_offen.values() if not wunschliste.ist_wunsch_eintrag(e, gedaechtnis, praefix)}
+    je = {a.schluessel: a for a in aktuell}
+    nummern = {uid: nummer(s, wb, [je[v.angebot_schluessel] for v in vs if v.angebot_schluessel in je], reihenfolge)
+               for uid, (s, vs) in treffer_je.items()} if reihenfolge else None
     return wunschliste.planen(wuensche, treffer_je, einkauf_offen, gedaechtnis, einst, heute, {a.schluessel for a in alle},
-                              normale, mit_beschreibung=False, wunsch_beschreibung=False, **ANZEIGE)
+                              normale, mit_beschreibung=False, wunsch_beschreibung=False, nummern=nummern, **ANZEIGE)
+
+
+# Gänge im Supermarkt (Wunsch: Einkaufsliste in der Reihenfolge des Markts). Die Cookidoo-App sortiert „Zusätzliche
+# Einkäufe“ nach Alphabet und Zahlen; deshalb steht die Nummer der Abteilung zweistellig mit Punkt vorn: „03. Butter“.
+# Der Punkt unterscheidet sie von Mengen („10 Eier“).
+ABTEILUNGEN = [('obst_gemuese', 'Obst & Gemüse'), ('backwaren', 'Brot & Backwaren'), ('kuehlregal', 'Kühlregal'),
+               ('fleisch_fisch', 'Fleisch, Wurst & Fisch'), ('vorrat', 'Nudeln, Reis & Konserven'),
+               ('backen_wuerzen', 'Backen & Würzen'), ('fruehstueck', 'Frühstück'), ('suesses', 'Süßes & Knabbereien'),
+               ('getraenke', 'Getränke'), ('tiefkuehl', 'Tiefkühl'), ('drogerie_haushalt', 'Drogerie & Haushalt'),
+               ('sonstiges', 'Sonstiges')]
+REIHENFOLGE_STANDARD = '\n'.join(name for _, name in ABTEILUNGEN)
+NUMMER = re.compile(r'^\d{2}\. ')
+
+
+def ohne_nummer(text):
+    return NUMMER.sub('', text or '', count=1)
+
+
+def reihenfolge_lesen(text):
+    """Optionstext (eine Abteilung je Zeile oder durch „;“ getrennt; Namen enthalten Kommas) -> Schlüssel in dieser
+    Reihenfolge; fehlende hinten. Der Anfang eines Namens genügt („Fleisch“, „Tiefkühl“)."""
+    namen = {abgleich.flach(n): k for k, n in ABTEILUNGEN} | {abgleich.flach(k): k for k, _ in ABTEILUNGEN}
+    out = []
+    for teil in re.split(r'[\n;]+', text or ''):
+        f = abgleich.flach(teil)
+        k = namen.get(f) or next((v for n, v in namen.items() if f and n.startswith(f)), None)
+        if k and k not in out:
+            out.append(k)
+    return out + [k for k, _ in ABTEILUNGEN if k not in out]
+
+
+def abteilung(suche, wb, angebote=()):
+    """Abteilung eines Eintrags: Begriff des Wörterbuchs (Butter -> Kühlregal), sonst die Suchbegriffe vom Rig der
+    gefundenen Angebote (Duplo -> Schokolade -> Süßes), sonst Sonstiges."""
+    for name in [suche.begriff] if suche and suche.begriff else []:
+        b = next((x for x in wb.begriffe if x.name == name), None)
+        if b is not None and b.abteilung:
+            return b.abteilung
+    for a in angebote:
+        for tag in getattr(a, 'suchbegriffe', None) or []:
+            name = abgleich._begriff_von(tag, wb)
+            b = next((x for x in wb.begriffe if x.name == name), None) if name else None
+            if b is not None and b.abteilung:
+                return b.abteilung
+    return 'sonstiges'
+
+
+def nummer(suche, wb, angebote, reihenfolge):
+    if not reihenfolge:
+        return ''
+    k = abteilung(suche, wb, angebote)
+    return f'{(reihenfolge.index(k) if k in reihenfolge else len(reihenfolge) - 1) + 1:02d}. '
 
 
 def haendler_namen(angebote):
     return {abgleich.haendler_name(a.haendler, None) for a in angebote} | set(abgleich.HAENDLER_NAMEN.values())
 
 
-def einkauf_planen(einkauf_offen, alle, aktuell, gedaechtnis, wunsch_gedaechtnis, einst, heute, wb=None, verlauf=None):
+def einkauf_planen(einkauf_offen, alle, aktuell, gedaechtnis, wunsch_gedaechtnis, einst, heute, wb=None, verlauf=None,
+                   reihenfolge=None):
     """Normale Einträge der Einkaufsliste mit Angeboten ergänzen: „Butter“ -> „Butter / Kerrygold Penny 2,22“
     (Einkaufsliste 0.2.0). Angebot vorbei: wieder „Butter“. Von Hand geändert: der neue Text gilt als Eintrag.
     Wunsch-Einträge („Wunsch: …“) bleiben außen vor. Text nach einem Komma ist eine Notiz, keine Suchbedingung
@@ -138,17 +195,23 @@ def einkauf_planen(einkauf_offen, alle, aktuell, gedaechtnis, wunsch_gedaechtnis
     praefix = einst.get('praefix', 'W: ')
     anzahl = int(einst.get('max_vorschlaege', 2))
     trenner, zwischen = ANZEIGE['trenner'], ANZEIGE['zwischen']
+    je = {a.schluessel: a for a in aktuell}
     cache, aktionen, neu, uebersicht, originale = {}, [], {}, [], {}
     for uid, e in einkauf_offen.items():
         if wunschliste.ist_wunsch_eintrag(e, wunsch_gedaechtnis, praefix):
             continue
         summary = e['summary']
-        original = listeneintrag.ursprung(summary, uid, gedaechtnis, trenner, namen, zwischen)
+        g = gedaechtnis.get(uid)
+        if g and summary == g.get('geschrieben'):
+            original = g.get('original', summary)
+        else:  # Abteilungsnummer und eigenen Zusatz abschneiden (auch nach Neustart oder Änderung von Hand)
+            original = listeneintrag.ursprung(ohne_nummer(summary), None, {}, trenner, namen, zwischen)
         originale[uid] = original
         such_text = re.split(r',(?!\d)', original)[0].strip() or original
-        _, vorschlaege = wunsch_treffer(such_text, aktuell, wb, heute, cache, index, verlauf)
+        suche, vorschlaege = wunsch_treffer(such_text, aktuell, wb, heute, cache, index, verlauf)
         zusatz = abgleich.zusatztext(vorschlaege[:anzahl], heute, zwischen, ANZEIGE['max_zeichen'], ANZEIGE['app_preis'])
-        nachher = listeneintrag.neuer_text(original, zusatz, trenner)
+        vorn = nummer(suche, wb, [je[v.angebot_schluessel] for v in vorschlaege if v.angebot_schluessel in je], reihenfolge)
+        nachher = listeneintrag.neuer_text(vorn + original, zusatz, trenner)
         if nachher != summary:
             aktionen.append(Aktion('ergaenzen', '', text=nachher, alt=summary, uid=uid))
         if nachher != original:
@@ -159,7 +222,8 @@ def einkauf_planen(einkauf_offen, alle, aktuell, gedaechtnis, wunsch_gedaechtnis
     return aktionen, neu, uebersicht, originale
 
 
-def zutaten_planen(zutaten, einkauf_alle, originale, gedaechtnis, alle, aktuell, einst, heute, wb=None, verlauf=None):
+def zutaten_planen(zutaten, einkauf_alle, originale, gedaechtnis, alle, aktuell, einst, heute, wb=None, verlauf=None,
+                   reihenfolge=None):
     """Rezeptzutaten (Cookidoo-Zutatenliste: nur abhaken möglich) im Angebot in die Einkaufsliste holen (0.4.0).
 
     Offene Zutat mit Angebot -> „Butter, 250 g / Kerrygold Penny 2,22“ in die Einkaufsliste (dort umbenennbar) und die
@@ -207,13 +271,15 @@ def zutaten_planen(zutaten, einkauf_alle, originale, gedaechtnis, alle, aktuell,
             continue
         if not offen or not name:
             continue
-        _, vorschlaege = wunsch_treffer(name, aktuell, wb, heute, cache, index, verlauf)
+        suche, vorschlaege = wunsch_treffer(name, aktuell, wb, heute, cache, index, verlauf)
         if not vorschlaege:
             continue
         menge = (z.get('description') or '').strip()
         eintrag = name + (f', {menge}' if menge else '')
         zusatz = abgleich.zusatztext(vorschlaege[:anzahl], heute, zwischen, ANZEIGE['max_zeichen'], ANZEIGE['app_preis'])
-        text = listeneintrag.neuer_text(eintrag, zusatz, trenner)
+        je = {a.schluessel: a for a in aktuell}
+        vorn = nummer(suche, wb, [je[v.angebot_schluessel] for v in vorschlaege if v.angebot_schluessel in je], reihenfolge)
+        text = listeneintrag.neuer_text(vorn + eintrag, zusatz, trenner)
         aktionen.append(Aktion('zutat_hoch', zuid, text=text, uid=zuid, alt=name))
         neu[zuid] = {'eintrag': eintrag, 'text': text, 'uid': None}
         uebersicht.append({'zutat': eintrag, 'text': text})

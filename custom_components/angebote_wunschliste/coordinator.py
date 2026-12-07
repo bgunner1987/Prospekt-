@@ -16,7 +16,7 @@ from homeassistant.util import dt as dt_util
 from . import abgleich, angebotsdatei, cookidoo_quelle, logik, rezepte, rigsteuerung
 from .wunschliste import Aktion
 from .const import (CONF_ERGAENZEN, CONF_INTERVAL, CONF_MAX, CONF_PREFIX, CONF_SHOPPING, CONF_URL, CONF_WISHLIST,
-                    ALTER_PREFIX, CONF_REZEPTLISTEN, CONF_RIG_STECKDOSE, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
+                    ALTER_PREFIX, CONF_REIHENFOLGE, CONF_REZEPTLISTEN, CONF_SORTIEREN, DEFAULT_SORTIEREN, CONF_RIG_STECKDOSE, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
 
 _LOGGER = logging.getLogger(__name__)
 REIHENFOLGE = ["entfernen", "kopie_entfernen", "aendern", "ergaenzen", "wunsch_beschreibung", "zutat_zurueck",
@@ -73,8 +73,10 @@ class WunschKoordinator(DataUpdateCoordinator):
         regeln = {"praefix": einst.get(CONF_PREFIX, DEFAULT_PREFIX), "max_vorschlaege": int(einst.get(CONF_MAX, DEFAULT_MAX))}
         offen = {e["uid"]: e for e in einkauf}
         verlauf = self._verlauf
+        reihenfolge = (logik.reihenfolge_lesen(einst.get(CONF_REIHENFOLGE) or logik.REIHENFOLGE_STANDARD)
+                       if einst.get(CONF_SORTIEREN, DEFAULT_SORTIEREN) else None)
         e_aktionen, e_neu, e_uebersicht, originale = logik.einkauf_planen(
-            offen, alle, aktuell, gedaechtnis_einkauf, gedaechtnis, regeln, heute, self._wb, verlauf)
+            offen, alle, aktuell, gedaechtnis_einkauf, gedaechtnis, regeln, heute, self._wb, verlauf, reihenfolge)
         if not einst.get(CONF_ERGAENZEN, DEFAULT_ERGAENZEN):
             # ausgeschaltet: nur eigene, unveränderte Ergänzungen zurücknehmen („Butter / Kerrygold …“ -> „Butter“)
             e_aktionen = [Aktion("ergaenzen", "", text=z["original"], alt=offen[u]["summary"], uid=u)
@@ -85,9 +87,9 @@ class WunschKoordinator(DataUpdateCoordinator):
         if zutaten is not None and einst.get(CONF_ERGAENZEN, DEFAULT_ERGAENZEN):
             z_aktionen, z_neu, z_uebersicht = logik.zutaten_planen(
                 zutaten, {e["uid"]: e for e in einkauf_alle or einkauf}, originale, gedaechtnis_zutaten or {}, alle, aktuell,
-                regeln, heute, self._wb, verlauf)
+                regeln, heute, self._wb, verlauf, reihenfolge)
         aktionen, neu, uebersicht = logik.planen(wuensche, offen, alle, aktuell, gedaechtnis, regeln, heute, self._wb, originale,
-                                                 verlauf)
+                                                 verlauf, reihenfolge)
         self._aktuell = aktuell
         return (len(alle), len(aktuell), aktionen + e_aktionen + z_aktionen, neu, uebersicht, e_neu, e_uebersicht, z_neu,
                 z_uebersicht)

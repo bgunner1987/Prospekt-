@@ -376,6 +376,33 @@ class Produktart(unittest.TestCase):
         self.assertTrue(passt(self, 'Käse', 'Salakis Schafskäse'))
 
 
+class Abteilungen(unittest.TestCase):
+    """Einkaufsliste in der Reihenfolge des Markts: Nummer der Abteilung vorn (Cookidoo sortiert nach Alphabet)."""
+
+    def test_numbers_order_and_manual_edit(self):
+        heute = datetime.date(2026, 11, 30)
+        raw = tabelle_mit_begriffen(('PENNY', 'Kerrygold Original Irische Butter', '250 g', '2,22', 'Butter'),
+                                    ('PENNY', 'Ferrero Duplo oder Kinder Riegel', '', '1,99', 'Schokoriegel|Schokolade'))
+        alle, aktuell = logik.angebote_lesen(raw, heute)
+        r = logik.reihenfolge_lesen(logik.REIHENFOLGE_STANDARD)
+        self.assertEqual(r[:3], ['obst_gemuese', 'backwaren', 'kuehlregal'])
+        self.assertEqual(logik.reihenfolge_lesen('Tiefkühl; Getränke')[:2], ['tiefkuehl', 'getraenke'])
+        eink = {str(i): {'uid': str(i), 'summary': s} for i, s in enumerate(['Butter', 'Mais, Dosen', '10 Eier', 'Handschuhe'])}
+        a, neu, _, orig = logik.einkauf_planen(eink, alle, aktuell, {}, {}, {'max_vorschlaege': 1}, heute, reihenfolge=r)
+        texte = {x.alt: x.text for x in a}
+        self.assertEqual(texte, {'Butter': '03. Butter / Kerrygold Penny 2,22', 'Mais, Dosen': '05. Mais, Dosen',
+                                 '10 Eier': '03. 10 Eier', 'Handschuhe': '12. Handschuhe'})    # „10 Eier“ bleibt Menge
+        # von Hand geändert („2x“ davor), Nummer und Zusatz stehen noch da: wird erkannt, nicht doppelt nummeriert
+        a2, _, _, orig2 = logik.einkauf_planen({'0': {'uid': '0', 'summary': '03. 2x Butter / Kerrygold Penny 2,22'}}, alle,
+                                               aktuell, neu, {}, {'max_vorschlaege': 1}, heute, reihenfolge=r)
+        self.assertEqual((orig2['0'], a2), ('2x Butter', []))
+        w, _, _ = logik.planen([{'uid': 'w', 'summary': 'Duplo'}], {}, alle, aktuell, {}, {'max_vorschlaege': 1}, heute,
+                               reihenfolge=r)
+        self.assertEqual(w[0].text, '08. W: Duplo / Penny 1,99')                 # über Suchbegriffe: Schokolade -> Süßes
+        from custom_components.angebote_wunschliste import wunschliste
+        self.assertTrue(wunschliste.ist_wunsch_eintrag({'uid': 'x', 'summary': '08. W: Duplo / Penny 1,99'}, {}, 'W: '))
+
+
 class Wunschabgleich(unittest.TestCase):
     def plan(self, wuensche, raw, einkauf=None, gedaechtnis=None):
         alle, aktuell = logik.angebote_lesen(raw, HEUTE)

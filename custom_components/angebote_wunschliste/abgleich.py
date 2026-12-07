@@ -180,6 +180,7 @@ class Begriff:
     nicht: list
     kopf: bool = True
     min_kopf: int = 4
+    abteilung: str = ''  # Gang im Supermarkt (Sortierung der Einkaufsliste)
 
 
 def _terme(liste):
@@ -212,10 +213,12 @@ class Woerterbuch:
             vorhanden.woerter += [t for t in _terme(b.get('woerter', [])) if t not in vorhanden.woerter]
             vorhanden.unterarten += [t for t in _terme(b.get('unterarten', [])) if t not in vorhanden.unterarten]
             vorhanden.nicht += [Muster(m) for m in b.get('nicht', [])]
+            vorhanden.abteilung = b.get('abteilung') or vorhanden.abteilung
             begriff = vorhanden
         else:
             begriff = Begriff(name=name, woerter=_terme([name] + b.get('woerter', [])), unterarten=_terme(b.get('unterarten', [])),
-                              nicht=[Muster(m) for m in b.get('nicht', [])], kopf=b.get('kopf', True), min_kopf=int(b.get('min_kopf', 4)))
+                              nicht=[Muster(m) for m in b.get('nicht', [])], kopf=b.get('kopf', True), min_kopf=int(b.get('min_kopf', 4)),
+                              abteilung=b.get('abteilung', ''))
             self.begriffe.append(begriff)
         for art, liste in (('wort', begriff.woerter), ('unterart', begriff.unterarten)):
             for t in liste:

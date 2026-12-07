@@ -54,7 +54,7 @@ async def wuensche(hass, *texte):
         await hass.services.async_call(TODO, "add_item", {"entity_id": "todo.wunschliste", "item": t}, blocking=True)
 
 
-async def einrichten(hass, aioclient_mock, csv=CSV, weitere=None):
+async def einrichten(hass, aioclient_mock, csv=CSV, weitere=None, sortieren=False):
     aioclient_mock.clear_requests()
     aioclient_mock.get(URL, content=csv)
     for adresse, inhalt in (weitere or {}).items():
@@ -62,7 +62,7 @@ async def einrichten(hass, aioclient_mock, csv=CSV, weitere=None):
     r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     assert r["type"] is FlowResultType.FORM
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {
-        "url": URL, "wunschliste": "todo.wunschliste", "einkaufsliste": "todo.einkaufsliste"})
+        "url": URL, "wunschliste": "todo.wunschliste", "einkaufsliste": "todo.einkaufsliste", "sortieren": sortieren})
     assert r["type"] is FlowResultType.CREATE_ENTRY, r
     await hass.async_block_till_done()
     return r["result"]
@@ -316,7 +316,8 @@ async def test_old_prefix_is_switched_to_w(hass, aioclient_mock):
     aioclient_mock.get(URL, content=CSV)
     r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {
-        "url": URL, "wunschliste": "todo.wunschliste", "einkaufsliste": "todo.einkaufsliste", "praefix": "Wunsch: "})
+        "url": URL, "wunschliste": "todo.wunschliste", "einkaufsliste": "todo.einkaufsliste", "praefix": "Wunsch: ",
+        "sortieren": False})
     await hass.async_block_till_done()
     liste = await eintraege(hass, "todo.einkaufsliste")
     assert "W: M&M's / Peanut Penny 1,99" in liste and not any(t.startswith("Wunsch:") for t in liste)
@@ -332,3 +333,24 @@ async def test_best_price_star_from_offer_history(hass, aioclient_mock):
                f"2026-KW48;LIDL;M&M'S Peanut;;;2,29;;;;;{alt};{alt};bestaetigt;prospekt_pdf;1;\n").encode("utf-8-sig")
     await einrichten(hass, aioclient_mock, weitere={URL.rsplit("/", 1)[0] + "/angebote.csv": verlauf})
     assert "W: M&M's / *Peanut Penny 1,99" in await eintraege(hass, "todo.einkaufsliste")
+
+
+async def test_shopping_list_sorted_by_aisle_numbers(hass, aioclient_mock):
+    await listen(hass)
+    await wuensche(hass, "M&M's")
+    for t in ("Toilettenpapier", "Butter", "Kartoffeln, kleines Netz", "Handschuhe"):
+        await hass.services.async_call(TODO, "add_item", {"entity_id": "todo.einkaufsliste", "item": t}, blocking=True)
+    entry = await einrichten(hass, aioclient_mock, sortieren=True)
+    liste = sorted(await eintraege(hass, "todo.einkaufsliste"))           # so sortiert die Cookidoo-App
+    assert liste == ["01. Kartoffeln, kleines Netz", "03. Butter / Kerrygold Penny 2,22", "11. Toilettenpapier",
+                     "12. Handschuhe", "12. W: M&M's / Peanut Penny 1,99"], liste
+    # Reihenfolge des eigenen Markts: Drogerie zuerst
+    hass.config_entries.async_update_entry(entry, options={**entry.data, "sortieren": True, "reihenfolge": "Drogerie\nObst"})
+    await hass.async_block_till_done()
+    liste = sorted(await eintraege(hass, "todo.einkaufsliste"))
+    assert liste[:2] == ["01. Toilettenpapier", "02. Kartoffeln, kleines Netz"], liste
+    # ausgeschaltet: Nummern verschwinden wieder
+    hass.config_entries.async_update_entry(entry, options={**entry.data, "sortieren": False})
+    await hass.async_block_till_done()
+    liste = await eintraege(hass, "todo.einkaufsliste")
+    assert "Butter / Kerrygold Penny 2,22" in liste and not any(t[:2].isdigit() for t in liste), liste

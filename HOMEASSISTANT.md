@@ -16,6 +16,15 @@ Butter / *Kerrygold Penny 1,66 · Weihbauer Rewe 1,99
   der Angebotsdatenbank des Pi (`angebote.csv`, seit Beginn der Aufzeichnung). Verglichen wird der Grundpreis je kg
   bzw. l mit App-Preis; haben weder Angebot noch frühere einen Grundpreis, der Preis. Ein früheres Angebot genügt –
   am Anfang heißt „*“ also „günstiger als alles bisher Gesehene“, mit jeder Woche wird die Aussage stärker.
+* **Sortiert nach Abteilungen** (ab 0.10.0): Jeder Eintrag bekommt vorn die Nummer seiner Abteilung, zweistellig mit
+  Punkt – die Cookidoo-App sortiert „Zusätzliche Einkäufe“ nach Alphabet und Zahlen, so steht die Liste in der
+  Reihenfolge des Markts: `01. Kartoffeln …`, `03. Butter / *Kerrygold Penny 1,66`, `08. W: Duplo / Penny 1,99`,
+  `11. Toilettenpapier`. Abteilungen: 01 Obst & Gemüse, 02 Brot & Backwaren, 03 Kühlregal, 04 Fleisch, Wurst & Fisch,
+  05 Nudeln, Reis & Konserven, 06 Backen & Würzen, 07 Frühstück, 08 Süßes & Knabbereien, 09 Getränke, 10 Tiefkühl,
+  11 Drogerie & Haushalt, 12 Sonstiges. Zugeordnet über das Wörterbuch (jeder Begriff hat eine Abteilung), sonst über
+  die Suchbegriffe vom Rig der gefundenen Angebote, sonst Sonstiges. Die Reihenfolge lässt sich in den Optionen ändern
+  (eine Abteilung je Zeile, der Anfang des Namens genügt). Ausschalten entfernt die Nummern. Mengen wie „10 Eier“
+  bleiben Mengen (die Nummer hat immer einen Punkt).
 * **Produktart:** Ein spezieller Wunsch (Marke oder Produkt wie „Kinder Bueno“, „Kerrygold“, „Milka“) passt nicht auf
   ein Angebot, das eine andere Produktart nennt („Kinder Bueno Eis“, „Kerrygold Cheddar“). Wer „Kinder Bueno Eis“
   schreibt, bekommt das Eis. Allgemeine Wünsche („Saft“, „Käse“) umfassen ihre Arten weiter (Apfelsaft, Schafskäse).

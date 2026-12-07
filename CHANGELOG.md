@@ -1,3 +1,12 @@
+# Home-Assistant-Integration 0.9.1 → 0.10.0
+
+* **Einkaufsliste nach Abteilungen sortiert** (Wunsch): Die Cookidoo-App sortiert „Zusätzliche Einkäufe“ nach
+  Alphabet und Zahlen (Home Assistant kann dort nicht verschieben). Jeder Eintrag bekommt vorn die Nummer seiner
+  Abteilung, zweistellig mit Punkt: „01. Kartoffeln“, „03. Butter / …“, „08. W: Duplo / …“, „11. Toilettenpapier“.
+  Alle 155 Begriffe des Wörterbuchs haben eine Abteilung (`abteilung` in begriffe.json); unbekannte Einträge über die
+  Suchbegriffe vom Rig ihrer Angebote, sonst „12. Sonstiges“. Optionen: an/aus (aus entfernt die Nummern) und die
+  Reihenfolge der Abteilungen. Von Hand geänderte Einträge werden mit Nummer erkannt, nicht doppelt nummeriert.
+
 # Home-Assistant-Integration 0.9.0 → 0.9.1
 
 * **„*“ je Wunsch statt je Begriff** (gefragt: ab wann gibt es Sterne, Pfanner Eistee 0,99 € statt 1,29 €): Home
