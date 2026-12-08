@@ -25,6 +25,9 @@ Butter / *Kerrygold Penny 1,66 · Weihbauer Rewe 1,99
   die Suchbegriffe vom Rig der gefundenen Angebote, sonst Sonstiges. Die Reihenfolge lässt sich in den Optionen ändern
   (eine Abteilung je Zeile, der Anfang des Namens genügt). Ausschalten entfernt die Nummern. Mengen wie „10 Eier“
   bleiben Mengen (die Nummer hat immer einen Punkt).
+  **To-do-Karte im Dashboard:** Sie zeigt die Liste ohne Einstellung in der Reihenfolge, in der die Einträge
+  angelegt wurden. Zum Sortieren in der Karte die Anzeigereihenfolge auf alphabetisch (A–Z) stellen, in YAML
+  `display_order: alpha_asc`. Die Cookidoo-App sortiert von selbst.
 * **Unbekannte Einträge per KI einordnen** (ab 0.11.0, optional): Kennt weder das Wörterbuch noch das Rig einen
   Eintrag („Badeschaum“, „Blumenerde“), fragt die Integration einmal die gewählte KI-Aufgabe von Home Assistant, in
   welche Abteilung er gehört – noch im selben Abgleich, „Badeschaum“ wird also nach wenigen Sekunden direkt zu
