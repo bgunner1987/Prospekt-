@@ -2,11 +2,12 @@
 import contextlib
 import datetime as dt
 import os
+import random
 import re
 import subprocess
 import time
 
-from . import VERSION, config, decide, jetson, names, paperless, prompt, render, report, state, write
+from . import VERSION, config, dates, decide, jetson, names, paperless, prompt, render, report, state, write
 
 def runs_dir():
     return config.HOME / 'laeufe'
@@ -14,6 +15,27 @@ def runs_dir():
 
 class Temporary(RuntimeError):
     """Jetson voruebergehend nicht erreichbar; spaeter erneut versuchen (Exit 75)."""
+
+
+class ModelError(jetson.JetsonError):
+    """Antwort unbrauchbar (z.B. Prompt abgeschnitten): Dokument nicht anfassen, naechster Lauf versucht es neu."""
+
+    def __init__(self, message, raw=()):
+        super().__init__(message)
+        self.raw = list(raw)
+
+
+SELFTEST_LETTER = '''Stadtwerke Musterstadt GmbH · Hafenstraße 1 · 12345 Musterstadt
+{name}
+Lindenweg 7
+12345 Musterstadt
+Musterstadt, 12.03.2025
+Abschlagsrechnung Strom - Vertragskonto 100200300
+Sehr geehrte Damen und Herren,
+der monatliche Abschlag für Ihre Stromlieferung beträgt ab 01.04.2025 86,00 EUR.
+Zahlbar bis 28.03.2025.
+Mit freundlichen Grüßen
+Stadtwerke Musterstadt GmbH - Amtsgericht Musterstadt HRB 4711'''
 
 
 def connect_paperless(cfg):
@@ -148,6 +170,39 @@ class Run:
         self.again = again
         self.api = connect_paperless(cfg)
         self.images_failed = False
+        # Kontrollwort je Lauf: steht ganz oben im Prompt. Fehlt es in der Antwort, hat das Modell
+        # den Anfang nicht gesehen (Kontext uebergelaufen) oder antwortet fehlerhaft.
+        self.control = ''.join(random.choice('BCDFGHJKLMNPQRSTVWXZ') for _ in range(6))
+
+    def healthy(self, answer, stats):
+        control = str(answer.get('kontrolle', '')).strip().upper() == self.control
+        tokens = stats.get('prompt_tokens')
+        return control and not (type(tokens) is int and tokens >= self.cfg['num_ctx'] - 16)
+
+    def selftest(self, llm, cats):
+        """Probebrief mit bekannter Loesung: liefert das Modell auf dem Jetson gerade vernuenftige Antworten?"""
+        text = SELFTEST_LETTER.format(name=(self.cfg['eigene_namen'] or ['Max Muster'])[0])
+        doc = {'id': 0, 'title': 'Selbsttest', 'original_file_name': 'selbsttest.pdf', 'page_count': 1, 'tags': []}
+        offered = prompt.offered_tags(cats, self.cfg, names.TextIndex(text), set())
+        system, user = prompt.build(doc, cats, self.cfg, text=text, examples=[], suggestions={}, candidates=[],
+                                    tags=offered, control=self.control)
+        problem = ''
+        for _ in range(2):
+            try:
+                answer, stats, raw = llm.chat(system, user, prompt.schema(self.cfg['max_tags_pro_dokument']))
+            except jetson.JetsonError as exc:
+                if 'nicht erreichbar' in str(exc):
+                    raise Temporary(str(exc)) from None
+                problem = str(exc)
+                continue
+            ok = (self.healthy(answer, stats)
+                  and names.similarity(str(answer.get('korrespondent', '')), 'Stadtwerke Musterstadt') >= names.MATCH
+                  and dates.parse(str(answer.get('datum', ''))) == dt.date(2025, 3, 12))
+            if ok:
+                print(f'Selbsttest des Modells bestanden ({stats["sekunden"]} s).', flush=True)
+                return {'ok': True, 'sekunden': stats['sekunden']}
+            problem = 'Antwort: ' + raw[:300]
+        raise Temporary('Selbsttest des Modells auf dem Jetson fehlgeschlagen, keine Dokumente angefasst. ' + problem)
 
     def choose(self, llm, text, analysis):
         def ask(name, candidates):
@@ -179,16 +234,32 @@ class Run:
             image = render.first_page(self.api, doc, self.cfg['bild_max_px'])
         schema = prompt.schema(self.cfg['max_tags_pro_dokument'])
 
-        def ask(with_image):
+        def once(with_image, share):
             system, user = prompt.build(doc, cats, self.cfg, text=text, examples=similar, suggestions=suggestions,
-                                        candidates=candidates, tags=offered,
+                                        candidates=candidates, tags=offered, control=self.control, text_share=share,
                                         image_tokens=render.tokens(self.cfg['bild_max_px']) if with_image else 0)
-            return llm.chat(system, user, schema, images=[image] if with_image else None)
+            answer, stats, raw = llm.chat(system, user, schema, images=[image] if with_image else None)
+            stats.update(prompt_zeichen=len(system) + len(user), text_zeichen=len(user.split('<<<\n', 1)[-1]),
+                         geschaetzte_tokens=prompt.tokens_estimate(system + user), num_ctx=self.cfg['num_ctx'])
+            return answer, stats, raw
+
+        def ask(with_image):
+            answer, stats, raw = once(with_image, 1.0)
+            if self.healthy(answer, stats):
+                return answer, stats, raw
+            print(f'   Antwort ohne Kontrollwort ({stats.get("prompt_tokens")} Prompt-Token); '
+                  'erneut mit halb so viel Text.', flush=True)
+            answer2, stats2, raw2 = once(with_image, 0.5)
+            if self.healthy(answer2, stats2):
+                stats2.update(wiederholt=True, erste_antwort=raw[:2000])
+                return answer2, stats2, raw2
+            raise ModelError('Modellantwort unbrauchbar (Kontrollwort fehlt auch beim zweiten Versuch, '
+                             f'{stats2.get("prompt_tokens")} Prompt-Token). Rohantworten im Bericht.', (raw, raw2))
 
         try:
             answer, stats, raw = ask(bool(image))
         except jetson.JetsonError as exc:
-            if not image or 'nicht erreichbar' in str(exc):
+            if not image or 'nicht erreichbar' in str(exc) or isinstance(exc, ModelError):
                 raise
             print(f'   Seitenbild abgelehnt ({str(exc)[:80]}); ab jetzt nur mit Text.', flush=True)
             self.images_failed = True
@@ -197,7 +268,7 @@ class Run:
         ans = decide.normalize(answer)
         plan = decide.plan(doc, cats, self.cfg, ans, text, index, image_used=bool(image), suggestions=suggestions,
                            choose=self.choose(llm, text, lambda: ans['analyse']))
-        stats['bild'] = bool(image)
+        stats.update(bild=bool(image), roh=raw[:4000])
         return plan, stats, ans
 
     def execute(self):
@@ -231,6 +302,9 @@ class Run:
         print(f'Paperless-KI {VERSION}: {len(docs)} Dokument(e), Modell {cfg["modell"]}; {mode}.', flush=True)
         try:
             with model(cfg) as llm:
+                if cfg['selbsttest']:
+                    summary['selbsttest'] = 'fehlgeschlagen'
+                    summary['selbsttest'] = self.selftest(llm, cats)
                 for doc in docs:
                     if time.monotonic() - started > cfg['zeitbudget_minuten'] * 60:
                         print('Zeitbudget erreicht; der Rest folgt beim nächsten Lauf.', flush=True)
@@ -259,6 +333,8 @@ class Run:
                             raise Temporary(str(exc)) from None
                         message = f'{type(exc).__name__}: {exc}'
                         row.update(ergebnis='fehler', fehler=message)
+                        if getattr(exc, 'raw', None):
+                            row['modell_roh'] = [r[:4000] for r in exc.raw]
                         summary['fehler'] += 1
                         print(f'#{doc["id"]}: Fehler – {message}', flush=True)
                         if self.apply:

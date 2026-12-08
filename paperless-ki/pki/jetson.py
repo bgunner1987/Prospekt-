@@ -88,8 +88,11 @@ class Ollama:
         self.calls += 1
         self.seconds += elapsed
         content = (reply.get('message') or {}).get('content', '')
+        seconds = lambda key: round((reply.get(key) or 0) / 1e9, 1)
         stats = {'sekunden': round(elapsed, 1), 'prompt_tokens': reply.get('prompt_eval_count'),
-                 'antwort_tokens': reply.get('eval_count'), 'abbruch': reply.get('done_reason')}
+                 'antwort_tokens': reply.get('eval_count'), 'abbruch': reply.get('done_reason'),
+                 'ladezeit_s': seconds('load_duration'), 'prompt_s': seconds('prompt_eval_duration'),
+                 'antwort_s': seconds('eval_duration')}
         return parse_json(content), stats, content
 
     def unload(self):

@@ -1,5 +1,6 @@
-Paperless-KI 7.0.0 – Testlauf 2026-11-28 21:41
+Paperless-KI 7.0.1 – Testlauf 2026-12-08 05:36
 Simuliert: Paperless-API, Ollama, systemctl, ssh. Echt: HTTP, SQLite, Schreib-/Rücknahmeweg, pdftoppm, Installer.
+Token-Budget zusätzlich mit dem echten qwen3.5-Tokenizer nachgemessen (Rechnung 5803, Kontoauszug 5875 von 8192 Token).
 
 test_fresh_install_takes_over_old_access_and_writes_schedule (tests.test_install.InstallTests.test_fresh_install_takes_over_old_access_and_writes_schedule) ... ok
 test_update_keeps_config_state_and_backs_up_program (tests.test_install.InstallTests.test_update_keeps_config_state_and_backs_up_program) ... ok
@@ -7,6 +8,8 @@ test_busy_jetson_is_reported_without_touching_services (tests.test_jetson_sitzun
 test_pi_tunnel_speaks_the_session_protocol (tests.test_jetson_sitzung.SessionTests.test_pi_tunnel_speaks_the_session_protocol) ... ok
 test_reserves_until_connection_closes_then_restores (tests.test_jetson_sitzung.SessionTests.test_reserves_until_connection_closes_then_restores) ... ok
 test_sudo_environment_cannot_redirect_the_helper (tests.test_jetson_sitzung.SessionTests.test_sudo_environment_cannot_redirect_the_helper) ... ok
+test_digits_count_as_full_tokens (tests.test_logic.BudgetTests.test_digits_count_as_full_tokens) ... ok
+test_number_heavy_documents_fit_into_the_context (tests.test_logic.BudgetTests.test_number_heavy_documents_fit_into_the_context) ... ok
 test_german_formats (tests.test_logic.DateTests.test_german_formats) ... ok
 test_parse_and_plausible (tests.test_logic.DateTests.test_parse_and_plausible) ... ok
 test_different_organisations_stay_apart (tests.test_logic.NameTests.test_different_organisations_stay_apart) ... ok
@@ -34,26 +37,34 @@ test_generic_titles (tests.test_logic.TitleAndNameRules.test_generic_titles) ...
 test_recipient_is_not_a_correspondent (tests.test_logic.TitleAndNameRules.test_recipient_is_not_a_correspondent) ... ok
 test_doctor_checks_paperless_model_and_page_image (tests.test_pipeline.LegacyDatePipeline.test_doctor_checks_paperless_model_and_page_image) ... ok
 test_document_edited_during_analysis_is_not_touched (tests.test_pipeline.LegacyDatePipeline.test_document_edited_during_analysis_is_not_touched) ... ok
+test_failed_selftest_touches_no_document (tests.test_pipeline.LegacyDatePipeline.test_failed_selftest_touches_no_document) ... ok
 test_insecure_config_permissions_are_refused (tests.test_pipeline.LegacyDatePipeline.test_insecure_config_permissions_are_refused) ... ok
+test_lost_control_word_retries_with_less_text (tests.test_pipeline.LegacyDatePipeline.test_lost_control_word_retries_with_less_text) ... ok
 test_missing_model_is_reported (tests.test_pipeline.LegacyDatePipeline.test_missing_model_is_reported) ... ok
 test_page_image_falls_back_to_text_when_rejected (tests.test_pipeline.LegacyDatePipeline.test_page_image_falls_back_to_text_when_rejected) ... ok
 test_preview_writes_nothing_and_reports (tests.test_pipeline.LegacyDatePipeline.test_preview_writes_nothing_and_reports) ... ok
+test_report_explains_each_decision (tests.test_pipeline.LegacyDatePipeline.test_report_explains_each_decision) ... ok
 test_rollback_leaves_documents_edited_afterwards (tests.test_pipeline.LegacyDatePipeline.test_rollback_leaves_documents_edited_afterwards) ... ok
 test_rollback_restores_and_removes_unused_new_objects (tests.test_pipeline.LegacyDatePipeline.test_rollback_restores_and_removes_unused_new_objects) ... ok
 test_run_files_documents_and_remembers_them (tests.test_pipeline.LegacyDatePipeline.test_run_files_documents_and_remembers_them) ... ok
 test_unreachable_jetson_is_temporary (tests.test_pipeline.LegacyDatePipeline.test_unreachable_jetson_is_temporary) ... ok
+test_unusable_answers_leave_the_document_untouched (tests.test_pipeline.LegacyDatePipeline.test_unusable_answers_leave_the_document_untouched) ... ok
 test_doctor_checks_paperless_model_and_page_image (tests.test_pipeline.Pipeline.test_doctor_checks_paperless_model_and_page_image) ... ok
 test_document_edited_during_analysis_is_not_touched (tests.test_pipeline.Pipeline.test_document_edited_during_analysis_is_not_touched) ... ok
+test_failed_selftest_touches_no_document (tests.test_pipeline.Pipeline.test_failed_selftest_touches_no_document) ... ok
 test_insecure_config_permissions_are_refused (tests.test_pipeline.Pipeline.test_insecure_config_permissions_are_refused) ... ok
+test_lost_control_word_retries_with_less_text (tests.test_pipeline.Pipeline.test_lost_control_word_retries_with_less_text) ... ok
 test_missing_model_is_reported (tests.test_pipeline.Pipeline.test_missing_model_is_reported) ... ok
 test_page_image_falls_back_to_text_when_rejected (tests.test_pipeline.Pipeline.test_page_image_falls_back_to_text_when_rejected) ... ok
 test_preview_writes_nothing_and_reports (tests.test_pipeline.Pipeline.test_preview_writes_nothing_and_reports) ... ok
+test_report_explains_each_decision (tests.test_pipeline.Pipeline.test_report_explains_each_decision) ... ok
 test_rollback_leaves_documents_edited_afterwards (tests.test_pipeline.Pipeline.test_rollback_leaves_documents_edited_afterwards) ... ok
 test_rollback_restores_and_removes_unused_new_objects (tests.test_pipeline.Pipeline.test_rollback_restores_and_removes_unused_new_objects) ... ok
 test_run_files_documents_and_remembers_them (tests.test_pipeline.Pipeline.test_run_files_documents_and_remembers_them) ... ok
 test_unreachable_jetson_is_temporary (tests.test_pipeline.Pipeline.test_unreachable_jetson_is_temporary) ... ok
+test_unusable_answers_leave_the_document_untouched (tests.test_pipeline.Pipeline.test_unusable_answers_leave_the_document_untouched) ... ok
 
 ----------------------------------------------------------------------
-Ran 51 tests in 25.143s
+Ran 61 tests in 29.953s
 
 OK

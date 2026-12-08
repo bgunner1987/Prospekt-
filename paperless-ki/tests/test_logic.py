@@ -89,6 +89,26 @@ class NameTests(unittest.TestCase):
         self.assertNotIn(3, found)
 
 
+class BudgetTests(unittest.TestCase):
+    def test_number_heavy_documents_fit_into_the_context(self):
+        from pki import prompt
+        head = 'Telekom Deutschland GmbH, Landgrabenweg 151, 53227 Bonn\nRechnung vom 03.12.2026\n'
+        table = ''.join(f'{d % 28 + 1:02d}.11.2026 12:{d % 60:02d} Verbindung 0151{1000000 + d} 2:{d % 60:02d} min 0,{d % 90 + 10} €\n'
+                        for d in range(500))
+        doc = {'id': 1, 'title': 'Scan', 'tags': []}
+        system, user = prompt.build(doc, CATS, cfg(), text=head + table, examples=[], suggestions={}, candidates=[],
+                                    tags=CATS['tags'], control='XYZ')
+        self.assertLessEqual(prompt.tokens_estimate(system + user), 8192 - prompt.OUTPUT_RESERVE)
+        self.assertIn('Telekom Deutschland GmbH', user)        # Briefkopf bleibt immer drin
+        self.assertTrue(system.startswith('Kontrollwort: XYZ'))
+        self.assertIn('Zeichen ausgelassen', user)
+
+    def test_digits_count_as_full_tokens(self):
+        from pki import prompt
+        self.assertGreater(prompt.tokens_estimate('1234567890' * 10), 100)
+        self.assertLess(prompt.tokens_estimate('Rechnungsbetrag ' * 10), 60)
+
+
 class DateTests(unittest.TestCase):
     def test_german_formats(self):
         text = 'Datum 15.03.2024, am 3.4.24, 2024-01-05, den 7. März 2024 und 8. MÄRZ 2024, 31.02.2024'

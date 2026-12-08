@@ -3,9 +3,12 @@ import re
 
 from . import names
 
-SYSTEM = """Du hilfst bei der Ablage privater Post in Paperless-ngx. Du ordnest ein neues Dokument so ein, wie es der Besitzer des Archivs selbst von Hand tun würde. Orientiere dich an den Beispielen aus seinem Archiv.
+SYSTEM = """Kontrollwort: {kontrolle}
+
+Du hilfst bei der Ablage privater Post in Paperless-ngx. Du ordnest ein neues Dokument so ein, wie es der Besitzer des Archivs selbst von Hand tun würde. Orientiere dich an den Beispielen aus seinem Archiv.
 {haushalt}
 Felder der Antwort:
+- kontrolle: das Kontrollwort von oben, unverändert.
 - analyse: 1 bis 3 kurze Sätze: Wer hat das Dokument ausgestellt, an wen, worum geht es, welches Datum ist das Ausstellungsdatum?
 - korrespondent: wer das Dokument ausgestellt oder geschickt hat (Firma, Behörde, Praxis, Verein, Person). Erkennbar an Briefkopf, Logo, Absenderzeile über der Anschrift, Fußzeile mit Handelsregister oder Bankverbindung, Unterschrift. Nicht der Empfänger, kein Zahlungsempfänger auf einem Überweisungsträger, keine nur erwähnte dritte Firma. Passt ein vorhandener Korrespondent, schreibe genau dessen Namen. Sonst den gebräuchlichen Namen ohne Rechtsform wie GmbH oder AG.
 - dokumenttyp: der passendste vorhandene Dokumenttyp. Nur wenn wirklich keiner passt, ein neuer kurzer Typ im Singular.
@@ -22,6 +25,7 @@ LEVEL = {'type': 'string', 'enum': ['hoch', 'mittel', 'niedrig']}
 
 def schema(max_tags):
     props = {
+        'kontrolle': {'type': 'string', 'maxLength': 20},
         'analyse': {'type': 'string', 'maxLength': 400},
         'korrespondent': {'type': 'string', 'maxLength': 120},
         'korrespondent_sicherheit': LEVEL,
@@ -59,14 +63,47 @@ def choice_prompt(name, analysis, candidates, text):
 
 
 def tokens_estimate(text):
-    """Grobe Tokenzahl fuer deutschen OCR-Text (eher grosszuegig gerechnet)."""
-    return len(text) // 3 + 1
+    """Obergrenze der qwen3.5-Tokenzahl, kalibriert am echten Tokenizer.
+
+    Buchstaben kosten in deutschem Text etwa 0,2-0,4 Token, aber jede Ziffer, jedes Satz- oder
+    Sonderzeichen und jedes Leerzeichen vor einer Zahl ist ein eigenes Token. Rechnungen und
+    Kontoauszuege brauchen deshalb pro Zeichen drei- bis viermal so viele Token wie Fliesstext.
+    """
+    letters = digits = other = 0
+    for c in text:
+        if c.isalpha():
+            letters += 1
+        elif c.isdigit():
+            digits += 1
+        elif not c.isspace():
+            other += 1
+    before_digit = len(re.findall(r'\s(?=\d)', text))
+    return int((0.3 * letters + digits + other + before_digit + 0.5 * text.count('\n')) * 1.15) + 1
+
+
+def clean_text(content):
+    text = re.sub(r'[ \t]+', ' ', content or '')
+    return re.sub(r'\n\s*\n+', '\n', text).strip()
+
+
+def fit_text(content, budget_tokens, max_chars=14000):
+    """Groesster Ausschnitt (Anfang + Schluss), der in das Tokenbudget passt."""
+    text = clean_text(content)
+    if len(text) <= max_chars and tokens_estimate(text) <= budget_tokens:
+        return text
+    low, high = 200, min(len(text), max_chars)
+    while low < high:
+        middle = (low + high + 1) // 2
+        if tokens_estimate(select_text(text, middle)) <= budget_tokens:
+            low = middle
+        else:
+            high = middle - 1
+    return select_text(text, low)
 
 
 def select_text(content, max_chars):
     """Anfang des Dokuments plus Schluss (Unterschrift, Fusszeile mit Firmendaten)."""
-    text = re.sub(r'[ \t]+', ' ', content or '')
-    text = re.sub(r'\n\s*\n+', '\n', text).strip()
+    text = clean_text(content)
     if len(text) <= max_chars:
         return text
     tail = min(1500, max_chars // 5)
@@ -119,12 +156,20 @@ def example_line(doc, cats):
     return '- ' + ' | '.join(parts) + (f'\n  Textanfang: {snippet}' if snippet else '')
 
 
-def build(doc, cats, cfg, *, text, examples, suggestions, candidates, tags, image_tokens=0):
-    """Gibt (system, user) zurueck. Der Dokumenttext fuellt den verbleibenden Kontext."""
+OUTPUT_RESERVE = 900  # num_predict 700 plus Chat-Vorlage und Sicherheitsabstand
+
+
+def build(doc, cats, cfg, *, text, examples, suggestions, candidates, tags, image_tokens=0, control='',
+          text_share=1.0):
+    """Gibt (system, user) zurueck. Der Dokumenttext fuellt den verbleibenden Kontext.
+
+    Der ganze Prompt muss in num_ctx passen: Sonst schneidet Ollama den ANFANG ab (Anweisung,
+    Haushalt, Katalog, Briefkopf), und das Modell raet. Das Kontrollwort ganz oben verraet das.
+    """
     own = [n for n in cfg['eigene_namen'] if n.strip()]
     household = ('\nDer Haushalt (Empfänger der Post): ' + ', '.join(own) +
                  '. Diese Personen sind der Empfänger und daher fast nie der Korrespondent.\n') if own else '\n'
-    system = SYSTEM.format(haushalt=household, max_tags=cfg['max_tags_pro_dokument'])
+    system = SYSTEM.format(haushalt=household, max_tags=cfg['max_tags_pro_dokument'], kontrolle=control)
 
     hints = {names.plain(k): v for k, v in cfg['tag_hinweise'].items() if isinstance(v, str)}
     tag_list = ', '.join(t['name'] + (f' ({hints[names.plain(t["name"])]})' if names.plain(t['name']) in hints else '')
@@ -163,9 +208,8 @@ def build(doc, cats, cfg, *, text, examples, suggestions, candidates, tags, imag
         meta += '\nDas Bild zeigt die erste Seite; nutze es für Logo, Briefkopf und Layout.'
     head = '\n\n'.join(blocks) + '\n\n' + meta + '\n<<<\n'
     foot = '\n>>>\nOrdne jetzt das Dokument zwischen <<< und >>> ein.'
-    budget = cfg['num_ctx'] - 800 - image_tokens - tokens_estimate(system + head + foot)
-    max_chars = max(1500, min(14000, budget * 3))
-    body = select_text(text, max_chars) or '(kein Text erkannt - nutze das Bild)'
+    budget = cfg['num_ctx'] - OUTPUT_RESERVE - image_tokens - tokens_estimate(system + head + foot)
+    body = fit_text(text, max(300, int(budget * text_share))) or '(kein Text erkannt - nutze das Bild)'
     return system, head + body + foot
 
 

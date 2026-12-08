@@ -12,6 +12,23 @@ ordnet das Modell auf dem Jetson den Posteingang so ein, wie du es sonst von Han
 Sichere Fälle verlassen den Posteingang. Unsichere bekommen `GPT-Unklar` und bleiben drin, damit du sie
 dir ansiehst. Jeder Lauf schreibt ein Journal und kann mit einem Befehl zurückgenommen werden.
 
+## Neu in 7.0.1
+
+- **Behoben: lange, zahlenlastige Dokumente sprengten den Kontext.** Rechnungen mit Positionstabellen oder
+  Kontoauszüge kamen auf rund 10 000 Token, das Modell hat aber nur 8192. Ollama hat dann den Anfang des
+  Prompts abgeschnitten: Anweisung, Haushaltsnamen, Katalog und Briefkopf. Das Modell sah nur noch den Rest
+  der Tabelle, und das Dokument landete auf „GPT-Unklar“. Die Textmenge wird jetzt mit einer Schätzung
+  bemessen, die am echten qwen3.5-Tokenizer kalibriert ist. Dabei zählt jede Ziffer als eigenes Token.
+- **Kontrollwort:** Ganz oben im Prompt steht ein Wort, das das Modell zurückgeben muss. Fehlt es, hat das
+  Modell den Anfang nicht gesehen oder antwortet fehlerhaft. Dann folgt ein zweiter Versuch mit halb so
+  viel Text. Scheitert auch der, bleibt das Dokument **unangetastet** (kein „GPT-Unklar“) und kommt im
+  nächsten Lauf wieder dran.
+- **Selbsttest:** Zu Beginn jedes Laufs ordnet das Modell einen Probebrief mit bekannter Lösung ein.
+  Antwortet es falsch („der Jetson hat einen Schluckauf“), wird kein Dokument angefasst. Der Lauf meldet
+  sich als vorübergehend gescheitert und wird später wiederholt.
+- **`bericht`:** zeigt zu jedem Dokument eines Laufs die Rohantwort des Modells, die Begründung je Feld und
+  Kennzahlen (Prompt-Token, Laufzeit, Ladezeit).
+
 ## Was anders ist als 6.2.x – und warum
 
 | | 6.2.6 | 7.0 |
@@ -68,7 +85,7 @@ die automatische Paperless-Zuordnung überein, zählt das als sicher.
 
 ## Installation (vom iPhone aus)
 
-1. `Paperless_KI_7.0.zip` auf dem iPhone speichern.
+1. Die ZIP (z. B. `Paperless_KI_7.0.1.zip`) auf dem iPhone speichern.
 2. Im SSH-Terminal auf dem Raspberry den Inhalt von `UPLOAD_BLOCK.txt` einfügen. Er zeigt eine Adresse an.
 3. Die Adresse in Safari öffnen, die ZIP auswählen und zurück ins Terminal wechseln.
 4. Der Installer startet von selbst und
@@ -79,7 +96,7 @@ die automatische Paperless-Zuordnung überein, zählt das als sicher.
    - prüft alles mit `doktor` und zeigt eine Vorschau mit 3 Dokumenten (schreibt nichts),
    - richtet den täglichen Lauf ein und schaltet den alten Tagesplan `paperless-ki-v6.timer` ab (umkehrbar).
 
-Ohne iPhone: ZIP auf den Pi kopieren, entpacken, `python3 -B -u Paperless_KI_7.0/install.py`.
+Ohne iPhone: ZIP auf den Pi kopieren, entpacken, `python3 -B -u Paperless_KI_7.0.1/install.py`.
 
 Die Installation schreibt nichts nach Paperless. Konfiguration, Arbeitsstand und Berichte liegen in
 `~/paperless-ki`. Die 6.x-Dateien bleiben unangetastet.
@@ -93,6 +110,7 @@ python3 ~/paperless-ki/paperless_ki.py lauf                  # jetzt ablegen (ma
 python3 ~/paperless-ki/paperless_ki.py rueckgaengig          # letzten Lauf zurücknehmen
 python3 ~/paperless-ki/paperless_ki.py rueckgaengig --objekte-loeschen   # dabei angelegte, ungenutzte Einträge löschen
 python3 ~/paperless-ki/paperless_ki.py status
+python3 ~/paperless-ki/paperless_ki.py bericht                # warum so eingeordnet
 python3 ~/paperless-ki/paperless_ki.py doktor
 ```
 
@@ -111,6 +129,26 @@ Standby gehen kann. Ein leerer Posteingang weckt den Jetson nicht.
 **Reihenfolge am Morgen**: Ist `warte_auf_dienst` gesetzt (der Installer trägt `paperless-daily.service` ein,
 wenn es ihn gibt), wartet die KI auf den heutigen Import und startet ihn notfalls selbst – wie der bisherige
 Tagesplan.
+
+## Fehlersuche: Warum wurde ein Dokument so eingeordnet?
+
+```
+python3 ~/paperless-ki/paperless_ki.py bericht               # letzter Lauf, alle Dokumente
+python3 ~/paperless-ki/paperless_ki.py bericht --id 812      # letzter Lauf mit Dokument 812
+python3 ~/paperless-ki/paperless_ki.py pruefen --ids 812     # heute noch einmal ansehen, ohne zu schreiben
+python3 ~/paperless-ki/paperless_ki.py lauf --ids 812        # neu einordnen (auch mit GPT-Unklar)
+python3 ~/paperless-ki/paperless_ki.py lauf --erneut         # alle Posteingangsdokumente erneut versuchen
+```
+
+So liest du den Bericht:
+
+| Hinweis | Bedeutung |
+|---|---|
+| `prompt_tokens` nahe an `num_ctx` (8192) | Der Prompt war zu lang, der Anfang wurde abgeschnitten (in 7.0.1 behoben). |
+| `Kein Absender erkannt` mit leerer Rohantwort | Das Modell hat nichts geliefert; bei mehreren Dokumenten auf einmal eher ein Jetson-Problem. |
+| `steht nicht im Dokumenttext` | Der Name stammt vermutlich nur aus dem Logo; das Seitenbild würde helfen. |
+| `Modell nennt den Empfänger` | `eigene_namen` prüfen. |
+| `nur mit Sicherheit "niedrig"` | Das Modell war sich wirklich unsicher; das Dokument von Hand ansehen. |
 
 ## Konfiguration (`~/paperless-ki/config.json`)
 

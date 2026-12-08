@@ -5,6 +5,7 @@
   lauf          taeglicher Lauf: schreibt Korrespondent, Dokumenttyp, Datum, Titel und Tags
   rueckgaengig  einen Lauf zuruecknehmen (Standard: den letzten)
   status        Posteingang, Arbeitsstand, letzte Laeufe, Zeitplan
+  bericht       warum ein Dokument so eingeordnet wurde (Rohantwort, Begruendungen)
   doktor        Verbindungen und Modell pruefen
 """
 import argparse
@@ -112,6 +113,48 @@ def cmd_rollback(cfg, args):
     return 0
 
 
+def cmd_report(args):
+    """Warum wurde ein Dokument so eingeordnet? Rohantwort, Begruendungen und Kennzahlen eines Laufs."""
+    runs = sorted(p for p in run.runs_dir().glob('*') if (p / 'bericht.json').exists())
+    if args.lauf:
+        runs = [p for p in runs if p.name == args.lauf or str(p) == args.lauf]
+    elif args.id:
+        runs = [p for p in runs if any(d.get('id') == args.id for d in
+                                       json.loads((p / 'bericht.json').read_text(encoding='utf-8'))['dokumente'])]
+    if not runs:
+        raise SystemExit('Kein passender Lauf gefunden.')
+    folder = runs[-1]
+    data = json.loads((folder / 'bericht.json').read_text(encoding='utf-8'))
+    print(f'Lauf {folder.name}: ' + json.dumps(data['zusammenfassung'], ensure_ascii=False))
+    for row in data['dokumente']:
+        if args.id and row.get('id') != args.id:
+            continue
+        print(f'\n#{row["id"]} "{row.get("titel_vorher", "")}" -> {row.get("ergebnis")}')
+        if row.get('fehler'):
+            print('  Fehler: ' + row['fehler'])
+        stats = dict(row.get('statistik') or {})
+        raw = stats.pop('roh', None) or row.get('modell_roh')
+        first = stats.pop('erste_antwort', None)
+        if stats:
+            print('  Kennzahlen: ' + ', '.join(f'{k}={v}' for k, v in stats.items()))
+            if type(stats.get('prompt_tokens')) is int and stats['prompt_tokens'] >= stats.get('num_ctx', 8192) - 16:
+                print('  !! Prompt hat den Kontext gefuellt: Ollama hat den Anfang abgeschnitten.')
+        plan = row.get('plan') or {}
+        for key in ('korrespondent', 'dokumenttyp', 'datum', 'titel'):
+            if key in plan:
+                f = plan[key]
+                print(f'  {key:<13} {f.get("aktion"):<9} {f.get("name") or f.get("wert") or "-"}  | {f.get("grund", "")}')
+        if plan.get('tags'):
+            print('  tags          ' + json.dumps(plan['tags'], ensure_ascii=False))
+        if first:
+            print('  Erste Antwort (verworfen): ' + first)
+        if raw:
+            print('  Rohantwort des Modells: ' + (raw if isinstance(raw, str) else json.dumps(raw, ensure_ascii=False)))
+        elif row.get('modell'):
+            print('  Modellantwort (aufbereitet): ' + json.dumps(row['modell'], ensure_ascii=False))
+    return 0
+
+
 def cmd_status(cfg):
     api = run.connect_paperless(cfg)
     cats = api.catalogues()
@@ -207,6 +250,9 @@ def main(argv=None):
     item.add_argument('lauf', nargs='?', help='Laufordner unter laeufe/ (Standard: letzter Lauf)')
     item.add_argument('--objekte-loeschen', action='store_true', help='in dem Lauf angelegte, ungenutzte Eintraege loeschen')
     sub.add_parser('status')
+    item = sub.add_parser('bericht', help='Details eines Laufs: Rohantworten, Begruendungen, Kennzahlen')
+    item.add_argument('lauf', nargs='?', help='Laufordner (Standard: letzter Lauf)')
+    item.add_argument('--id', type=int, help='nur dieses Dokument (sucht den letzten Lauf mit diesem Dokument)')
     sub.add_parser('doktor')
     args = parser.parse_args(argv)
     try:
@@ -217,6 +263,8 @@ def main(argv=None):
             return cmd_rollback(cfg, args)
         if args.befehl == 'status':
             return cmd_status(cfg)
+        if args.befehl == 'bericht':
+            return cmd_report(args)
         if args.befehl == 'doktor':
             via_wol(cfg, argv)
             return cmd_doctor(cfg)

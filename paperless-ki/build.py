@@ -16,7 +16,7 @@ FOLDERS = ['pki', 'jetson', 'tests']
 def main():
     out = Path(sys.argv[1] if len(sys.argv) > 1 else HERE / 'dist')
     out.mkdir(parents=True, exist_ok=True)
-    short = '.'.join(VERSION.split('.')[:2])
+    short = VERSION
     target = out / f'Paperless_KI_{short}.zip'
     root = f'Paperless_KI_{short}'
     with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as archive:

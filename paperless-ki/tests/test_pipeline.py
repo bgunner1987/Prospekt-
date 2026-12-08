@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -55,6 +56,8 @@ class Pipeline(unittest.TestCase):
         self.home = Path(self.tmp.name)
         self.paperless = fakes.FakePaperless(legacy_dates=self.legacy)
         self.on_chat = None
+        self.control_reply = None
+        self.selftest_answer = None
         self.ollama = fakes.FakeOllama(self.respond)
         p = self.paperless
         self.ids = {
@@ -98,9 +101,19 @@ class Pipeline(unittest.TestCase):
         path.chmod(0o600)
 
     def respond(self, body):
+        answer = self.answer(body)
+        match = re.search(r'Kontrollwort: (\w+)', body['messages'][0]['content'])
+        if match and 'kontrolle' in body['format']['properties']:
+            answer = {'kontrolle': self.control_reply or match[1], **answer}
+        return answer
+
+    def answer(self, body):
         if self.on_chat:
             self.on_chat(body)
         user = body['messages'][1]['content']
+        if 'Stadtwerke Musterstadt' in user:  # Selbsttest zu Beginn jedes Laufs
+            return self.selftest_answer or {**ANSWERS['Kundennummer 4711'], 'korrespondent': 'Stadtwerke Musterstadt',
+                                            'datum': '2025-03-12', 'datum_text': '12.03.2025'}
         if user == 'Setze ok auf true.':
             return {'ok': True}
         if 'Balken' in user:
@@ -213,7 +226,7 @@ class Pipeline(unittest.TestCase):
         self.ollama.reject_images = True
         code, out = self.cli('pruefen', '--ids', '11')
         self.assertEqual(code, 0, out)
-        attempts = self.chats()
+        attempts = [b for b in self.chats() if 'Kundennummer 4711' in b['messages'][1]['content']]
         self.assertTrue(attempts[0]['messages'][1].get('images'))
         import base64
         self.assertTrue(base64.b64decode(attempts[0]['messages'][1]['images'][0]).startswith(b'\x89PNG'))
@@ -230,6 +243,58 @@ class Pipeline(unittest.TestCase):
         self.assertIn('[--] Seitenbild nicht möglich', out)
         self.assertFalse(json.loads((self.home / 'doktor.json').read_text())['bild_ok'])
         self.assertEqual(self.paperless.writes, [])
+
+    def test_lost_control_word_retries_with_less_text(self):
+        seen = []
+
+        def lose_first(body):
+            if 'Kundennummer 4711' in body['messages'][1]['content']:
+                seen.append(len(body['messages'][1]['content']))
+                self.control_reply = 'FALSCH' if len(seen) == 1 else None
+        self.paperless.docs[11]['content'] = STADTWERKE + '\n' + '\n'.join(
+            f'{d:02d}.03.2024 Verbrauch Zähler 4711-{d} {d * 13},{d:02d} kWh {d * 3},{d:02d} EUR' for d in range(1, 29)) * 40
+        self.on_chat = lose_first
+        code, out = self.cli('lauf', '--ids', '11')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len(seen), 2)
+        self.assertLess(seen[1], seen[0])
+        self.assertIn('Antwort ohne Kontrollwort', out)
+        self.assertEqual(self.doc(11)['correspondent'], self.ids['stadtwerke'])
+        report = json.loads(next((self.home / 'laeufe').glob('*-lauf/bericht.json')).read_text())
+        self.assertTrue(report['dokumente'][0]['statistik']['wiederholt'])
+
+    def test_unusable_answers_leave_the_document_untouched(self):
+        def broken(body):
+            if 'Kundennummer 4711' in body['messages'][1]['content']:
+                self.control_reply = 'FALSCH'
+            else:
+                self.control_reply = None
+        self.on_chat = broken
+        code, out = self.cli('lauf', '--ids', '11,13')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.patches(11), [])                 # kein GPT-Unklar, kein Schreiben
+        self.assertEqual(len(self.patches(13)), 1)             # das naechste Dokument laeuft normal
+        self.assertIn('Kontrollwort fehlt auch beim zweiten Versuch', out)
+        code, out = self.cli('bericht', '--id', '11')
+        self.assertIn('Rohantwort des Modells', out)
+        self.assertIn('FALSCH', out)
+
+    def test_failed_selftest_touches_no_document(self):
+        self.selftest_answer = {**ANSWERS['Gewinnspiel'], 'korrespondent': '', 'datum': ''}
+        code, out = self.cli('lauf')
+        self.assertEqual(code, 75, out)
+        self.assertIn('Selbsttest des Modells auf dem Jetson fehlgeschlagen', out)
+        self.assertEqual(self.paperless.writes, [])
+        self.assertFalse(any('Kundennummer 4711' in b['messages'][1]['content'] for b in self.chats()))
+
+    def test_report_explains_each_decision(self):
+        self.cli('lauf')
+        code, out = self.cli('bericht')
+        self.assertEqual(code, 0, out)
+        self.assertIn('#12 "Scan_0012" -> pruefen', out)
+        self.assertIn('Modell nennt den Empfänger', out)
+        self.assertIn('prompt_tokens=1234', out)
+        self.assertIn('"korrespondent": "Max Muster"', out)
 
     def test_unreachable_jetson_is_temporary(self):
         self.write_config(ollama_url='http://127.0.0.1:9')

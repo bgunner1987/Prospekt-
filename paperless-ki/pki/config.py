@@ -65,6 +65,7 @@ DEFAULTS = {
     'beispiele': 4,
     'warte_auf_dienst': '',  # z.B. paperless-daily.service: erst nach dessen heutigem Abschluss
     'max_versuche': 3,
+    'selbsttest': True,  # Probebrief zu Beginn jedes Laufs: erkennt ein falsch antwortendes Modell
 }
 
 
