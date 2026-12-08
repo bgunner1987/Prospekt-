@@ -138,6 +138,9 @@ def _port_open(port):
         return False
 
 
+HELPER_VERSION = 2  # jetson/jetson_sitzung.py, meldet sich mit 'HALLO <n>'
+
+
 class Tunnel:
     """ssh -L zum Ollama des Jetson.
 
@@ -155,6 +158,7 @@ class Tunnel:
         self.wait_seconds = wait_seconds
         self.process = None
         self.port = None
+        self.helper_version = 0
 
     def __enter__(self):
         if not self.key.is_file():
@@ -195,7 +199,12 @@ class Tunnel:
             if not line:
                 raise self._failure('SSH-Verbindung zum Jetson fehlgeschlagen: ')
             word, _, rest = line.partition(' ')
-            if word == 'BEREIT':
+            if word == 'HALLO':
+                self.helper_version = int(rest) if rest.isdigit() else 0
+            elif word == 'BEREIT':
+                if self.helper_version < HELPER_VERSION:
+                    print('Hinweis: Der Helfer auf dem Jetson ist veraltet und nimmt keine Rücksicht auf den '
+                          'Sprachassistenten. Bitte install.py ausführen und den Jetson-Helfer aktualisieren.', flush=True)
                 return
             if word == 'WARTE':
                 print('Jetson: ' + rest, flush=True)

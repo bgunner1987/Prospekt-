@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -16,7 +17,14 @@ HELPER = Path(__file__).resolve().parent.parent / 'jetson' / 'jetson_sitzung.py'
 FAKE_SSH = Path(__file__).resolve().parent / 'fake_ssh.py'
 
 
+def set_free(root, mib):
+    (root / 'proc').mkdir(exist_ok=True)
+    (root / 'proc/meminfo').write_text(f'MemTotal: 7800000 kB\nMemAvailable: {mib * 1024} kB\n')
+
+
 def environment(root, ollama_url, wait=1200):
+    if not (root / 'proc/meminfo').exists():
+        set_free(root, 7000)
     systemctl = root / 'systemctl'
     systemctl.write_text('#!/bin/sh\necho "$@" >> "$(dirname "$0")/systemctl.log"\n'
                          '[ "$1" = "is-active" ] && exit 0\nexit 0\n')
@@ -44,6 +52,7 @@ class SessionTests(unittest.TestCase):
     def test_reserves_until_connection_closes_then_restores(self):
         proc = subprocess.Popen([sys.executable, '-B', str(HELPER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 text=True, env=environment(self.root, self.ollama.url))
+        self.assertEqual(proc.stdout.readline().strip(), 'HALLO 2')
         self.assertEqual(proc.stdout.readline().strip(), 'BEREIT')
         dropin = self.root / 'run/systemd/system/ollama.service.d/zz-paperless-ki.conf'
         self.assertIn('MemoryMax=5905580032', dropin.read_text())
@@ -68,6 +77,41 @@ class SessionTests(unittest.TestCase):
         self.assertIn('BESETZT', proc.stdout)
         self.assertEqual(self.log(), [])
 
+    def test_voice_assistant_memory_use_is_respected(self):
+        set_free(self.root, 3000)
+        proc = subprocess.run([sys.executable, '-B', str(HELPER)], capture_output=True, text=True, timeout=60,
+                              env=environment(self.root, self.ollama.url, wait=3))
+        self.assertEqual(proc.returncode, 75)
+        self.assertIn('WARTE nur 3000 MiB Speicher frei', proc.stdout)
+        self.assertIn('BESETZT nur 3000 MiB', proc.stdout)
+        self.assertEqual(self.log(), [])  # nichts angehalten, nichts neu gestartet
+
+    def test_model_of_another_client_is_not_unloaded(self):
+        self.ollama.loaded = ['qwen3:4b-instruct-2507-q4_K_M']
+        proc = subprocess.run([sys.executable, '-B', str(HELPER)], capture_output=True, text=True, timeout=60,
+                              env=environment(self.root, self.ollama.url, wait=3))
+        self.assertEqual(proc.returncode, 75)
+        self.assertIn('BESETZT Ollama wird gerade genutzt', proc.stdout)
+        self.assertEqual(self.log(), [])
+        self.assertFalse([r for r in self.ollama.requests if r[0] == '/api/generate'])
+
+    def test_emergency_stop_when_memory_runs_out(self):
+        proc = subprocess.Popen([sys.executable, '-B', str(HELPER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True, env=environment(self.root, self.ollama.url))
+        self.assertEqual(proc.stdout.readline().strip(), 'HALLO 2')
+        self.assertEqual(proc.stdout.readline().strip(), 'BEREIT')
+        set_free(self.root, 300)
+        deadline = time.monotonic() + 10
+        while 'stop ollama.service' not in self.log() and time.monotonic() < deadline:
+            time.sleep(0.2)
+        self.assertIn('stop ollama.service', self.log())
+        proc.stdin.close()
+        proc.wait(30)
+        self.assertIn('NOTSTOPP', proc.stderr.read())
+        proc.stdout.close()
+        proc.stderr.close()
+        self.assertIn('start paperless-guard.service', self.log())  # danach normal wiederhergestellt
+
     def test_pi_tunnel_speaks_the_session_protocol(self):
         key = self.root / 'key'
         key.write_text('dummy')
@@ -79,6 +123,7 @@ class SessionTests(unittest.TestCase):
             port = int(self.ollama.url.rsplit(':', 1)[1])
             with jetson.Tunnel('user@jetson', str(key), port, session=True) as tunnel:
                 models = jetson.Ollama(tunnel.url, 'x').models()
+                self.assertEqual(tunnel.helper_version, jetson.HELPER_VERSION)
                 self.assertTrue((self.root / 'run/systemd/system/ollama.service.d/zz-paperless-ki.conf').exists())
             self.assertEqual(models, ['qwen3.5:4b-q4_K_M'])
             self.assertFalse((self.root / 'run/systemd/system/ollama.service.d/zz-paperless-ki.conf').exists())

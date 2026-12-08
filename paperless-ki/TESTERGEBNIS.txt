@@ -1,13 +1,16 @@
-Paperless-KI 7.0.1 – Testlauf 2026-12-08 05:36
-Simuliert: Paperless-API, Ollama, systemctl, ssh. Echt: HTTP, SQLite, Schreib-/Rücknahmeweg, pdftoppm, Installer.
+Paperless-KI 7.0.2 – Testlauf 2026-12-08 06:14
+Simuliert: Paperless-API, Ollama, systemctl, ssh, /proc/meminfo. Echt: HTTP, SQLite, Schreib-/Rücknahmeweg, pdftoppm, Installer.
 Token-Budget zusätzlich mit dem echten qwen3.5-Tokenizer nachgemessen (Rechnung 5803, Kontoauszug 5875 von 8192 Token).
 
 test_fresh_install_takes_over_old_access_and_writes_schedule (tests.test_install.InstallTests.test_fresh_install_takes_over_old_access_and_writes_schedule) ... ok
 test_update_keeps_config_state_and_backs_up_program (tests.test_install.InstallTests.test_update_keeps_config_state_and_backs_up_program) ... ok
 test_busy_jetson_is_reported_without_touching_services (tests.test_jetson_sitzung.SessionTests.test_busy_jetson_is_reported_without_touching_services) ... ok
+test_emergency_stop_when_memory_runs_out (tests.test_jetson_sitzung.SessionTests.test_emergency_stop_when_memory_runs_out) ... ok
+test_model_of_another_client_is_not_unloaded (tests.test_jetson_sitzung.SessionTests.test_model_of_another_client_is_not_unloaded) ... ok
 test_pi_tunnel_speaks_the_session_protocol (tests.test_jetson_sitzung.SessionTests.test_pi_tunnel_speaks_the_session_protocol) ... ok
 test_reserves_until_connection_closes_then_restores (tests.test_jetson_sitzung.SessionTests.test_reserves_until_connection_closes_then_restores) ... ok
 test_sudo_environment_cannot_redirect_the_helper (tests.test_jetson_sitzung.SessionTests.test_sudo_environment_cannot_redirect_the_helper) ... ok
+test_voice_assistant_memory_use_is_respected (tests.test_jetson_sitzung.SessionTests.test_voice_assistant_memory_use_is_respected) ... ok
 test_digits_count_as_full_tokens (tests.test_logic.BudgetTests.test_digits_count_as_full_tokens) ... ok
 test_number_heavy_documents_fit_into_the_context (tests.test_logic.BudgetTests.test_number_heavy_documents_fit_into_the_context) ... ok
 test_german_formats (tests.test_logic.DateTests.test_german_formats) ... ok
@@ -65,6 +68,6 @@ test_unreachable_jetson_is_temporary (tests.test_pipeline.Pipeline.test_unreacha
 test_unusable_answers_leave_the_document_untouched (tests.test_pipeline.Pipeline.test_unusable_answers_leave_the_document_untouched) ... ok
 
 ----------------------------------------------------------------------
-Ran 61 tests in 29.953s
+Ran 64 tests in 40.546s
 
 OK

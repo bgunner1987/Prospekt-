@@ -4,9 +4,12 @@
 Wird ueber den eingeschraenkten SSH-Schluessel des Pi gestartet (sudo, feste Befehlszeile).
 Ablauf:
   1. die beiden gemeinsamen Produktionssperren nehmen (wie 6.x, WoL-Waechter und Angebotsfinder),
+  1a. warten, bis kein anderes Modell geladen und genug Speicher frei ist (z.B. Sprachassistent aktiv);
+      bis dahin wird NICHTS angefasst, notfalls 'BESETZT' und der Pi versucht es spaeter,
   2. den KI-Schutzdienst paperless-guard anhalten, damit kein anderer Client parallel ein Modell laedt,
   3. Ollama mit den Speichergrenzen der 6.x-Produktion neu starten (Drop-in nur unter /run),
-  4. 'BEREIT' melden und warten, bis der Pi die Verbindung schliesst,
+  4. 'BEREIT' melden und warten, bis der Pi die Verbindung schliesst; faellt der freie Speicher dabei
+     unter die Notgrenze, wird Ollama sofort angehalten (Schutz fuer Sprachassistent und System),
   5. alles wiederherstellen: Modell entladen, Drop-in entfernen, Ollama neu starten, Schutzdienst starten.
 Ein Neustart des Jetson stellt den Normalzustand ebenfalls her, weil das Drop-in unter /run liegt.
 """
@@ -17,8 +20,11 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
+
+VERSION = 2
 
 TEST = os.environ.get('SUDO_USER') is None and os.environ.get('PAPERLESS_KI_SITZUNG_TEST') == '1'
 ROOT = Path(os.environ['PAPERLESS_KI_SITZUNG_ROOT']) if TEST else Path('/')
@@ -33,6 +39,27 @@ CONF = ('[Service]\nMemoryHigh=5368709120\nMemoryMax=5905580032\n'
         'Environment="OLLAMA_MAX_LOADED_MODELS=1"\nEnvironment="OLLAMA_NUM_PARALLEL=1"\n')
 GUARD = 'paperless-guard.service'
 MAX_SECONDS = 4 * 3600
+MEMINFO = ROOT / 'proc/meminfo'
+SETTINGS = ROOT / 'etc/paperless-ki-sitzung.json'  # optional, root-eigen: {"frei_mib": 5000, "notgrenze_mib": 450}
+FREE_WAIT = int(os.environ.get('PAPERLESS_KI_WARTEN', '600')) if TEST else 600
+
+
+def settings():
+    value = {'frei_mib': 5000, 'notgrenze_mib': 450}
+    try:
+        if SETTINGS.is_file() and not SETTINGS.is_symlink() and (TEST or SETTINGS.stat().st_uid == 0):
+            extra = json.loads(SETTINGS.read_text())
+            value.update({k: int(v) for k, v in extra.items() if k in value and type(v) is int and v > 0})
+    except (OSError, ValueError):
+        pass
+    return value
+
+
+def available_mib():
+    for line in MEMINFO.read_text().splitlines():
+        if line.startswith('MemAvailable:'):
+            return int(line.split()[1]) // 1024
+    raise RuntimeError('MemAvailable fehlt in /proc/meminfo')
 
 
 def say(message):
@@ -77,6 +104,48 @@ def unload_all():
         pass
 
 
+def loaded_models():
+    try:
+        return [m.get('name') or m.get('model') for m in api('/api/ps').get('models', [])]
+    except (OSError, ValueError):
+        return []  # Ollama gerade nicht erreichbar: es haelt dann auch kein Modell
+
+
+def wait_until_free(need):
+    """Erst anfangen, wenn niemand Ollama nutzt und genug Speicher frei ist. Gibt den Hinderungsgrund zurueck."""
+    deadline = time.monotonic() + FREE_WAIT
+    told = 0
+    while True:
+        models = loaded_models()
+        free = available_mib()
+        if models:
+            reason = 'Ollama wird gerade genutzt (geladen: ' + ', '.join(m for m in models if m) + ')'
+        elif free < need:
+            reason = f'nur {free} MiB Speicher frei, gebraucht {need} MiB (Sprachassistent aktiv?)'
+        else:
+            return None
+        if time.monotonic() >= deadline:
+            return reason
+        if time.monotonic() >= told:
+            say('WARTE ' + reason)
+            told = time.monotonic() + 60
+        time.sleep(max(0.2, min(10, deadline - time.monotonic())))
+
+
+def watchdog(limit, state):
+    """Notbremse: wird der Speicher knapp, Ollama sofort anhalten statt das System zu gefaehrden."""
+    while not state['restored']:
+        try:
+            if available_mib() < limit:
+                systemctl('stop', 'ollama.service')
+                state['notstopp'] = True
+                print(f'NOTSTOPP weniger als {limit} MiB frei, Ollama angehalten', file=sys.stderr, flush=True)
+                return
+        except (OSError, RuntimeError, ValueError):
+            pass
+        time.sleep(2)
+
+
 def take_locks():
     streams = []
     deadline = time.monotonic() + WAIT
@@ -105,6 +174,7 @@ def main():
     if os.geteuid() != 0 and not TEST:
         say('FEHLER Jetson-Sitzung braucht root (sudo-Regel fehlt?)')
         return 1
+    say(f'HALLO {VERSION}')
     streams = take_locks()
     if streams is None:
         say('BESETZT anderer KI-Auftrag auf dem Jetson dauert an')
@@ -112,8 +182,13 @@ def main():
     if any(p.exists() for p in FOREIGN):
         say('BESETZT ein 6.x-Auftrag ist noch aktiv')
         return 75
+    limits = settings()
+    busy = wait_until_free(limits['frei_mib'])
+    if busy:
+        say('BESETZT ' + busy)
+        return 75
     guard_was_active = active(GUARD)
-    state = {'restored': False}
+    state = {'restored': False, 'notstopp': False}
 
     def restore():
         if state['restored']:
@@ -143,6 +218,7 @@ def main():
         if not ollama_ready():
             say('FEHLER Ollama startet nicht')
             return 1
+        threading.Thread(target=watchdog, args=(limits['notgrenze_mib'], state), daemon=True).start()
         say('BEREIT')
         signal.alarm(MAX_SECONDS)
         sys.stdin.buffer.read()  # endet, wenn der Pi die Verbindung schliesst

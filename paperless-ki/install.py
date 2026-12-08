@@ -3,6 +3,8 @@
 
     python3 -B -u install.py            Einrichtung mit Rueckfragen
     python3 -B -u install.py --ja       alle Vorschlaege uebernehmen
+    python3 -B -u install.py --vollstaendig
+                                        bei vorhandener Installation trotzdem alles neu einrichten
     python3 -B -u install.py --zuruecksetzen
                                         Zeitplan aus, alten 6.x-Tagesplan wieder an
 
@@ -338,12 +340,47 @@ def reset():
     save_state(record)
 
 
+def update(config):
+    """Vorhandene Installation: Programm ersetzen, Zeitplan neu schreiben, Jetson-Helfer nur als Datei erneuern.
+
+    Ollama auf dem Jetson wird dabei weder angehalten noch neu gestartet - geht also auch tagsueber,
+    wenn der Sprachassistent laeuft.
+    """
+    cfg = json.loads((TARGET / 'config.json').read_text())
+    when = write_units(cfg)
+    if systemctl('is-active', 'paperless-ki.timer').stdout.strip() == 'active':
+        systemctl('restart', 'paperless-ki.timer')  # neue Uhrzeit sofort einplanen
+    say(f'Zeitplan aus der Konfiguration übernommen: täglich {when} Uhr (Ein/Aus bleibt wie bisher).')
+    tunnel = config._merge(config.DEFAULTS, cfg)['ssh_tunnel']
+    key = config.home_path(tunnel['schluessel'])
+    if not (tunnel.get('aktiv') and tunnel.get('sitzung')):
+        say('Kein Jetson-Helfer eingerichtet; auf dem Jetson ist nichts zu tun.')
+    elif not key.with_suffix('.pub').exists() or not shutil.which('ssh'):
+        say('Tunnel-Schlüssel oder ssh fehlt; Jetson-Helfer nicht aktualisiert (install.py --vollstaendig).')
+    else:
+        say('\nNeue Fassung des Jetson-Helfers: Er wartet jetzt, bis kein anderes Modell geladen und genug Speicher')
+        say('frei ist (z.B. Sprachassistent aktiv), statt Ollama einfach neu zu starten. Das Aktualisieren kopiert')
+        say('nur eine Datei, nichts wird neu gestartet. Der Jetson fragt nach SSH- und sudo-Kennwort.')
+        if confirm('Jetson-Helfer jetzt aktualisieren?'):
+            wake_jetson(cfg, config)
+            script, line = remote_script(tunnel, key.with_suffix('.pub').read_text().strip(), True)
+            result = subprocess.run(['ssh', '-t', '-o', 'ConnectTimeout=15', tunnel['ziel'], script])
+            say('Jetson-Helfer aktualisiert.' if result.returncode == 0 else
+                'Aktualisieren fehlgeschlagen; später erneut install.py starten.')
+    say('\nNur aktualisiert – Ollama auf dem Jetson wurde nicht angefasst.')
+    say('Prüfen, wenn der Sprachassistent ruht (z.B. abends):')
+    say('  python3 ~/paperless-ki/paperless_ki.py doktor')
+    say('  python3 ~/paperless-ki/paperless_ki.py pruefen --limit 3')
+
+
 def main():
     global YES, JETSON
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--ja', action='store_true', help='alle Vorschlaege ohne Rueckfrage uebernehmen')
     parser.add_argument('--zuruecksetzen', action='store_true')
     parser.add_argument('--jetson', default=JETSON, help='SSH-Ziel des Jetson, Standard ' + JETSON)
+    parser.add_argument('--vollstaendig', action='store_true',
+                        help='auch bei vorhandener Installation alles neu einrichten und testen')
     args = parser.parse_args()
     YES = args.ja
     JETSON = args.jetson
@@ -358,6 +395,10 @@ def main():
     say('Paperless-KI – Einrichtung auf dem Raspberry')
     copy_program()
     config, jetson, paperless = load_pki()
+    if (TARGET / 'config.json').exists() and not args.vollstaendig and confirm(
+            '\nVorhandene Installation gefunden. Nur aktualisieren, ohne Ollama auf dem Jetson neu zu starten?'):
+        update(config)
+        return
     cfg = make_config(config, paperless)
     setup_tunnel(cfg, config, jetson)
     say('\n— Diagnose —')

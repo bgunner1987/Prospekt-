@@ -12,6 +12,20 @@ ordnet das Modell auf dem Jetson den Posteingang so ein, wie du es sonst von Han
 Sichere Fälle verlassen den Posteingang. Unsichere bekommen `GPT-Unklar` und bleiben drin, damit du sie
 dir ansiehst. Jeder Lauf schreibt ein Journal und kann mit einem Befehl zurückgenommen werden.
 
+## Neu in 7.0.2
+
+- **Rücksicht auf den Sprachassistenten:** Der Jetson-Helfer fängt erst an, wenn kein anderes Modell in Ollama
+  geladen ist und mindestens 5000 MiB Speicher frei sind. Bis dahin hält er nichts an und startet nichts neu.
+  Er wartet bis zu 10 Minuten, danach meldet er „besetzt“, und der Lauf wird nach 20 Minuten wiederholt (bis zu
+  viermal). Danach folgt der nächste Tageslauf.
+- **Notbremse:** Fällt der freie Speicher während eines Laufs unter 450 MiB, hält der Helfer Ollama sofort an,
+  damit Sprachassistent und System weiterlaufen. Der Lauf bricht ab und wird später wiederholt.
+- **Update ohne Eingriff am Jetson:** Bei vorhandener Installation ersetzt `install.py` nur die Programmdateien
+  und erneuert die Datei des Jetson-Helfers. Ollama wird dabei nicht angehalten, das geht also auch tagsüber.
+  Mit `--vollstaendig` wird wie bei der Ersteinrichtung alles getestet.
+- Beide Grenzen lassen sich auf dem Jetson in `/etc/paperless-ki-sitzung.json` anpassen, z. B.
+  `{"frei_mib": 4500, "notgrenze_mib": 450}` (Datei muss root gehören).
+
 ## Neu in 7.0.1
 
 - **Behoben: lange, zahlenlastige Dokumente sprengten den Kontext.** Rechnungen mit Positionstabellen oder
@@ -149,6 +163,13 @@ So liest du den Bericht:
 | `steht nicht im Dokumenttext` | Der Name stammt vermutlich nur aus dem Logo; das Seitenbild würde helfen. |
 | `Modell nennt den Empfänger` | `eigene_namen` prüfen. |
 | `nur mit Sicherheit "niedrig"` | Das Modell war sich wirklich unsicher; das Dokument von Hand ansehen. |
+
+## Tagsüber und der Sprachassistent
+
+Der tägliche Lauf gehört in die Zeit, in der der Sprachassistent ruht, also nachts oder am frühen Morgen
+(`uhrzeit` in der Konfiguration, danach `install.py`). Läuft der Assistent trotzdem gerade, wartet der Helfer
+und gibt notfalls auf, statt ihn zu verdrängen. `pruefen`, `lauf` und `doktor` von Hand tagsüber sind harmlos,
+melden aber wahrscheinlich „Jetson besetzt“.
 
 ## Konfiguration (`~/paperless-ki/config.json`)
 

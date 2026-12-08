@@ -75,6 +75,8 @@ class InstallTests(unittest.TestCase):
         self.assertEqual((target / 'config.json').read_text(), before)
         self.assertEqual((target / 'arbeitsstand.sqlite3').read_text(), 'stand')
         self.assertTrue(list(target.glob('.sicherung-*/pki/run.py')))
+        self.assertIn('Nur aktualisiert', result.stdout)           # Jetson/Ollama nicht angefasst
+        self.assertNotIn('Diagnose', result.stdout)
 
 
 if __name__ == '__main__':

@@ -246,6 +246,7 @@ class FakeOllama(_Server):
         self.models = list(models)
         self.requests = []
         self.reject_images = False
+        self.loaded = []
         super().__init__(OllamaHandler)
 
 
@@ -256,7 +257,7 @@ class OllamaHandler(_Handler):
         if self.path == '/api/version':
             return self._send(200, {'version': '0.0-test'})
         if self.path == '/api/ps':
-            return self._send(200, {'models': []})
+            return self._send(200, {'models': [{'name': m} for m in self.server.owner.loaded]})
         self._send(404, {'error': 'not found'})
 
     def do_POST(self):

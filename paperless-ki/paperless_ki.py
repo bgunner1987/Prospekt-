@@ -269,7 +269,7 @@ def main(argv=None):
             via_wol(cfg, argv)
             return cmd_doctor(cfg)
     except run.Temporary as exc:
-        print(f'Jetson nicht erreichbar, später erneut: {exc}', flush=True)
+        print(f'Jetson gerade nicht verfügbar, später erneut: {exc}', flush=True)
         return 75
     except (paperless.PaperlessError, jetson.JetsonError, config.ConfigError, ValueError) as exc:
         print(f'Abbruch: {exc}', flush=True)
