@@ -5,12 +5,12 @@
       "sha256": "210eccb0b0807a8aeeedb2d7657d3daa64980a240b1d92badd27a73fcc167ee5"
     },
     "CHANGELOG.md": {
-      "bytes": 64160,
-      "sha256": "f772605408e22b66478701768cf20e5fd16989325ec1d3fe2970fd059baf5290"
+      "bytes": 68229,
+      "sha256": "2fdfb044a4d6df904bf9555f3dd54207503eeb454a56d5f8f04dbfd0914ab8a1"
     },
     "README.md": {
-      "bytes": 29241,
-      "sha256": "7d6d85a2cb9a08bb963ecf687bc9ca780232cfe5e94e6b3b5c3c3cd4f5d8c3a4"
+      "bytes": 30085,
+      "sha256": "62366c8a2bcaceea5bc031561f5343456d4ba1f55997df572d7b7fd8ab3e6694"
     },
     "REVIEW.md": {
       "bytes": 7374,
@@ -18,7 +18,7 @@
     },
     "VALIDIERUNG.json": {
       "bytes": 12581,
-      "sha256": "a76160447f03afd1fbea3999737323db7efa1c4e2e81ebdbe513ee59639bb505"
+      "sha256": "49ec1b97e49aaca5c56574330e3ff48aeb3b377374237fef4e3922f360c1d864"
     },
     "angebote/__init__.py": {
       "bytes": 0,
@@ -33,16 +33,16 @@
       "sha256": "6432ae1cacff07701516ef19cbb5e4fe88b6516a6e65c21031b3b8c24e11ab14"
     },
     "angebote/einkauf/abgleich.py": {
-      "bytes": 40497,
-      "sha256": "665392e71e4c22f841c764ba4a893122c002ef5071cc2b031d6ca6bc1b573440"
+      "bytes": 42771,
+      "sha256": "d4841f541b110f8bf014ee24abad8f11c5e64ef7fc498f08f1674305a90b7d99"
     },
     "angebote/einkauf/angebotsdatei.py": {
       "bytes": 11203,
       "sha256": "f81c6b06f974aa5f5f282b547d80a0bcda06c92dfadacdca885eee7893d87770"
     },
     "angebote/einkauf/begriffe.json": {
-      "bytes": 62372,
-      "sha256": "dac7b79f62a602346bfeef3658a3b69fe3cfec8d143ff030665ffac5157b34a0"
+      "bytes": 67949,
+      "sha256": "441edd829be87b689fba79bb5e91601ba397f7c0348cc09e0e87f18185ba080d"
     },
     "angebote/messlauf.py": {
       "bytes": 7044,
@@ -61,8 +61,8 @@
       "sha256": "d33cf3556edb11da4c8c61f4179c289217fef08ba34e490b490efb2bb3d098ad"
     },
     "angebote/rigstrom.py": {
-      "bytes": 6513,
-      "sha256": "6b8ad76d8111ebc6f08c5008dabb8edce946abdc1d96024bfb8cb97f72b4d444"
+      "bytes": 10655,
+      "sha256": "08c6d22f9b909f005ede31c5dcbf9fda59ac3a7a09452f5ef626e935525d8c21"
     },
     "angebote/wochentabelle.py": {
       "bytes": 16138,
@@ -165,8 +165,8 @@
       "sha256": "6058d01179b2ccfcf029a0cc04049edcb47be25ba7dac10fa82d20b85a241258"
     },
     "client.py": {
-      "bytes": 48581,
-      "sha256": "1c492e2c74e59a20f952b46365ecdfcdbeb0ab977b59c15f6020e3ec22e6148d"
+      "bytes": 48244,
+      "sha256": "71b89d890db67a9e18e9f9f0cf0608ba70e20cdd609776c59917343fb6def86f"
     },
     "core/server.py": {
       "bytes": 10592,
@@ -442,7 +442,7 @@
     },
     "testplan.json": {
       "bytes": 11368,
-      "sha256": "5d003d83da8c8edccaf4648557a59ffbcd936b4dee6dd0ec3e0ce59df5996360"
+      "sha256": "ce29509fe6f6bae759f20550de9b0fdaf5884b1dcbfdfa13bf371f8615e076ea"
     },
     "tests/fixtures/seed/baseline.json": {
       "bytes": 1405893,
@@ -529,8 +529,8 @@
       "sha256": "fb772061e81080d9039fbe47a2d716016681b0e07e586d4ce76e0e471e486997"
     },
     "tests/test_preisverlauf.py": {
-      "bytes": 10194,
-      "sha256": "1930c4a4279aa410ee162629c267779fdcec2993285e6e0c54e807b56af884f6"
+      "bytes": 10317,
+      "sha256": "045edeb77dd078887e98b7dda1c0d5600f17b50272af554d5e7bba98f23f5040"
     },
     "tests/test_quellen.py": {
       "bytes": 20018,
@@ -549,13 +549,13 @@
       "sha256": "5dc7ef495d171f4ea63274d41136d7d4d3ff1aaf505184810cbd62d18c88d31f"
     },
     "tests/test_wochenlauf.py": {
-      "bytes": 16002,
-      "sha256": "5336b246eb801a02c369c19f2876570e9aee2e63cb58b8704e74ff6d8b243c00"
+      "bytes": 19595,
+      "sha256": "2592ae5d7d42860c33b0ab48e3000364ab68ce3aba1d33f71740c1dc0326ef3d"
     },
     "util.py": {
       "bytes": 5395,
-      "sha256": "2d3c8892b17d87b7b144cd044e8c90e48cad729d216355089ab473382f0bd876"
+      "sha256": "387a351fb3d9a1f79a2e7e9b193d4b714077f1122fbf95f8bec5b46ee4d9c6d2"
     }
   },
-  "version": "0.9.19"
+  "version": "0.9.20"
 }

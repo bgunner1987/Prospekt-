@@ -1,3 +1,16 @@
+# Angebotsfinder 0.9.19 → 0.9.20 und Home-Assistant-Integration 0.11.0 → 0.11.1
+
+* **Stromzyklus, wenn das Rig nicht hochkommt** (13.12.: Steckdose war seit der Vorwoche an, Rig aus; Einschalten
+  änderte nichts, das BIOS startet das Rig nur, wenn der Strom wiederkommt). Antwortet das Rig nach 10 Minuten weder auf
+  Ollama noch auf SSH, bittet der Pi Home Assistant um einen Stromzyklus (`zyklus` in `rig-strom.json`): Steckdose aus,
+  10 Minuten aus lassen, wieder ein. Der Pi wartet danach bis zu 21 Minuten auf das Rig. Danach gilt die Steckdose als
+  „von uns“ eingeschaltet und geht nach dem sicheren Herunterfahren wieder aus. Antwortet SSH (Rig läuft, nur Ollama
+  nicht), nie Strom weg; höchstens zwei Zyklen je Woche. Beide Teile nötig (Pi 0.9.20, Integration 0.11.1); einzeln
+  ändert sich nichts.
+* War das Rig von Hand eingeschaltet, nachdem der Wochenlauf es angefordert hatte, sagt das Protokoll jetzt richtig
+  „wird danach heruntergefahren“ (vorher: „bleibt an“, heruntergefahren wurde es trotzdem).
+* README: Wochenlauf von Hand anstoßen.
+
 # Home-Assistant-Integration 0.10.0 → 0.11.0
 
 * **Unbekannte Einträge sofort einordnen** (gefragt: „Wer klassifiziert Badeschaum als Drogerieartikel?“): Kennen

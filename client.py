@@ -449,24 +449,18 @@ def _rigcheck_laeuft():
 
 
 def rig_bereitstellen(week):
-    """Rig für den Wochenlauf anfordern (Steckdose über Home Assistant, rigstrom.py) und bis zu 10 Minuten warten.
-    Läuft es schon (von Hand eingeschaltet), wird nichts angefordert – und hinterher auch nicht ausgeschaltet."""
+    """Rig für den Wochenlauf anfordern (Steckdose über Home Assistant, rigstrom.py) und warten; kommt es nicht hoch,
+    Stromzyklus (Steckdose aus, 10 Minuten, wieder an). Läuft es schon (von Hand eingeschaltet), wird nichts angefordert –
+    und hinterher auch nicht ausgeschaltet, außer der Wochenlauf hatte es vorher schon angefordert."""
     from angebote import rig,rigstrom
     try:
-        if rig.known_rig(STATE):return 'Rig läuft schon (nicht vom Wochenlauf eingeschaltet, bleibt an).'
-    except Exception:pass
-    if not rigstrom.anfordern(STATE,'Wochenlauf '+week,week):
-        return 'Rig diese Woche schon '+str(rigstrom.VERSUCHE_JE_WOCHE)+'-mal angefordert – ohne Rig weiter.'
-    ende=time.monotonic()+rigstrom.HOCHFAHREN_SEKUNDEN
-    while time.monotonic()<ende:
-        time.sleep(20)
-        try:url=rig.known_rig(STATE)
-        except Exception:url=None
-        if url:
+        url=rig.known_rig(STATE)
+        if url and rigstrom.angefordert(STATE):
             rigstrom.melden(STATE,phase='laeuft',text='Rig läuft ('+url+') · Wochenlauf')
-            return 'Rig eingeschaltet und erreichbar ('+url+').'
-    rigstrom.melden(STATE,phase='nicht_erreichbar',text='Rig nach 10 Minuten nicht erreichbar (Steckdose an? BIOS „Restore on AC Power Loss: Power On“?)')
-    return 'Rig nach 10 Minuten nicht erreichbar – Tabelle ohne Rig, neuer Versuch in einer Stunde.'
+            return 'Rig erreichbar ('+url+'); vom Wochenlauf angefordert, wird danach heruntergefahren.'
+        if url:return 'Rig läuft schon (nicht vom Wochenlauf eingeschaltet, bleibt an).'
+    except Exception:pass
+    return rigstrom.bereitstellen(STATE,week,lambda:rig.known_rig(STATE))[1]
 
 
 def _rig_freigeben(say):

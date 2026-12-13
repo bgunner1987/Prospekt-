@@ -186,6 +186,67 @@ class RigStrom(unittest.TestCase):
             self.assertFalse(rigstrom.anfordern(state, 'Wochenlauf', '2026-KW50', jetzt=9000))           # kein Pendeln
             self.assertTrue(rigstrom.anfordern(state, 'Wochenlauf', '2026-KW51', jetzt=9000))            # neue Woche
 
+    def bereitstellen(self, state, finden, offen=lambda host, port: False):
+        from angebote import rigstrom
+        uhr = [0.0]
+
+        def schlafen(sekunden):
+            uhr[0] += sekunden
+        url, text = rigstrom.bereitstellen(state, '2026-KW51', lambda: finden(uhr[0]), offen=offen, schlafen=schlafen,
+                                           uhr=lambda: uhr[0])
+        return url, text, uhr[0]
+
+    def test_power_cycle_when_plug_was_already_on_but_rig_stayed_off(self):
+        # 13.12.: Steckdose seit der Vorwoche an, Rig aus – nach 10 Minuten ohne Antwort: aus, 10 Minuten, wieder an
+        from angebote import rigstrom
+        adresse = 'http://192.168.178.223:11434'
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            (state / 'rig').mkdir()
+            (state / 'rig' / 'adresse.json').write_text(json.dumps({'rig': adresse}))
+            zyklus = []
+
+            def finden(t):
+                if rigstrom.status(state).get('zyklus') and not zyklus:
+                    zyklus.append(t)
+                return adresse if zyklus and t > zyklus[0] + rigstrom.ZYKLUS_AUS_SEKUNDEN + 120 else None
+            url, text, _ = self.bereitstellen(state, finden)
+            self.assertEqual(url, adresse)
+            self.assertIn('Stromzyklus', text)
+            self.assertGreaterEqual(zyklus[0], rigstrom.HOCHFAHREN_SEKUNDEN)           # erst nach 10 Minuten Warten
+            d = rigstrom.status(state)
+            self.assertEqual((d['zyklen'], d['zyklus_aus'], d['phase'], d['bedarf']), (1, 600, 'laeuft', True))
+
+    def test_no_power_cycle_while_rig_answers_and_at_most_two_per_week(self):
+        from angebote import rigstrom
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            (state / 'rig').mkdir()
+            (state / 'rig' / 'adresse.json').write_text(json.dumps({'rig': 'http://192.168.178.223:11434'}))
+            url, text, dauer = self.bereitstellen(state, lambda t: None, offen=lambda host, port: port == 22)
+            self.assertIsNone(url)
+            self.assertIn('SSH', text)                                                  # läuft: nie Strom weg
+            self.assertNotIn('zyklus', rigstrom.status(state))
+            self.assertLess(dauer, rigstrom.HOCHFAHREN_SEKUNDEN + 30)
+            for erwartet in (1, 2, 2):                                                  # stündliche Versuche
+                url, text, _ = self.bereitstellen(state, lambda t: None)
+                self.assertEqual(rigstrom.status(state)['zyklen'], erwartet)
+            self.assertIn('nach 10 Minuten nicht erreichbar', text)
+            self.assertTrue(rigstrom.anfordern(state, 'Wochenlauf', '2026-KW52'))
+            self.assertEqual(rigstrom.status(state)['zyklen'], 0)                      # neue Woche
+
+    def test_rig_switched_on_by_hand_after_request_is_used_and_shut_down_later(self):
+        import client
+        from angebote import rigstrom
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            with unittest.mock.patch.object(client, 'STATE', state), \
+                    unittest.mock.patch('angebote.rig.known_rig', return_value='http://192.168.178.223:11434'):
+                self.assertIn('bleibt an', client.rig_bereitstellen('2026-KW51'))         # nicht angefordert
+                rigstrom.anfordern(state, 'Wochenlauf', '2026-KW51')
+                self.assertIn('wird danach heruntergefahren', client.rig_bereitstellen('2026-KW51'))
+            self.assertEqual(rigstrom.status(state)['phase'], 'laeuft')
+
     def run_shutdown(self, returncode, antworten, stderr=''):
         from angebote import rigstrom
         uhr = [0.0]

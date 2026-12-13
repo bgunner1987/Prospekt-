@@ -112,6 +112,16 @@ schaltet die Steckdose aus. Scheitert das Herunterfahren, bleibt der Strom an (F
 Rig schon an (von Hand), wird es weder angefordert noch ausgeschaltet; läuft die Rig-Messung, bleibt es an. Höchstens
 zwei Anforderungen je Woche (kein Ein-Aus-Pendeln). Kein Home-Assistant-Schlüssel auf dem Pi.
 
+**Stromzyklus (ab 0.9.20, Home Assistant ab 0.11.1):** Antwortet das Rig nach 10 Minuten weder auf Ollama noch auf
+SSH (z. B. Steckdose war schon an, Rig aber aus – „Power On“ greift nur, wenn der Strom wiederkommt), meldet der Pi
+`"zyklus"` in `rig-strom.json`: Home Assistant schaltet die Steckdose aus, nach 10 Minuten wieder ein, und der Pi wartet
+bis zu 21 Minuten weiter. Antwortet SSH, läuft das Rig: dann nie Strom weg. Höchstens zwei Zyklen je Woche.
+
+**Wochenlauf von Hand anstoßen** (z. B. nachdem das Rig von Hand eingeschaltet wurde), genau wie aus der crontab und
+unabhängig vom Terminal:
+`nohup sh -c "$(crontab -l | grep 'client.py.* wochenlauf' | sed -E 's/^([^ ]+ +){5}//')" >/dev/null 2>&1 &`,
+Protokoll: `tail -f ~/angebotsfinder-mehrseiten-060/zustand/wochenlauf.log`. Läuft schon einer, tut der zweite nichts.
+
 Einmal einrichten:
 1. Rig-BIOS (ASRock H110 Pro BTC+: *Advanced → Chipset Configuration → Restore on AC/Power Loss*): **Power On**.
 2. Auf dem Pi: `[ -f ~/.ssh/id_ed25519 ] || ssh-keygen -t ed25519 -N '' -f ~/.ssh/id_ed25519` und

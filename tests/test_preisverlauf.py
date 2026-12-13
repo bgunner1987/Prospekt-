@@ -117,6 +117,7 @@ class Preisverlauf(unittest.TestCase):
     def test_server_serves_price_history(self):
         self.assertIn("'preisverlauf.html'", (ROOT / 'core' / 'server.py').read_text())
 
+    @unittest.skipUnless((ROOT / 'custom_components').is_dir(), 'Integration liegt nicht im Pi-Paket (nur im Repository)')
     def test_matching_files_identical_to_home_assistant_integration(self):
         for name in ('abgleich.py', 'angebotsdatei.py', 'begriffe.json'):
             a = (ROOT / 'angebote' / 'einkauf' / name).read_bytes()

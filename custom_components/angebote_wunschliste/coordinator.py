@@ -310,17 +310,18 @@ class WunschKoordinator(DataUpdateCoordinator):
             return
         zustand = self.hass.states.get(steckdose)
         an = zustand is not None and zustand.state == "on"
-        aktion, von_uns, text = rigsteuerung.entscheiden(pi, an, bool(gemerkt.get("von_uns")), time.time())
+        aktion, von_uns, text, zyklus = rigsteuerung.entscheiden(pi, an, bool(gemerkt.get("von_uns")), time.time(),
+                                                                 gemerkt.get("zyklus"))
         fehler = None
         if aktion:
             try:
                 await self.hass.services.async_call("switch", "turn_on" if aktion == "an" else "turn_off",
                                                     {"entity_id": steckdose}, blocking=True)
                 _LOGGER.info("Rig: %s", text)
-            except HomeAssistantError as exc:
-                fehler, von_uns = f"Steckdose nicht geschaltet: {exc}", bool(gemerkt.get("von_uns"))
-        if von_uns != bool(gemerkt.get("von_uns")):
-            await self.store_rig.async_save({"von_uns": von_uns, "zeit": time.time()})
+            except HomeAssistantError as exc:  # nicht geschaltet: beim nächsten Takt noch einmal von vorn
+                fehler, von_uns, zyklus = f"Steckdose nicht geschaltet: {exc}", bool(gemerkt.get("von_uns")), gemerkt.get("zyklus")
+        if von_uns != bool(gemerkt.get("von_uns")) or (zyklus or {}) != (gemerkt.get("zyklus") or {}):
+            await self.store_rig.async_save({"von_uns": von_uns, "zyklus": zyklus, "zeit": time.time()})
         self.rig = {"phase": rigsteuerung.PHASEN.get(pi.get("phase"), pi.get("phase") or "aus"), "text": text,
                     "bedarf": bool(pi.get("bedarf")), "heruntergefahren": pi.get("heruntergefahren"),
                     "steckdose": "an" if (aktion == "an" or (an and aktion != "aus")) else "aus",

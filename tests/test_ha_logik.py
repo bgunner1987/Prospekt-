@@ -229,6 +229,22 @@ class RigSteckdose(unittest.TestCase):
         fehler = {'bedarf': False, 'heruntergefahren': False, 'text': 'Herunterfahren abgelehnt'}
         self.assertEqual(R.entscheiden(fehler, True, True, 1000)[:2], (None, True))              # kein sicheres Aus
 
+    def test_power_cycle_when_plug_was_already_on_but_rig_stayed_off(self):
+        # 13.12.: Steckdose seit der Vorwoche an, Rig aus – „Power On“ im BIOS greift nur, wenn Strom wiederkommt
+        from custom_components.angebote_wunschliste import rigsteuerung as R
+        pi = {'bedarf': True, 'bis': 9000, 'zyklus': 1000, 'zyklus_aus': 600, 'phase': 'stromzyklus'}
+        a, v, text, z = R.entscheiden(pi, True, False, 1010)
+        self.assertEqual((a, v), ('aus', False))
+        self.assertIn('wieder an um', text)
+        self.assertEqual(R.entscheiden(pi, False, False, 1500, z)[0], None)        # 10 Minuten aus, trotz Bedarf
+        a, v, text, z = R.entscheiden(pi, False, False, 1611, z)
+        self.assertEqual((a, v), ('an', True))                                      # wieder an, jetzt „von uns“
+        self.assertEqual(R.entscheiden(pi, True, True, 1700, z)[:2], (None, True))  # nur einmal je Bitte
+        fertig = {'bedarf': False, 'heruntergefahren': True, 'zyklus': 1000}
+        self.assertEqual(R.entscheiden(fertig, True, True, 8000, z)[:2], ('aus', False))  # danach wie gewohnt aus
+        self.assertEqual(R.entscheiden({**pi, 'zyklus': 2000}, True, True, 2010, z)[0], 'aus')  # neue Bitte
+        self.assertEqual(R.entscheiden({**pi, 'bis': 900}, True, False, 1010)[0], None)  # Bedarf abgelaufen: nichts
+
 
 class Produktwelten(unittest.TestCase):
     """Gemeldet am 3.12.: „Eier“ fand Schoko-Eier. Allgemeine Regel: Süßwaren, Tierfutter, Spirituosen und

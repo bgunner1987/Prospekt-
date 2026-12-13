@@ -310,6 +310,49 @@ async def test_rig_plug_follows_offer_finder(hass, aioclient_mock):
     assert len(aufrufe_aus) == 1
 
 
+async def test_rig_plug_power_cycle_when_rig_does_not_come_up(hass, aioclient_mock):
+    """13.12.: Steckdose war schon an, Rig aus. Pi bittet um Stromzyklus: aus, 10 Minuten aus lassen, wieder an."""
+    import json
+    import time
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    from custom_components.angebote_wunschliste import coordinator as modul
+    await listen(hass)
+    entry = await einrichten(hass, aioclient_mock)
+    aufrufe_an = async_mock_service(hass, "switch", "turn_on")
+    aufrufe_aus = async_mock_service(hass, "switch", "turn_off")
+    hass.states.async_set("switch.eve_energy_rig", "on")
+    jetzt = time.time()
+    status = URL.rsplit("/", 1)[0] + "/rig-strom.json"
+    aioclient_mock.get(status, text=json.dumps({"bedarf": True, "bis": jetzt + 3600, "zyklus": jetzt - 5, "zyklus_aus": 600,
+                                                "phase": "stromzyklus", "text": "Rig nicht hochgekommen"}))
+    hass.config_entries.async_update_entry(entry, options={**entry.data, "rig_steckdose": "switch.eve_energy_rig"})
+    await hass.async_block_till_done()
+    assert len(aufrufe_aus) == 1 and aufrufe_an == []                                   # Strom weg
+    hass.states.async_set("switch.eve_energy_rig", "off")
+    koordinator = hass.data[DOMAIN][entry.entry_id]
+    with patch.object(modul, "time", SimpleNamespace(time=lambda: jetzt + 300)):
+        await koordinator.rig_pruefen()
+    assert aufrufe_an == []                                                             # bleibt 10 Minuten aus
+    assert "wieder an um" in koordinator.rig["text"], koordinator.rig
+    with patch.object(modul, "time", SimpleNamespace(time=lambda: jetzt + 620)):
+        await koordinator.rig_pruefen()
+    assert [c.data["entity_id"] for c in aufrufe_an] == ["switch.eve_energy_rig"]       # wieder an
+    hass.states.async_set("switch.eve_energy_rig", "on")
+    with patch.object(modul, "time", SimpleNamespace(time=lambda: jetzt + 700)):
+        await koordinator.rig_pruefen()
+    assert len(aufrufe_an) == 1 and len(aufrufe_aus) == 1                               # nur einmal je Bitte
+    # nach der Arbeit sicher heruntergefahren: jetzt „von uns“ eingeschaltet, also wieder aus
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, content=CSV)
+    aioclient_mock.get(status, text=json.dumps({"bedarf": False, "heruntergefahren": True, "phase": "aus"}))
+    await koordinator.rig_pruefen()
+    assert len(aufrufe_aus) == 2
+
+
 async def test_old_prefix_is_switched_to_w(hass, aioclient_mock):
     await listen(hass)
     await wuensche(hass, "M&M's")

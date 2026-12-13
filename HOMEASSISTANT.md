@@ -86,6 +86,12 @@ eingeschaltet hat; meldet der Pi kein sicheres Aus, bleibt der Strom an. Sensor 
 Stand (wird eingeschaltet, läuft, fährt herunter, aus, Fehler) mit Text. Einrichtung auf Rig und Pi (BIOS, SSH-Schlüssel,
 sudoers-Regel): README des Angebotsfinders, Abschnitt „Steckdose des Rigs“.
 
+**Stromzyklus** (ab 0.11.1, Angebotsfinder ab 0.9.20): Kommt das Rig nach dem Einschalten nicht hoch – etwa weil die
+Steckdose schon an war, das Rig aber aus (das BIOS startet es nur, wenn der Strom wiederkommt) –, bittet der Pi nach
+10 Minuten um einen Stromzyklus: Home Assistant schaltet die Steckdose aus, lässt sie 10 Minuten aus und schaltet sie
+wieder ein (dann „von uns“, also nach der Arbeit auch wieder aus). Der Pi bittet nur darum, wenn das Rig weder auf
+Ollama noch auf SSH antwortet, und höchstens zweimal je Woche.
+
 ## Rezeptvorschläge aus Cookidoo (ab 0.5.0)
 
 Rezepte aus eurer **Merkliste** und euren Cookidoo-Listen werden jede Woche nach den Angeboten bewertet: Je Rezept
