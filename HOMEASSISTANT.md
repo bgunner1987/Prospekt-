@@ -201,28 +201,108 @@ dem Add-on *File editor* oder *Samba*) und Home Assistant neu starten.
 
 ## Einrichten
 
-*Einstellungen → Geräte & Dienste → Integration hinzufügen → „Angebote-Wunschliste“*:
+*Einstellungen → Geräte & Dienste → Integration hinzufügen → „Angebote-Wunschliste“*. Beim Speichern holt die
+Integration die Angebotstabelle einmal und prüft, ob sie lesbar ist (sonst Fehlermeldung im Formular).
 
-| Feld | Beispiel |
-|---|---|
-| Adresse der Angebotstabelle | `http://192.168.178.120:45745/…/angebotstabelle.csv` |
-| Wunschliste | `todo.wunschliste` |
-| Einkaufsliste | Cookidoo „Zusätzliche Einkäufe“ |
-| Vorsatz | `W: ` |
-| Einkaufsliste mit Angeboten ergänzen | an |
-| Cookidoo-Zutatenliste (optional) | Cookidoo „Zutatenliste“ (Rezeptzutaten im Angebot hochholen) |
-| Angebote je Wunsch | 2 (gilt auch für normale Einträge; 1 = nur das günstigste) |
-| Abgleich alle … Minuten | 15 |
+**Beim Einrichten** (Verbindung, später unter „Konfigurieren“ änderbar):
 
-Danach gibt es den Sensor `sensor.angebote_wunschliste_wunsche_im_angebot` (Anzahl der Wünsche im Angebot; Attribute:
-welche Wünsche mit welchen Angeboten, welche ohne Angebot) und die Aktion `angebote_wunschliste.abgleichen` für einen
-sofortigen Abgleich. Alles läuft lokal; es wird nur die Tabelle vom Pi gelesen.
+| Feld | Bedeutung | Beispiel |
+|---|---|---|
+| Adresse der Angebotstabelle (Pi) | Link „angebotstabelle.csv“ von der Fortschrittsseite des Angebotsfinders | `http://192.168.178.120:45745/…/angebotstabelle.csv` |
+| Wunschliste | To-do-Liste mit euren Wünschen; die Wünsche bleiben dort stehen | `todo.wunschliste` |
+| Einkaufsliste | Liste, auf die „W: …“ geschrieben wird; bei Cookidoo „Zusätzliche Einkäufe“ | `todo.cookidoo_zusatzliche_einkaufe` |
+
+**Optionen** (beim Einrichten mit abgefragt, später unter *Konfigurieren*):
+
+| Option | Bedeutung | Standard |
+|---|---|---|
+| Vorsatz vor Wünschen | Text vor Wünschen auf der Einkaufsliste | `W: ` |
+| Einkaufsliste mit Angeboten ergänzen | normale Einträge bekommen das Angebot angehängt („Butter / Kerrygold Penny 2,22“) | an |
+| Nach Abteilungen sortieren | Nummer der Abteilung vor jedem Eintrag („03. Butter“) | an |
+| Reihenfolge der Abteilungen | eine je Zeile, Anfang des Namens genügt | Obst & Gemüse … Sonstiges |
+| KI-Aufgabe für unbekannte Einträge | `ai_task.…`, ordnet unbekannte Einträge einer Abteilung zu | leer (aus) |
+| Cookidoo-Zutatenliste | Rezeptzutaten im Angebot in die Einkaufsliste holen | leer (aus) |
+| Steckdose des Rigs | schaltbare Steckdose, siehe unten | leer (aus) |
+| Angebote je Wunsch | 1–5; gilt auch für normale Einträge | 2 |
+| Abgleich alle … Minuten | 5–1440; Änderungen an den Listen zusätzlich nach wenigen Sekunden | 15 |
+| Cookidoo-Listen für Rezeptvorschläge | nur sichtbar mit Cookidoo-Integration | leer (aus) |
+| Vorrat | Zutaten, die bei Rezeptvorschlägen nicht mitzählen | Wasser, Salz, Pfeffer, Eiswürfel |
+
+Danach gibt es das Gerät „Angebote-Wunschliste“ mit dem Sensor `sensor.angebote_wunschliste_wunsche_im_angebot`
+(Anzahl der Wünsche im Angebot; Attribute: welche Wünsche mit welchen Angeboten, welche ohne Angebot, Abteilungen,
+Fehler beim Schreiben) und, je nach Optionen, `sensor.angebote_wunschliste_rezeptvorschlage`,
+`sensor.angebote_wunschliste_rig`, `select.angebote_wunschliste_rezept_wahlen` und
+`button.angebote_wunschliste_rezept_auf_die_einkaufsliste`. Alles läuft lokal; gelesen wird nur die Tabelle vom Pi
+(und, wenn gewählt, Cookidoo und die KI-Aufgabe).
+
+## Aktionen
+
+**`angebote_wunschliste.abgleichen`** – Jetzt abgleichen: Wunsch- und Einkaufsliste sofort mit den Angeboten
+abgleichen, ohne auf das Intervall zu warten. Keine Felder. Scheitert der Abgleich (Pi nicht erreichbar, Tabelle
+unlesbar, Liste nicht verfügbar), meldet die Aktion den Grund.
+
+**`angebote_wunschliste.rezept_einkaufen`** – Rezept auf die Einkaufsliste: setzt die Zutaten eines Cookidoo-Rezepts
+auf die Cookidoo-Einkaufsliste; Zutaten im Angebot holt die Integration danach mit Preis hoch.
+
+| Feld | Bedeutung | Pflicht |
+|---|---|---|
+| `rezept_id` | ID aus dem Sensor „Rezeptvorschläge“, z. B. `r123456` | ja |
+
+Ohne geladene Cookidoo-Integration oder mit leerer ID meldet die Aktion einen Eingabefehler.
+
+## Start, Fehler und Protokoll (ab 0.12.0)
+
+* **Der Start wird nicht aufgehalten.** Beim Einrichten prüft die Integration nur, ob die Angebotstabelle erreichbar
+  und lesbar ist (höchstens 10 Sekunden). Ist der Pi aus, versucht Home Assistant das Einrichten später selbst erneut.
+  Der erste Abgleich (Listen lesen und schreiben, Cookidoo, KI-Aufgabe) läuft erst, wenn Home Assistant gestartet ist.
+* **Listen, die erst später bereit sind** (Cookidoo meldet sich nach dem Start erst an): Der Abgleich wartet still
+  bis zu 10 Minuten und gleicht ab, sobald die Liste erscheint. Fehlt sie länger, ist der Sensor „nicht verfügbar“ und
+  im Protokoll steht einmal, welche Liste fehlt.
+* **Lange Einträge werden gekürzt:** Ein Eintrag hat höchstens 100 Zeichen. Passt das Angebot nicht ganz, fällt zuerst
+  der Kurzname weg (der Wunsch steht ja vorn), dann der App-Preis, dann „(unsicher)“:
+  `03. W: LANDLIEBE Haltbare Milch 3,5 % / *Kaufland 0,99 (App 0,88) ab Mo (unsicher)`. Ein Eintrag mit 102 Zeichen
+  ließ sich bei Cookidoo nicht speichern (27 Fehlschläge im Protokoll, 1.–13.12.); ob es an der Länge oder am „%“ lag,
+  verrät Home Assistant nicht, und eine Grenze von Cookidoo ist nicht dokumentiert.
+* **Lehnt die Liste einen Text trotzdem ab** (Cookidoo antwortet mit HTTP 4xx), schreibt die Integration einmal eine
+  einfache Fassung – bei „W:“-Einträgen Wunsch, Händler und Preis ohne Sonderzeichen
+  (`03. W: LANDLIEBE Haltbare Milch 3,5 Prozent / Kaufland 0,99`), bei euren eigenen Einträgen den Eintrag ohne
+  Angebot – und merkt sich das für diesen Text. Im Protokoll steht der eigentliche Grund, z. B.
+  `CookidooRequestException: … ← ClientResponseError: 400, message='Bad Request'`.
+* **Abgelaufene Cookidoo-Anmeldung:** wird erneuert, der Eintrag gleich noch einmal geschrieben.
+* **Andere Fehler** (Cookidoo nicht erreichbar, Serverfehler): Der Eintrag wird nicht bei jedem Abgleich neu versucht,
+  sondern nach 15 Minuten, dann 30, 60 … bis höchstens 6 Stunden. Ins Protokoll kommt der erste Fehlschlag mit Grund
+  (Warnung), Wiederholungen nur als Debug, der Erfolg danach als Info. Im Sensor steht `fehler` mit „pausiert bis …“.
+* **Scheitert das Entfernen** eines eigenen Eintrags, bleibt er als eigener gemerkt und wird beim nächsten Abgleich
+  erneut entfernt (bis 0.11 blieb er dann für immer stehen).
+
+## Entfernen
+
+1. *Einstellungen → Geräte & Dienste → Angebote-Wunschliste → ⋮ → Löschen.* Gerät, Sensoren und Aktionen
+   verschwinden; die gespeicherten Daten (`.storage/angebote_wunschliste.<id>…`) löscht die Integration mit.
+2. Einträge, die schon auf der Einkaufsliste stehen („W: …“, ergänzte Angebote, Nummern „03. “), bleiben dort stehen.
+   Wer sie nicht mehr möchte, löscht sie in der Liste bzw. benennt sie zurück. Vorher in den Optionen „Nach
+   Abteilungen sortieren“ und „Einkaufsliste mit Angeboten ergänzen“ ausschalten und einen Abgleich abwarten: Dann
+   nimmt die Integration Nummern und Angebote selbst zurück.
+3. Mit HACS: *HACS → Angebote-Wunschliste → ⋮ → Entfernen*, danach Home Assistant neu starten. Ohne HACS den Ordner
+   `/config/custom_components/angebote_wunschliste` löschen und neu starten.
+4. Eine Steckdose des Rigs, die die Integration eingeschaltet hat, bleibt im letzten Zustand.
+
+## Qualität (Integration Quality Scale)
+
+Die Integration folgt den Regeln der Stufen Bronze und Silver der
+[Integration Quality Scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/rules); den Stand
+je Regel nennt `custom_components/angebote_wunschliste/quality_scale.yaml`. Ausnahmen: kein Anmeldefluss (keine
+Zugangsdaten), keine eigenen Auslöser und Bedingungen. Das Symbol für die Integrationsliste (Regel „brands“) gibt es
+für eigene Integrationen nur über das Repository home-assistant/brands; das ist noch offen.
 
 ## Geprüft
 
 * Abgleich mit der echten Angebotstabelle vom 30.11.2026 (140 Artikel).
-* Integration gegen echtes Home Assistant 2026.2 (`pytest tests_ha`): zwei lokale To-do-Listen, Tabelle per HTTP –
+* Integration gegen echtes Home Assistant 2026.2 (`pytest tests_ha`, 32 Tests): lokale To-do-Listen, Tabelle per HTTP –
   hinzufügen, „(unsicher)“, spezielle und allgemeine Wünsche, abhaken, Angebot vorbei, Pi nicht erreichbar,
-  Einrichtungsfehler.
-* **Nicht geprüft:** Cookidoo selbst (die Liste „Zusätzliche Einkäufe“ sollte Einträge anlegen, umbenennen und löschen
-  können; bitte beim ersten Lauf ansehen).
+  Einrichtungsfehler und Wiederherstellen, Start ohne Aufhalten, Liste erscheint erst nach dem Start, abgelehnte und
+  gescheiterte Schreibversuche (nachgestellt mit einer Liste, die bestimmte Texte mit HTTP 400 bzw. 500 ablehnt),
+  abgelaufene Anmeldung, Steckdose „nicht verfügbar“, Aktionen mit Fehlern, Entladen und erneutes Laden.
+* Testabdeckung der Integration: über 95 % (Logiktests in `tests/` und `tests_ha/` zusammen).
+* **Nicht geprüft:** Cookidoo selbst. Ob Cookidoo an der Länge oder an einem Zeichen scheitert, zeigt das Protokoll
+  beim nächsten Mal (Ursache hinter „Failed to save …“).

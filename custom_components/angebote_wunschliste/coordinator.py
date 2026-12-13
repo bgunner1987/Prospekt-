@@ -3,7 +3,15 @@ Wünsche als „W: …“ auf die Einkaufsliste setzen und normale Einträge mit
 
 Abteilungsnummern („11. Badeschaum“): Wörterbuch und Suchbegriffe vom Rig; was dort unbekannt ist, ordnet die gewählte
 KI-Aufgabe von Home Assistant (ai_task, z. B. Google Gemini) einmal zu, noch im selben Abgleich. Ändert jemand die
-Nummer von Hand, gilt die künftig für diesen Eintrag. Beides steht dauerhaft in .storage/…abteilungen."""
+Nummer von Hand, gilt die künftig für diesen Eintrag. Beides steht dauerhaft in .storage/…abteilungen.
+
+Start: Beim Einrichten wird nur die Angebotstabelle geprüft (sonst ConfigEntryNotReady); der erste Abgleich läuft erst,
+wenn Home Assistant gestartet ist. Sind die To-do-Listen dann noch nicht geladen (Cookidoo meldet sich erst nach dem
+Anmelden), wartet der Abgleich still bis zu LISTEN_WARTEN_SEKUNDEN; erscheint die Liste, gleicht er sofort ab.
+
+Schreiben: Lehnt die Liste einen Text ab (Cookidoo: HTTP 4xx), wird einmal eine einfache Fassung geschrieben und für
+diesen Text gemerkt (.storage/…texte). Andere Fehler pausieren diesen Eintrag (15 Minuten, dann länger), statt ihn
+bei jedem Abgleich erneut zu versuchen; der Grund steht einmal im Protokoll."""
 from __future__ import annotations
 
 import asyncio
@@ -12,7 +20,9 @@ import time
 from datetime import timedelta
 
 import aiohttp
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -21,25 +31,33 @@ from homeassistant.util import dt as dt_util
 from . import abgleich, angebotsdatei, cookidoo_quelle, logik, rezepte, rigsteuerung
 from .wunschliste import Aktion
 from .const import (CONF_ERGAENZEN, CONF_INTERVAL, CONF_MAX, CONF_PREFIX, CONF_SHOPPING, CONF_URL, CONF_WISHLIST,
-                    ALTER_PREFIX, CONF_KI, CONF_REIHENFOLGE, CONF_REZEPTLISTEN, CONF_SORTIEREN, DEFAULT_SORTIEREN, CONF_RIG_STECKDOSE, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN, KI_PAUSE_SEKUNDEN)
+                    ALTER_PREFIX, CONF_KI, CONF_REIHENFOLGE, CONF_REZEPTLISTEN, CONF_SORTIEREN, DEFAULT_SORTIEREN, CONF_RIG_STECKDOSE, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN, KI_PAUSE_SEKUNDEN,
+                    LISTEN_WARTEN_SEKUNDEN, SCHREIB_PAUSE_MAX, SCHREIB_PAUSE_SEKUNDEN)
 
 _LOGGER = logging.getLogger(__name__)
-REIHENFOLGE = ["entfernen", "kopie_entfernen", "aendern", "ergaenzen", "wunsch_beschreibung", "zutat_zurueck",
+REIHENFOLGE = ["entfernen", "kopie_entfernen", "aendern", "ergaenzen", "zutat_zurueck",
                "zutat_abhaken", "zutat_hoch", "hinzufuegen"]
+SCHREIBEN = ("aendern", "ergaenzen", "hinzufuegen", "zutat_hoch")  # Aktionen, die Text auf die Einkaufsliste schreiben
+ERSATZ_MERKEN = 300  # so viele abgelehnte Texte samt Ersatzfassung bleiben gespeichert
 
 
-async def csv_holen(hass, url):
+async def csv_holen(hass, url, zeit=30):
     session = async_get_clientsession(hass)
-    async with session.get(url, timeout=aiohttp.ClientTimeout(total=30)) as antwort:
+    async with session.get(url, timeout=aiohttp.ClientTimeout(total=zeit)) as antwort:
         antwort.raise_for_status()
         return await antwort.read()
 
 
+type WunschConfigEntry = ConfigEntry[WunschKoordinator]
+
+
 class WunschKoordinator(DataUpdateCoordinator):
+    config_entry: WunschConfigEntry
+
     def __init__(self, hass, entry):
         self.entry = entry
         einst = {**entry.data, **entry.options}
-        super().__init__(hass, _LOGGER, name=DOMAIN,
+        super().__init__(hass, _LOGGER, name=DOMAIN, config_entry=entry,
                          update_interval=timedelta(minutes=int(einst.get(CONF_INTERVAL, DEFAULT_INTERVAL))))
         self.store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         self.store_einkauf = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.einkauf")  # ergänzte normale Einträge
@@ -57,6 +75,35 @@ class WunschKoordinator(DataUpdateCoordinator):
         self._ki_pause = {}  # Eintrag -> Zeit, ab der die KI wieder gefragt wird (nach Fehlern)
         self._ki_stand = {}  # letzte KI-Anfrage für den Sensor
         self._wb = None
+        self.store_texte = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.texte")  # abgelehnter Text -> Ersatzfassung
+        self._ersatz = None
+        self._schreib_pause = {}  # Text -> {'n', 'bis', 'grund'} nach gescheitertem Schreiben
+        self._wartet_seit = None  # seit wann eine To-do-Liste fehlt (Start: Cookidoo noch nicht angemeldet)
+        self.rig_erreichbar = True
+        self.rezept_auswahl = None  # Auswahl-Entität (select.py) für den Knopf „Rezept auf die Einkaufsliste“
+
+    async def tabelle_pruefen(self):
+        """Vor dem Einrichten: Angebotstabelle erreichbar und lesbar? Sonst ConfigEntryNotReady (Home Assistant
+        versucht es später erneut). Der eigentliche Abgleich läuft erst nach dem Start (__init__.py)."""
+        url = self.einst[CONF_URL]
+        try:
+            raw = await csv_holen(self.hass, url, zeit=10)
+            await self.hass.async_add_executor_job(angebotsdatei.aus_bytes, raw)
+        except (aiohttp.ClientError, TimeoutError) as exc:
+            raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key="tabelle_nicht_erreichbar",
+                                      translation_placeholders={"url": url, "fehler": str(exc) or type(exc).__name__}) from exc
+        except ValueError as exc:
+            raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key="tabelle_unlesbar",
+                                      translation_placeholders={"url": url, "fehler": str(exc)}) from exc
+
+    def _nicht_bereit(self, listen):
+        """To-do-Listen, die (noch) nicht geladen sind: beim Start, oder wenn die Cookidoo-Anmeldung hakt."""
+        out = []
+        for liste in listen:
+            zustand = self.hass.states.get(liste)
+            if zustand is None or zustand.state == STATE_UNAVAILABLE:
+                out.append(liste)
+        return out
 
     @property
     def einst(self):
@@ -135,12 +182,24 @@ class WunschKoordinator(DataUpdateCoordinator):
 
     async def _async_update_data(self):
         einst = self.einst
+        liste, wliste, zliste = einst[CONF_SHOPPING], einst[CONF_WISHLIST], einst.get(CONF_ZUTATEN) or None
+        fehlt = self._nicht_bereit([wliste, liste])
+        if fehlt:
+            jetzt = time.time()
+            self._wartet_seit = self._wartet_seit or jetzt
+            if jetzt - self._wartet_seit < LISTEN_WARTEN_SEKUNDEN:  # Start: Listen kommen gleich, dann sofort abgleichen
+                _LOGGER.debug("Abgleich wartet auf %s", ", ".join(fehlt))
+                return {**(self.data or {}), "wartet_auf": fehlt}
+            raise UpdateFailed(f"To-do-Liste nicht verfügbar: {', '.join(fehlt)}")
+        self._wartet_seit = None
+        if zliste and self._nicht_bereit([zliste]):
+            _LOGGER.debug("Zutatenliste %s noch nicht geladen", zliste)
+            zliste = None
         try:
             raw = await csv_holen(self.hass, einst[CONF_URL])
         except (aiohttp.ClientError, TimeoutError) as exc:
             # Ohne Tabelle wird nichts entfernt: die Einkaufsliste bleibt, wie sie ist
             raise UpdateFailed(f"Angebotstabelle nicht abrufbar ({einst[CONF_URL]}): {exc}") from exc
-        liste, wliste, zliste = einst[CONF_SHOPPING], einst[CONF_WISHLIST], einst.get(CONF_ZUTATEN) or None
         zutaten = einkauf_alle = None
         try:
             wuensche = await self._eintraege(wliste)
@@ -192,43 +251,13 @@ class WunschKoordinator(DataUpdateCoordinator):
             await self.store_abteilungen.async_save(sortierung.zuordnungen)
         for k, z in (sortierung.gelernt if sortierung else {}).items():
             _LOGGER.info("Abteilung von Hand: %s -> %s", k, z["abteilung"])
-        fehler, neue = [], False
-        for a in sorted(aktionen, key=lambda x: REIHENFOLGE.index(x.art)):
-            try:
-                if a.art == "entfernen":
-                    await self._rufen("remove_item", liste, {"item": [a.uid]})
-                elif a.art in ("aendern", "ergaenzen"):
-                    await self._rufen("update_item", liste, {"item": a.uid, "rename": a.text})
-                elif a.art == "hinzufuegen":
-                    await self._rufen("add_item", liste, {"item": a.text})
-                    neue = True
-                elif a.art == "kopie_entfernen":
-                    await self._rufen("remove_item", liste, {"item": [a.uid]})
-                elif a.art == "zutat_hoch":
-                    await self._rufen("add_item", liste, {"item": a.text})
-                    neue = True
-                    try:  # Zutat abhaken, damit sie nicht doppelt dasteht
-                        await self._rufen("update_item", zliste, {"item": a.uid, "status": "completed"})
-                    except HomeAssistantError as exc:
-                        z_neu[a.wunsch_uid]["abhaken_offen"] = True
-                        fehler.append(f"Zutat abhaken {a.alt}: {exc}")
-                elif a.art in ("zutat_abhaken", "zutat_zurueck"):
-                    status = "completed" if a.art == "zutat_abhaken" else "needs_action"
-                    await self._rufen("update_item", zliste, {"item": a.uid, "status": status})
-                _LOGGER.info("Wunschliste: %s %s", a.art, a.text or a.alt)
-            except HomeAssistantError as exc:
-                fehler.append(f"{a.art} {a.text or a.alt}: {exc}")
-                if a.art == "ergaenzen":  # Text blieb, wie er war: beim nächsten Lauf von dort aus weiter
-                    if a.uid in e_neu:
-                        e_neu[a.uid]["geschrieben"] = a.alt
-                elif a.art == "zutat_hoch":  # nicht angelegt: beim nächsten Lauf erneut versuchen
-                    z_neu.pop(a.wunsch_uid, None)
-                elif a.art == "zutat_abhaken":
-                    z_neu[a.wunsch_uid]["abhaken_offen"] = True
-                elif a.art == "hinzufuegen":
-                    neu[a.wunsch_uid].update(uid=None, geschrieben=None, angebote=[])
-                elif a.art == "aendern":
-                    neu[a.wunsch_uid].update(geschrieben=a.alt)
+        if self._ersatz is None:
+            self._ersatz = dict((await self.store_texte.async_load() or {}).get("ersatz") or {})
+        ersatz_vorher = dict(self._ersatz)
+        fehler, neue = await self._ausfuehren(aktionen, liste, zliste, einkauf, neu, e_neu, z_neu)
+        if self._ersatz != ersatz_vorher:
+            self._ersatz = dict(list(self._ersatz.items())[-ERSATZ_MERKEN:])
+            await self.store_texte.async_save({"ersatz": self._ersatz})
         if neue:  # uid der neuen Einträge nachtragen (die Liste vergibt sie)
             nach_text = {e["summary"]: e["uid"] for e in await self._eintraege(liste)}
             for z in neu.values():
@@ -240,8 +269,6 @@ class WunschKoordinator(DataUpdateCoordinator):
         await self.store.async_save(neu)
         await self.store_einkauf.async_save(e_neu)
         await self.store_zutaten.async_save(z_neu)
-        for f in fehler:
-            _LOGGER.warning("Wunschliste: %s", f)
         rezept_daten = await self._rezeptvorschlaege(einst, heute)
         zuordnungen = sortierung.zuordnungen if sortierung else zuordnungen
         abteilungen = {"von_hand": sum(1 for z in zuordnungen.values() if z.get("quelle") == "hand"),
@@ -249,8 +276,103 @@ class WunschKoordinator(DataUpdateCoordinator):
                        "ohne_abteilung": sorted((sortierung.offen if sortierung else {}).values()),
                        "ki": einst.get(CONF_KI), **self._ki_stand}
         return {"angebote": n_alle, "aktuell": n_aktuell, "wuensche": uebersicht, "einkaufsliste": e_uebersicht,
-                "zutaten": z_uebersicht, "abteilungen": abteilungen, **rezept_daten,
-                "fehler": fehler, "stand": dt_util.now().isoformat(timespec="seconds")}
+                "zutaten": z_uebersicht, "abteilungen": abteilungen, **rezept_daten, "fehler": fehler,
+                "ersatzfassungen": len(self._ersatz or {}), "stand": dt_util.now().isoformat(timespec="seconds")}
+
+    async def _ausfuehren(self, aktionen, liste, zliste, einkauf, neu, e_neu, z_neu):
+        """Aktionen auf den Listen ausführen; Gedächtnis (neu, e_neu, z_neu) an das tatsächlich Geschriebene anpassen.
+        Liefert (fehler für den Sensor, neue Einträge angelegt?)."""
+        fehler, neue, jetzt = [], False, time.time()
+        vorhanden = {e["summary"]: e["uid"] for e in einkauf}
+        for a in sorted(aktionen, key=lambda x: REIHENFOLGE.index(x.art)):
+            text = self._ersatz.get(a.text, a.text) if a.text else a.text
+            pause = self._schreib_pause.get(a.text) if a.art in SCHREIBEN else None
+            try:
+                if pause and pause["bis"] > jetzt:  # kürzlich gescheitert: nicht bei jedem Abgleich erneut versuchen
+                    raise HomeAssistantError(f"pausiert bis {dt_util.as_local(dt_util.utc_from_timestamp(pause['bis'])):%H:%M} "
+                                             f"({pause['grund']})")
+                if a.art in ("aendern", "ergaenzen") and text == a.alt:
+                    pass  # Ersatzfassung steht schon da
+                elif a.art == "hinzufuegen" and text in vorhanden:  # schon da: übernehmen statt verdoppeln
+                    neu[a.wunsch_uid]["uid"] = vorhanden[text]
+                elif a.art in ("entfernen", "kopie_entfernen"):
+                    await self._rufen("remove_item", liste, {"item": [a.uid]})
+                elif a.art in SCHREIBEN:
+                    text = await self._schreiben(liste, a, text)
+                    neue = neue or a.art in ("hinzufuegen", "zutat_hoch")
+                    if a.art == "zutat_hoch":
+                        try:  # Zutat abhaken, damit sie nicht doppelt dasteht
+                            await self._rufen("update_item", zliste, {"item": a.uid, "status": "completed"})
+                        except HomeAssistantError as exc:
+                            z_neu[a.wunsch_uid]["abhaken_offen"] = True
+                            fehler.append(f"Zutat abhaken {a.alt}: {exc}")
+                elif a.art in ("zutat_abhaken", "zutat_zurueck"):
+                    status = "completed" if a.art == "zutat_abhaken" else "needs_action"
+                    await self._rufen("update_item", zliste, {"item": a.uid, "status": status})
+                if a.art in ("hinzufuegen", "aendern"):
+                    neu[a.wunsch_uid]["geschrieben"] = text
+                elif a.art == "ergaenzen" and a.uid in e_neu:
+                    e_neu[a.uid]["geschrieben"] = text
+                elif a.art == "zutat_hoch":
+                    z_neu[a.wunsch_uid]["text"] = text
+                if self._schreib_pause.pop(a.text, None):
+                    _LOGGER.info("Wunschliste: wieder geschrieben: %s", text)
+                _LOGGER.info("Wunschliste: %s %s", a.art, text or a.alt)
+            except HomeAssistantError as exc:
+                fehler.append(f"{a.art} {a.text or a.alt}: {exc}")
+                if a.art in SCHREIBEN and not (pause and pause["bis"] > jetzt):
+                    kette, _art = logik.schreibfehler(exc)
+                    n = (pause or {}).get("n", 0) + 1
+                    self._schreib_pause[a.text] = {"n": n, "grund": str(exc)[:120],
+                                                   "bis": jetzt + min(SCHREIB_PAUSE_SEKUNDEN * 2 ** (n - 1), SCHREIB_PAUSE_MAX)}
+                    (_LOGGER.warning if n == 1 else _LOGGER.debug)(
+                        "Wunschliste: %s „%s“ gescheitert, nächster Versuch in %d Minuten. Ursache: %s", a.art, a.text,
+                        (self._schreib_pause[a.text]["bis"] - jetzt) // 60, kette)
+                elif a.art not in SCHREIBEN:
+                    _LOGGER.warning("Wunschliste: %s %s: %s", a.art, a.alt, logik.schreibfehler(exc)[0])
+                if a.art == "ergaenzen":  # Text blieb, wie er war: beim nächsten Lauf von dort aus weiter
+                    if a.uid in e_neu:
+                        e_neu[a.uid]["geschrieben"] = a.alt
+                elif a.art == "zutat_hoch":  # nicht angelegt: beim nächsten Lauf erneut versuchen
+                    z_neu.pop(a.wunsch_uid, None)
+                elif a.art == "zutat_abhaken":
+                    z_neu[a.wunsch_uid]["abhaken_offen"] = True
+                elif a.art == "hinzufuegen":
+                    neu[a.wunsch_uid].update(uid=None, geschrieben=None, angebote=[])
+                elif a.art == "aendern":
+                    neu[a.wunsch_uid].update(geschrieben=a.alt)
+                elif a.art == "entfernen":  # Eintrag blieb stehen: weiter als unserer merken, nächstes Mal entfernen
+                    neu[a.wunsch_uid] = {**neu.get(a.wunsch_uid, {}), "uid": a.uid, "geschrieben": a.alt, "angebote": []}
+                elif a.art == "kopie_entfernen" and a.wunsch_uid in z_neu:
+                    z_neu[a.wunsch_uid].pop("zurueck", None)
+        return fehler, neue
+
+    async def _schreiben(self, liste, a, text):
+        """Eintrag anlegen oder umbenennen; liefert den geschriebenen Text.
+        Abgelaufene Cookidoo-Anmeldung: erneuern und einmal wiederholen. Text abgelehnt (HTTP 4xx, z. B. zu lang oder
+        Sonderzeichen): einmal die einfache Fassung schreiben und für diesen Text merken."""
+        async def rufen(t):
+            if a.art in ("aendern", "ergaenzen"):
+                await self._rufen("update_item", liste, {"item": a.uid, "rename": t})
+            else:
+                await self._rufen("add_item", liste, {"item": t})
+
+        try:
+            await rufen(text)
+            return text
+        except HomeAssistantError as exc:
+            kette, art = logik.schreibfehler(exc)
+            if art == "anmeldung" and await cookidoo_quelle.anmeldung_erneuern(self.hass):
+                await rufen(text)
+                return text
+            einfach = logik.einfacher_text(text, eigen=a.art in ("hinzufuegen", "aendern"))
+            if art != "abgelehnt" or not einfach or einfach == text:
+                raise
+            _LOGGER.warning("Wunschliste: „%s“ abgelehnt (%s); schreibe stattdessen „%s“", text, kette, einfach)
+            if not (a.art in ("aendern", "ergaenzen") and einfach == a.alt):
+                await rufen(einfach)
+            self._ersatz[a.text] = einfach
+            return einfach
 
     async def _rezeptvorschlaege(self, einst, heute):
         """Rezepte der gewählten Cookidoo-Listen nach den Angeboten bewerten (Zusatz: Fehler halten nichts auf).
@@ -299,17 +421,29 @@ class WunschKoordinator(DataUpdateCoordinator):
         steckdose = einst.get(CONF_RIG_STECKDOSE)
         if not steckdose:
             return
+        zustand = self.hass.states.get(steckdose)
+        if zustand is None or zustand.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            # Steckdose (noch) nicht verfügbar, z. B. beim Start: nichts schalten und nichts vergessen – sonst gälte sie
+            # als „aus“, und die Steckdose, die wir eingeschaltet haben, würde nach dem Herunterfahren nicht ausgeschaltet
+            self.rig = dict(self.rig, steckdose="nicht verfügbar", stand=dt_util.now().isoformat(timespec="seconds"))
+            self.async_update_listeners()
+            return
         gemerkt = await self.store_rig.async_load() or {}
         try:
             roh = await csv_holen(self.hass, einst[CONF_URL].rsplit("/", 1)[0] + "/rig-strom.json")
             import json
             pi = json.loads(roh.decode("utf-8") or "{}")
         except Exception as exc:  # noqa: BLE001 – Pi nicht erreichbar: nichts schalten
+            if self.rig_erreichbar:
+                _LOGGER.info("Rig-Stand vom Pi nicht abrufbar: %s", exc)
+            self.rig_erreichbar = False
             self.rig = dict(self.rig, fehler=f"Pi nicht erreichbar: {exc}")
             self.async_update_listeners()
             return
-        zustand = self.hass.states.get(steckdose)
-        an = zustand is not None and zustand.state == "on"
+        if not self.rig_erreichbar:
+            _LOGGER.info("Rig-Stand vom Pi wieder abrufbar")
+        self.rig_erreichbar = True
+        an = zustand.state == "on"
         aktion, von_uns, text, zyklus = rigsteuerung.entscheiden(pi, an, bool(gemerkt.get("von_uns")), time.time(),
                                                                  gemerkt.get("zyklus"))
         fehler = None

@@ -1,0 +1,54 @@
+rules:
+  # Bronze
+  action-setup:
+    status: done
+    comment: Aktionen werden in async_setup registriert (services.py) und prüfen, ob ein Eintrag geladen ist.
+  appropriate-polling:
+    status: done
+    comment: Abgleich alle 15 Minuten (einstellbar 5–1440) und nach Änderungen an den Listen; die Angebote ändern sich wöchentlich.
+  brands:
+    status: todo
+    comment: Symbol für eigene Integrationen nur über das Repository home-assistant/brands (custom_integrations); noch nicht eingereicht.
+  common-modules: done
+  config-flow: done
+  config-flow-test-coverage: done
+  dependency-transparency:
+    status: done
+    comment: Keine Python-Abhängigkeiten (requirements leer).
+  docs-actions: done
+  docs-conditions:
+    status: exempt
+    comment: Keine eigenen Bedingungen.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: Keine eigenen Auslöser.
+  entity-event-setup:
+    status: done
+    comment: Entitäten abonnieren nur den Koordinator (CoordinatorEntity); Listen-Beobachter hängen am Eintrag (async_on_unload).
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup:
+    status: done
+    comment: Einrichten prüft nur die Angebotstabelle (ConfigEntryNotReady); der erste Abgleich läuft nach dem Start.
+  unique-config-entry: done
+
+  # Silver
+  action-exceptions: done
+  config-entry-unloading: done
+  docs-configuration-parameters: done
+  docs-installation-parameters: done
+  entity-unavailable: done
+  integration-owner: done
+  log-when-unavailable: done
+  parallel-updates: done
+  reauthentication-flow:
+    status: exempt
+    comment: Keine Zugangsdaten (Tabelle im lokalen Netz; Cookidoo und KI-Aufgabe über deren eigene Integrationen).
+  test-coverage:
+    status: done
+    comment: Über 95 % (tests/test_ha_*.py, tests/test_rezepte.py und tests_ha zusammen).

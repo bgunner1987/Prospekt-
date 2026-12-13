@@ -18,7 +18,9 @@ import re
 from . import abgleich, angebotsdatei, listeneintrag, wunschliste
 from .wunschliste import Aktion
 
-ANZEIGE = {'trenner': ' / ', 'zwischen': ' · ', 'max_zeichen': 100, 'app_preis': True}
+# max_gesamt: so lang wird ein Eintrag höchstens. Ein Eintrag mit 102 Zeichen ließ sich bei Cookidoo nicht speichern
+# (Grenze nicht dokumentiert); was trotzdem abgelehnt wird, schreibt die Integration in einfacher Fassung (einfacher_text).
+ANZEIGE = {'trenner': ' / ', 'zwischen': ' · ', 'max_zeichen': 100, 'app_preis': True, 'max_gesamt': 100}
 VORSCHAU_TAGE = 3
 
 
@@ -134,7 +136,7 @@ def planen(wuensche, einkauf_offen, alle, aktuell, gedaechtnis, einst, heute, wb
                 if wuid in nummern:
                     nummern[wuid] = sortierung.vorsatz(wtext.get(wuid, ''), None, wb)
     return wunschliste.planen(wuensche, treffer_je, einkauf_offen, gedaechtnis, einst, heute, {a.schluessel for a in alle},
-                              normale, mit_beschreibung=False, wunsch_beschreibung=False, nummern=nummern, **ANZEIGE)
+                              normale, nummern=nummern, **ANZEIGE)
 
 
 # Gänge im Supermarkt (Wunsch: Einkaufsliste in der Reihenfolge des Markts). Die Cookidoo-App sortiert „Zusätzliche
@@ -276,10 +278,10 @@ def einkauf_planen(einkauf_offen, alle, aktuell, gedaechtnis, wunsch_gedaechtnis
         originale[uid] = original
         such_text = re.split(r',(?!\d)', original)[0].strip() or original
         suche, vorschlaege = wunsch_treffer(such_text, aktuell, wb, heute, cache, index, verlauf)
-        zusatz = abgleich.zusatztext(vorschlaege[:anzahl], heute, zwischen, ANZEIGE['max_zeichen'], ANZEIGE['app_preis'])
         vorn = nummer(original, suche, wb, [je[v.angebot_schluessel] for v in vorschlaege if v.angebot_schluessel in je],
                       sortierung)
-        nachher = listeneintrag.neuer_text(vorn + original, zusatz, trenner)
+        nachher = listeneintrag.text_mit_zusatz(vorn + original, vorschlaege[:anzahl], heute, trenner, zwischen,
+                                                ANZEIGE['max_gesamt'], ANZEIGE['app_preis'])
         if nachher != summary:
             aktionen.append(Aktion('ergaenzen', '', text=nachher, alt=summary, uid=uid))
         if nachher != original:
@@ -345,11 +347,11 @@ def zutaten_planen(zutaten, einkauf_alle, originale, gedaechtnis, alle, aktuell,
             continue
         menge = (z.get('description') or '').strip()
         eintrag = name + (f', {menge}' if menge else '')
-        zusatz = abgleich.zusatztext(vorschlaege[:anzahl], heute, zwischen, ANZEIGE['max_zeichen'], ANZEIGE['app_preis'])
         je = {a.schluessel: a for a in aktuell}
         vorn = nummer(name, suche, wb, [je[v.angebot_schluessel] for v in vorschlaege if v.angebot_schluessel in je],
                       sortierung)
-        text = listeneintrag.neuer_text(vorn + eintrag, zusatz, trenner)
+        text = listeneintrag.text_mit_zusatz(vorn + eintrag, vorschlaege[:anzahl], heute, trenner, zwischen,
+                                             ANZEIGE['max_gesamt'], ANZEIGE['app_preis'])
         aktionen.append(Aktion('zutat_hoch', zuid, text=text, uid=zuid, alt=name))
         neu[zuid] = {'eintrag': eintrag, 'text': text, 'uid': None}
         uebersicht.append({'zutat': eintrag, 'text': text})
@@ -382,3 +384,42 @@ def ki_antwort(eintraege, daten):
         if isinstance(ab, str) and ab.strip() in gueltig:
             out[t] = ab.strip()
     return out
+
+
+def einfacher_text(text, trenner=' / ', eigen=True, max_gesamt=60):
+    """Ersatzfassung, wenn die Liste einen Text ablehnt (Cookidoo: HTTP 4xx).
+
+    eigen (W:-Eintrag, der Text stammt von uns): Kopf mit „%“ als „Prozent“ und ohne andere Sonderzeichen, dazu Händler
+    und Preis des ersten Angebots; höchstens max_gesamt Zeichen.
+    Sonst (der Eintrag gehört dem Benutzer, z. B. „Butter“ oder eine Rezeptzutat): nur der Kopf, ohne Angebotszusatz."""
+    kopf, _, zusatz = (text or '').partition(trenner)
+    if not eigen:
+        return kopf.strip()
+    kopf = re.sub(r'\s*%', ' Prozent', kopf)
+    kopf = re.sub(r"[^\w\s.,:;!?&'()/+-]", ' ', kopf)
+    kopf = re.sub(r'\s+', ' ', kopf).strip()
+    if len(kopf) > max_gesamt:
+        kopf = kopf[:max_gesamt + 1].rsplit(' ', 1)[0].rstrip(' ,.-/')
+    m = re.search(r'([^\W\d_][\w-]*) (\d+,\d{2})', zusatz.split(' · ')[0])
+    if m and len(kopf) + len(trenner) + len(m.group(0)) <= max_gesamt:
+        return kopf + trenner + m.group(0)
+    return kopf
+
+
+def schreibfehler(exc):
+    """(Ursachenkette als Text, art) für einen gescheiterten Schreibversuch auf eine To-do-Liste.
+
+    Home Assistant meldet nur „Failed to save … to Cookidoo shopping list“; der Grund steckt in den verketteten Fehlern
+    darunter (Cookidoo-Bibliothek, dann HTTP). art: 'abgelehnt' (HTTP 4xx: Text passt der Liste nicht), 'anmeldung'
+    (Anmeldung abgelaufen) oder 'sonst' (Verbindung, Zeitüberschreitung, Serverfehler, unbekannt)."""
+    teile, art, e, gesehen = [], 'sonst', exc, set()
+    while e is not None and id(e) not in gesehen and len(teile) < 6:
+        gesehen.add(id(e))
+        name, status = type(e).__name__, getattr(e, 'status', None)
+        teile.append(f'{name}: {e}' if str(e) else name)
+        if 'auth' in name.lower() or status in (401, 403):
+            art = 'anmeldung'
+        elif art == 'sonst' and isinstance(status, int) and 400 <= status < 500 and status not in (408, 429):
+            art = 'abgelehnt'
+        e = e.__cause__ if e.__cause__ is not None else (None if e.__suppress_context__ else e.__context__)
+    return ' ← '.join(teile), art

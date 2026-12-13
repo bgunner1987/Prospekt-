@@ -26,7 +26,11 @@
           "rig_steckdose": "Smart plug of the GPU rig: switched on when the offer finder needs the rig and off after it has shut the rig down safely.",
           "sortieren": "Prefixes each item with its aisle number; Cookidoo sorts alphabetically.",
           "reihenfolge": "Reorder the lines to match your store. Missing aisles go to the end.",
-          "ki_aufgabe": "Assigns items unknown to the vocabulary and the rig (\"Badeschaum\") to an aisle once, e.g. Google Gemini (Google Generative AI integration → \"Add AI task\"). Only the item text is sent to the provider. A number changed by hand is remembered for that item."
+          "ki_aufgabe": "Assigns items unknown to the vocabulary and the rig (\"Badeschaum\") to an aisle once, e.g. Google Gemini (Google Generative AI integration → \"Add AI task\"). Only the item text is sent to the provider. A number changed by hand is remembered for that item.",
+          "wunschliste": "To-do list with your wishes (e.g. a local to-do list). Wishes stay on it.",
+          "praefix": "Text in front of wishes on the shopping list, e.g. \"W: \".",
+          "max_vorschlaege": "How many offers are shown per wish (1–5). Long entries are shortened to 100 characters.",
+          "intervall": "Regular sync interval (5–1440 minutes). Changes to the lists are also synced within a few seconds."
         }
       }
     },
@@ -70,7 +74,11 @@
           "rig_steckdose": "Smart plug of the GPU rig: switched on when the offer finder needs the rig and off after it has shut the rig down safely.",
           "sortieren": "Prefixes each item with its aisle number; Cookidoo sorts alphabetically.",
           "reihenfolge": "Reorder the lines to match your store. Missing aisles go to the end.",
-          "ki_aufgabe": "Assigns items unknown to the vocabulary and the rig (\"Badeschaum\") to an aisle once, e.g. Google Gemini (Google Generative AI integration → \"Add AI task\"). Only the item text is sent to the provider. A number changed by hand is remembered for that item."
+          "ki_aufgabe": "Assigns items unknown to the vocabulary and the rig (\"Badeschaum\") to an aisle once, e.g. Google Gemini (Google Generative AI integration → \"Add AI task\"). Only the item text is sent to the provider. A number changed by hand is remembered for that item.",
+          "wunschliste": "To-do list with your wishes (e.g. a local to-do list). Wishes stay on it.",
+          "praefix": "Text in front of wishes on the shopping list, e.g. \"W: \".",
+          "max_vorschlaege": "How many offers are shown per wish (1–5). Long entries are shortened to 100 characters.",
+          "intervall": "Regular sync interval (5–1440 minutes). Changes to the lists are also synced within a few seconds."
         }
       }
     },
@@ -94,6 +102,29 @@
           "description": "ID from the recipe suggestions sensor (e.g. r123456)."
         }
       }
+    }
+  },
+  "exceptions": {
+    "nicht_geladen": {
+      "message": "Angebote-Wunschliste is not loaded."
+    },
+    "abgleich_fehlgeschlagen": {
+      "message": "Sync failed: {fehler}"
+    },
+    "kein_rezept": {
+      "message": "No recipe suggestion selected."
+    },
+    "kein_cookidoo": {
+      "message": "The Cookidoo integration is not set up or not loaded."
+    },
+    "rezept_fehlgeschlagen": {
+      "message": "Recipe not added to the shopping list: {fehler}"
+    },
+    "tabelle_nicht_erreichbar": {
+      "message": "Offer table {url} not reachable: {fehler}"
+    },
+    "tabelle_unlesbar": {
+      "message": "Offer table {url} not readable: {fehler}"
     }
   }
 }

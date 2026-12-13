@@ -2,30 +2,31 @@
 from __future__ import annotations
 
 from homeassistant.components.sensor import SensorEntity
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import CONF_REZEPTLISTEN, CONF_RIG_STECKDOSE
+from .entity import WunschEntity
+
+PARALLEL_UPDATES = 0  # Daten kommen gesammelt vom Koordinator
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    from .const import CONF_REZEPTLISTEN
-    koordinator = hass.data[DOMAIN][entry.entry_id]
-    neu = [WuenscheImAngebot(koordinator, entry)]
-    if {**entry.data, **entry.options}.get(CONF_REZEPTLISTEN):
-        neu.append(Rezeptvorschlaege(koordinator, entry))
-    if {**entry.data, **entry.options}.get("rig_steckdose"):
-        neu.append(RigStrom(koordinator, entry))
+    koordinator = entry.runtime_data
+    einst = {**entry.data, **entry.options}
+    neu = [WuenscheImAngebot(koordinator)]
+    if einst.get(CONF_REZEPTLISTEN):
+        neu.append(Rezeptvorschlaege(koordinator))
+    if einst.get(CONF_RIG_STECKDOSE):
+        neu.append(RigStrom(koordinator))
     async_add_entities(neu)
 
 
-class WuenscheImAngebot(CoordinatorEntity, SensorEntity):
-    _attr_name = "Angebote-Wunschliste Wünsche im Angebot"
+class WuenscheImAngebot(WunschEntity, SensorEntity):
+    _attr_name = "Wünsche im Angebot"
     _attr_icon = "mdi:gift-outline"
     _attr_native_unit_of_measurement = "Wünsche"
 
-    def __init__(self, koordinator, entry):
-        super().__init__(koordinator)
-        self._attr_unique_id = f"{entry.entry_id}_wuensche_im_angebot"
+    def __init__(self, koordinator):
+        super().__init__(koordinator, "wuensche_im_angebot")
 
     @property
     def native_value(self):
@@ -46,21 +47,22 @@ class WuenscheImAngebot(CoordinatorEntity, SensorEntity):
             "angebote_gelesen": daten.get("angebote"),
             "angebote_gueltig": daten.get("aktuell"),
             "fehler": daten.get("fehler", []),
+            "ersatzfassungen": daten.get("ersatzfassungen"),
+            "wartet_auf": daten.get("wartet_auf"),
             "stand": daten.get("stand"),
         }
 
 
-class Rezeptvorschlaege(CoordinatorEntity, SensorEntity):
+class Rezeptvorschlaege(WunschEntity, SensorEntity):
     """Wie viele Rezepte aus den gewählten Cookidoo-Listen Zutaten im Angebot haben; Attribut „rezepte“: die besten
     zuerst, je Rezept Zutaten im Angebot (mit Angebot), ohne Angebot, Summe der Angebotspreise, Ersparnis."""
-    _attr_name = "Angebote-Wunschliste Rezeptvorschläge"
+    _attr_name = "Rezeptvorschläge"
     _attr_icon = "mdi:chef-hat"
     _attr_native_unit_of_measurement = "Rezepte"
     _unrecorded_attributes = frozenset({"rezepte"})  # groß und wechselt wöchentlich: nicht in die Datenbank
 
-    def __init__(self, koordinator, entry):
-        super().__init__(koordinator)
-        self._attr_unique_id = f"{entry.entry_id}_rezeptvorschlaege"
+    def __init__(self, koordinator):
+        super().__init__(koordinator, "rezeptvorschlaege")
 
     @property
     def native_value(self):
@@ -75,14 +77,18 @@ class Rezeptvorschlaege(CoordinatorEntity, SensorEntity):
                 "fehler": daten.get("rezepte_fehler"), "stand": daten.get("stand")}
 
 
-class RigStrom(CoordinatorEntity, SensorEntity):
-    """Stand des Rigs (Steckdose über Home Assistant, Bedarf und Herunterfahren vom Angebotsfinder)."""
-    _attr_name = "Angebote-Wunschliste Rig"
+class RigStrom(WunschEntity, SensorEntity):
+    """Stand des Rigs (Steckdose über Home Assistant, Bedarf und Herunterfahren vom Angebotsfinder). Eigene Abfrage
+    (rig-strom.json, jede Minute): nicht verfügbar, solange der Pi dafür nicht antwortet."""
+    _attr_name = "Rig"
     _attr_icon = "mdi:server"
 
-    def __init__(self, koordinator, entry):
-        super().__init__(koordinator)
-        self._attr_unique_id = f"{entry.entry_id}_rig"
+    def __init__(self, koordinator):
+        super().__init__(koordinator, "rig")
+
+    @property
+    def available(self):
+        return self.coordinator.rig_erreichbar
 
     @property
     def native_value(self):

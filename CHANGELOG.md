@@ -1,3 +1,35 @@
+# Home-Assistant-Integration 0.11.1 → 0.12.0
+
+Aus dem Home-Assistant-Protokoll vom 1. bis 13.12.:
+
+* **„Failed to save … to Cookidoo shopping list“ (27-mal):** Einträge haben jetzt höchstens 100 Zeichen. Passt das
+  Angebot nicht ganz, fallen zuerst Kurzname, dann App-Preis, dann „(unsicher)“ weg (der Eintrag aus dem Protokoll hatte
+  102 Zeichen). Lehnt die Liste einen Text trotzdem ab (HTTP 4xx), wird einmal eine einfache Fassung geschrieben
+  (`03. W: LANDLIEBE Haltbare Milch 3,5 Prozent / Kaufland 0,99`; bei eigenen Einträgen ohne Angebot) und für diesen
+  Text gemerkt. Abgelaufene Cookidoo-Anmeldung: erneuern, gleich noch einmal. Andere Fehler: Pause 15 Minuten, dann
+  länger (höchstens 6 Stunden) statt Wiederholung bei jedem Abgleich. Im Protokoll steht einmal der eigentliche Grund
+  (die Fehlerkette unter „Failed to save“, z. B. HTTP-Status). Ob Cookidoo an der Länge oder am „%“ scheiterte, ließ
+  sich ohne Cookidoo-Zugang nicht klären.
+* **„To-do-Liste nicht lesbar: … did not match any entities“ beim Start:** Ist eine Liste noch nicht geladen, wartet
+  der Abgleich still (bis 10 Minuten) und gleicht ab, sobald sie erscheint. Erst danach gilt sie als fehlend.
+* **„Waiting for integrations to complete setup“:** Das Einrichten prüft nur noch die Angebotstabelle (höchstens
+  10 Sekunden; Pi aus: Home Assistant versucht es später erneut). Der erste Abgleich mit Listen, Cookidoo und
+  KI-Aufgabe läuft erst nach dem Start. Die Integration wartet beim Start auch nicht mehr auf die Cookidoo-Integration
+  (`after_dependencies` entfernt; Cookidoo wird erst beim Abgleich gebraucht).
+* **Steckdose des Rigs:** War die Steckdose kurz „nicht verfügbar“ (z. B. beim Neustart), vergaß die Integration,
+  dass sie sie eingeschaltet hatte, und schaltete sie nach dem Herunterfahren nicht mehr aus (vermutlich der Grund,
+  warum sie seit dem 6.12. an war). Jetzt wird in diesem Zustand nichts geschaltet und nichts vergessen.
+* **Entfernen gescheitert:** Ein eigener Eintrag, dessen Entfernen scheiterte, blieb bisher für immer stehen; jetzt
+  wird er beim nächsten Abgleich erneut entfernt.
+* **Integration Quality Scale, Stufen Bronze und Silver** (Stand je Regel in `quality_scale.yaml`): Aktionen in
+  `async_setup` mit klaren Fehlermeldungen (`abgleichen` meldet jetzt, wenn der Abgleich scheitert), `runtime_data`,
+  gemeinsame Basis-Entität mit Gerät „Angebote-Wunschliste“ (Entitäts-IDs und Namen bleiben), `PARALLEL_UPDATES`,
+  Sensor „Rig“ nicht verfügbar, solange der Pi nicht antwortet (einmal protokolliert), Codeowner, Beschreibungen zu
+  allen Feldern, Verbindung in `data` und übrige Einstellungen in `options` (bestehende Einträge bleiben, wie sie sind),
+  gespeicherte Daten werden beim Löschen entfernt. Doku: Felder, Optionen, Aktionen, Entfernen. Tests: 32 mit echtem
+  Home Assistant, Abdeckung über 95 %. Offen: Symbol über home-assistant/brands.
+* Entfernt: ungenutzter Code für Beschreibungen an Listeneinträgen.
+
 # Angebotsfinder 0.9.19 → 0.9.20 und Home-Assistant-Integration 0.11.0 → 0.11.1
 
 * **Stromzyklus, wenn das Rig nicht hochkommt** (13.12.: Steckdose war seit der Vorwoche an, Rig aus; Einschalten

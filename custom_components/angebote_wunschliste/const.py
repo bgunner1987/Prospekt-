@@ -24,3 +24,6 @@ DEFAULT_VORRAT = "Wasser, Salz, Pfeffer, Eiswürfel"
 RIG_TAKT_SEKUNDEN = 60  # so oft fragt Home Assistant den Pi, ob das Rig gebraucht wird
 DEFAULT_SORTIEREN = True
 KI_PAUSE_SEKUNDEN = 3600  # Eintrag nach einer gescheiterten KI-Anfrage so lange nicht erneut fragen
+LISTEN_WARTEN_SEKUNDEN = 600  # so lange wartet der Abgleich still, wenn eine To-do-Liste noch nicht geladen ist
+SCHREIB_PAUSE_SEKUNDEN = 900  # nach einem gescheiterten Schreiben: erste Pause, danach doppelt so lang …
+SCHREIB_PAUSE_MAX = 6 * 3600  # … höchstens so lang

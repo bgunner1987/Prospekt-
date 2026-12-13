@@ -26,7 +26,11 @@
           "rig_steckdose": "Schaltbare Steckdose des Rechners mit den Bildmodellen: Home Assistant schaltet sie ein, wenn der Angebotsfinder das Rig braucht (Wochenlauf), und aus, wenn er es sicher heruntergefahren hat. Nur selbst eingeschaltete Steckdosen werden ausgeschaltet.",
           "sortieren": "Setzt die Nummer der Abteilung vor jeden Eintrag; die Cookidoo-App sortiert nach Alphabet und Zahlen, so stehen Obst & Gemüse vorn, Drogerie hinten. Ausschalten entfernt die Nummern wieder.",
           "reihenfolge": "Zeilen in die Reihenfolge eures Markts bringen. Der Anfang eines Namens genügt („Tiefkühl“); fehlende Abteilungen kommen ans Ende.",
-          "ki_aufgabe": "Ordnet Einträge, die Wörterbuch und Rig nicht kennen („Badeschaum“), einmalig einer Abteilung zu, z. B. Google Gemini (Integration „Google Generative AI“ → „KI-Aufgabe hinzufügen“). Dabei geht nur der Text des Eintrags an den Anbieter. Nummer von Hand geändert: gilt künftig für diesen Eintrag."
+          "ki_aufgabe": "Ordnet Einträge, die Wörterbuch und Rig nicht kennen („Badeschaum“), einmalig einer Abteilung zu, z. B. Google Gemini (Integration „Google Generative AI“ → „KI-Aufgabe hinzufügen“). Dabei geht nur der Text des Eintrags an den Anbieter. Nummer von Hand geändert: gilt künftig für diesen Eintrag.",
+          "wunschliste": "To-do-Liste mit euren Wünschen (z. B. eine lokale To-do-Liste). Die Wünsche bleiben dort stehen.",
+          "praefix": "Text vor Wünschen auf der Einkaufsliste, z. B. „W: “.",
+          "max_vorschlaege": "So viele Angebote stehen höchstens hinter einem Wunsch (1–5). Lange Einträge werden auf 100 Zeichen gekürzt.",
+          "intervall": "Regelmäßiger Abgleich (5–1440 Minuten). Änderungen an den Listen werden zusätzlich nach wenigen Sekunden abgeglichen."
         }
       }
     },
@@ -70,7 +74,11 @@
           "rig_steckdose": "Schaltbare Steckdose des Rechners mit den Bildmodellen: Home Assistant schaltet sie ein, wenn der Angebotsfinder das Rig braucht (Wochenlauf), und aus, wenn er es sicher heruntergefahren hat. Nur selbst eingeschaltete Steckdosen werden ausgeschaltet.",
           "sortieren": "Setzt die Nummer der Abteilung vor jeden Eintrag; die Cookidoo-App sortiert nach Alphabet und Zahlen, so stehen Obst & Gemüse vorn, Drogerie hinten. Ausschalten entfernt die Nummern wieder.",
           "reihenfolge": "Zeilen in die Reihenfolge eures Markts bringen. Der Anfang eines Namens genügt („Tiefkühl“); fehlende Abteilungen kommen ans Ende.",
-          "ki_aufgabe": "Ordnet Einträge, die Wörterbuch und Rig nicht kennen („Badeschaum“), einmalig einer Abteilung zu, z. B. Google Gemini (Integration „Google Generative AI“ → „KI-Aufgabe hinzufügen“). Dabei geht nur der Text des Eintrags an den Anbieter. Nummer von Hand geändert: gilt künftig für diesen Eintrag."
+          "ki_aufgabe": "Ordnet Einträge, die Wörterbuch und Rig nicht kennen („Badeschaum“), einmalig einer Abteilung zu, z. B. Google Gemini (Integration „Google Generative AI“ → „KI-Aufgabe hinzufügen“). Dabei geht nur der Text des Eintrags an den Anbieter. Nummer von Hand geändert: gilt künftig für diesen Eintrag.",
+          "wunschliste": "To-do-Liste mit euren Wünschen (z. B. eine lokale To-do-Liste). Die Wünsche bleiben dort stehen.",
+          "praefix": "Text vor Wünschen auf der Einkaufsliste, z. B. „W: “.",
+          "max_vorschlaege": "So viele Angebote stehen höchstens hinter einem Wunsch (1–5). Lange Einträge werden auf 100 Zeichen gekürzt.",
+          "intervall": "Regelmäßiger Abgleich (5–1440 Minuten). Änderungen an den Listen werden zusätzlich nach wenigen Sekunden abgeglichen."
         }
       }
     },
@@ -94,6 +102,29 @@
           "description": "ID aus dem Sensor „Rezeptvorschläge“ (z. B. r123456)."
         }
       }
+    }
+  },
+  "exceptions": {
+    "nicht_geladen": {
+      "message": "Angebote-Wunschliste ist nicht geladen."
+    },
+    "abgleich_fehlgeschlagen": {
+      "message": "Abgleich fehlgeschlagen: {fehler}"
+    },
+    "kein_rezept": {
+      "message": "Kein Rezeptvorschlag gewählt."
+    },
+    "kein_cookidoo": {
+      "message": "Die Cookidoo-Integration ist nicht eingerichtet oder nicht geladen."
+    },
+    "rezept_fehlgeschlagen": {
+      "message": "Rezept nicht auf die Einkaufsliste gesetzt: {fehler}"
+    },
+    "tabelle_nicht_erreichbar": {
+      "message": "Angebotstabelle {url} nicht erreichbar: {fehler}"
+    },
+    "tabelle_unlesbar": {
+      "message": "Angebotstabelle {url} nicht lesbar: {fehler}"
     }
   }
 }

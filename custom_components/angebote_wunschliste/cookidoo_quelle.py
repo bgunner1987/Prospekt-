@@ -42,6 +42,20 @@ async def rezept_einkaufen(hass, rid):
         await k.async_request_refresh()
 
 
+async def anmeldung_erneuern(hass):
+    """Cookidoo-Anmeldung erneuern (läuft nach einigen Stunden ab; die Cookidoo-Integration merkt es erst bei ihrer
+    nächsten Abfrage, bis zu 90 Sekunden später). True, wenn erneuert."""
+    k = koordinator(hass)
+    if k is None:
+        return False
+    try:
+        await k.cookidoo.refresh_token()
+    except Exception as exc:  # noqa: BLE001
+        _LOGGER.debug("Cookidoo-Anmeldung nicht erneuert: %s", exc)
+        return False
+    return True
+
+
 async def _rufen(cookidoo, methode, *args):
     """Aufruf mit einmaliger Token-Erneuerung (Cookidoo-Anmeldungen laufen nach einigen Stunden ab)."""
     try:

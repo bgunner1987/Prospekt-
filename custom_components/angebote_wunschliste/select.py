@@ -2,15 +2,17 @@
 from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import CONF_REZEPTLISTEN, DOMAIN
+from .const import CONF_REZEPTLISTEN
+from .entity import WunschEntity
+
+PARALLEL_UPDATES = 0  # Auswahl ändert nur den Zustand in Home Assistant
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     if {**entry.data, **entry.options}.get(CONF_REZEPTLISTEN):
-        koordinator = hass.data[DOMAIN][entry.entry_id]
-        koordinator.rezept_auswahl = RezeptAuswahl(koordinator, entry)  # für den Knopf „Rezept auf die Einkaufsliste“
+        koordinator = entry.runtime_data
+        koordinator.rezept_auswahl = RezeptAuswahl(koordinator)  # für den Knopf „Rezept auf die Einkaufsliste“
         async_add_entities([koordinator.rezept_auswahl])
 
 
@@ -23,13 +25,12 @@ def optionen(daten):
     return out
 
 
-class RezeptAuswahl(CoordinatorEntity, SelectEntity):
-    _attr_name = "Angebote-Wunschliste Rezept wählen"
+class RezeptAuswahl(WunschEntity, SelectEntity):
+    _attr_name = "Rezept wählen"
     _attr_icon = "mdi:book-open-variant"
 
-    def __init__(self, koordinator, entry):
-        super().__init__(koordinator)
-        self._attr_unique_id = f"{entry.entry_id}_rezept_wahl"
+    def __init__(self, koordinator):
+        super().__init__(koordinator, "rezept_wahl")
         self._gewaehlt = None
 
     @property

@@ -1,44 +1,71 @@
-"""Angebote-Wunschliste: Wünsche aus einer To-do-Liste landen als „Wunsch: …“ auf der Einkaufsliste,
+"""Angebote-Wunschliste: Wünsche aus einer To-do-Liste landen als „W: …“ auf der Einkaufsliste,
 sobald sie laut Angebotsfinder (Prospekte der Woche) im Angebot sind.
 
 Home-Assistant-Importe stehen in den Funktionen, damit die reine Abgleichlogik (logik.py) ohne Home Assistant
-testbar bleibt."""
+testbar bleibt.
+
+Start (0.12.0): Beim Einrichten wird nur die Angebotstabelle geprüft. Der erste Abgleich (To-do-Listen lesen und
+schreiben, Cookidoo, KI-Aufgabe) läuft erst, wenn Home Assistant gestartet ist, und hält den Start nicht auf."""
 from __future__ import annotations
 
 from .const import DOMAIN
 
 PLATFORMS = ["sensor", "select", "button"]  # select/button nur mit Rezeptvorschlägen
 
+try:  # nur über die Oberfläche einzurichten; ohne Home Assistant (reine Logiktests) entfällt das
+    from homeassistant.helpers import config_validation as cv
+
+    CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+except ImportError:  # pragma: no cover
+    pass
+
+
+async def async_setup(hass, config):
+    """Aktionen „abgleichen“ und „rezept_einkaufen“ (einmal, für alle Einträge)."""
+    from .services import async_setup_services
+
+    async_setup_services(hass)
+    return True
+
 
 async def async_setup_entry(hass, entry):
-    from .coordinator import WunschKoordinator
-
-    from homeassistant.core import callback
+    from homeassistant.core import CoreState, callback
     from homeassistant.helpers.event import async_call_later, async_track_state_change_event
+    from homeassistant.helpers.start import async_at_started
 
     from .const import CONF_RIG_STECKDOSE, CONF_SHOPPING, CONF_WISHLIST, CONF_ZUTATEN, SOFORT_SEKUNDEN
+    from .coordinator import WunschKoordinator
 
     koordinator = WunschKoordinator(hass, entry)
-    await koordinator.async_config_entry_first_refresh()
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = koordinator
+    await koordinator.tabelle_pruefen()  # nicht erreichbar oder unlesbar: ConfigEntryNotReady, später erneut
+    entry.runtime_data = koordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_neu_laden))
+    einst = {**entry.data, **entry.options}
+
+    @callback
+    def _gestartet(_hass):
+        # Erster Abgleich erst nach dem Start: Listen lesen und schreiben (Cookidoo in der Cloud), KI-Aufgabe
+        entry.async_create_task(hass, koordinator.async_refresh(), f"{DOMAIN} erster Abgleich")
+        if einst.get(CONF_RIG_STECKDOSE):
+            entry.async_create_task(hass, koordinator.rig_pruefen(), f"{DOMAIN} Rig")
+
+    entry.async_on_unload(async_at_started(hass, _gestartet))
 
     # Kurz nach jeder Änderung an Wunsch- oder Einkaufsliste abgleichen (nicht erst beim nächsten Intervall). Mehrere
     # Änderungen kurz hintereinander ergeben einen Abgleich; die eigenen Änderungen lösen höchstens einen weiteren aus,
-    # der nichts mehr zu tun findet.
-    einst = {**entry.data, **entry.options}
+    # der nichts mehr zu tun findet. Eine Liste, die erst nach dem Start erscheint (Cookidoo), löst ihn ebenfalls aus.
     geplant = {}
 
     @callback
     def _faellig(_jetzt):
         geplant.pop("abbrechen", None)
-        hass.async_create_task(koordinator.async_request_refresh())
+        entry.async_create_task(hass, koordinator.async_request_refresh(), f"{DOMAIN} Abgleich nach Änderung")
 
     @callback
     def _liste_geaendert(event):
         alt, neu = event.data.get("old_state"), event.data.get("new_state")
-        if alt is None or neu is None or alt.state == neu.state:
+        if neu is None or (alt is not None and alt.state == neu.state) or hass.state is not CoreState.running:
             return
         if "abbrechen" not in geplant:
             geplant["abbrechen"] = async_call_later(hass, SOFORT_SEKUNDEN, _faellig)
@@ -50,29 +77,9 @@ async def async_setup_entry(hass, entry):
 
         from .const import RIG_TAKT_SEKUNDEN
         entry.async_on_unload(async_track_time_interval(hass, koordinator.rig_pruefen, timedelta(seconds=RIG_TAKT_SEKUNDEN)))
-        hass.async_create_task(koordinator.rig_pruefen())
     listen = [einst[CONF_WISHLIST], einst[CONF_SHOPPING]] + ([einst[CONF_ZUTATEN]] if einst.get(CONF_ZUTATEN) else [])
     entry.async_on_unload(async_track_state_change_event(hass, listen, _liste_geaendert))
     entry.async_on_unload(lambda: geplant.pop("abbrechen", lambda: None)())
-
-    if not hass.services.has_service(DOMAIN, "rezept_einkaufen"):
-        async def _rezept_einkaufen(call):
-            from homeassistant.exceptions import HomeAssistantError
-
-            from . import cookidoo_quelle
-            try:
-                await cookidoo_quelle.rezept_einkaufen(hass, call.data["rezept_id"])
-            except Exception as exc:  # noqa: BLE001
-                raise HomeAssistantError(f"Rezept nicht auf die Einkaufsliste gesetzt: {exc}") from exc
-            for k in hass.data.get(DOMAIN, {}).values():
-                await k.async_request_refresh()
-        hass.services.async_register(DOMAIN, "rezept_einkaufen", _rezept_einkaufen)
-
-    if not hass.services.has_service(DOMAIN, "abgleichen"):
-        async def _abgleichen(call):
-            for k in hass.data.get(DOMAIN, {}).values():
-                await k.async_refresh()  # „Jetzt abgleichen“: sofort, ohne Wartezeit nach dem letzten Abgleich
-        hass.services.async_register(DOMAIN, "abgleichen", _abgleichen)
     return True
 
 
@@ -81,10 +88,12 @@ async def _neu_laden(hass, entry):
 
 
 async def async_unload_entry(hass, entry):
-    ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if ok:
-        hass.data[DOMAIN].pop(entry.entry_id, None)
-        if not hass.data[DOMAIN]:
-            hass.services.async_remove(DOMAIN, "abgleichen")
-            hass.services.async_remove(DOMAIN, "rezept_einkaufen")
-    return ok
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass, entry):
+    """Eintrag gelöscht: gespeicherte Daten (Gedächtnis, Abteilungen, Rezepte, Steckdose, Ersatzfassungen) mit löschen."""
+    from homeassistant.helpers.storage import Store
+
+    for teil in ("", ".einkauf", ".zutaten", ".rezepte", ".rig", ".abteilungen", ".texte"):
+        await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}{teil}").async_remove()

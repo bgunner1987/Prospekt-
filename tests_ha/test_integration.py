@@ -1,7 +1,9 @@
 """Echtes Home Assistant: zwei lokale To-do-Listen (Wunschliste, Einkaufsliste), Angebotstabelle per HTTP vom „Pi“."""
 import datetime
 
+import pytest
 from homeassistant.components.todo import DOMAIN as TODO
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -116,9 +118,11 @@ async def test_unreachable_table_changes_nothing(hass, aioclient_mock):
     vorher = await eintraege(hass, "todo.einkaufsliste")
     aioclient_mock.clear_requests()
     aioclient_mock.get(URL, status=500)
-    await hass.services.async_call(DOMAIN, "abgleichen", {}, blocking=True)
+    with pytest.raises(HomeAssistantError, match="Angebotstabelle nicht abrufbar"):  # Aktion meldet den Fehler
+        await hass.services.async_call(DOMAIN, "abgleichen", {}, blocking=True)
     await hass.async_block_till_done()
     assert await eintraege(hass, "todo.einkaufsliste") == vorher
+    assert hass.states.get("sensor.angebote_wunschliste_wunsche_im_angebot").state == "unavailable"
 
 
 async def test_setup_rejects_unreachable_url_and_same_list(hass, aioclient_mock):
@@ -164,7 +168,7 @@ async def test_shopping_items_annotated_restored_and_synced_right_after_a_change
     await hass.services.async_call(DOMAIN, "abgleichen", {}, blocking=True)
     await hass.async_block_till_done()
     assert "Butter / Kerrygold Penny 2,22" in await eintraege(hass, "todo.einkaufsliste")
-    hass.config_entries.async_update_entry(entry, options={**entry.data, "einkauf_ergaenzen": False})
+    hass.config_entries.async_update_entry(entry, options={**entry.data, **entry.options, "einkauf_ergaenzen": False})
     await hass.async_block_till_done()
     liste = await eintraege(hass, "todo.einkaufsliste")
     assert "Butter" in liste and not any(t.startswith("Butter /") for t in liste)
@@ -177,7 +181,7 @@ async def test_recipe_ingredients_on_offer_move_to_shopping_list(hass, aioclient
         await hass.services.async_call(TODO, "add_item", {"entity_id": "todo.zutaten", "item": t, "description": menge},
                                        blocking=True)
     entry = await einrichten(hass, aioclient_mock)
-    hass.config_entries.async_update_entry(entry, options={**entry.data, "zutatenliste": "todo.zutaten"})
+    hass.config_entries.async_update_entry(entry, options={**entry.data, **entry.options, "zutatenliste": "todo.zutaten"})
     await hass.async_block_till_done()
     assert "Butter, 250 g / Kerrygold Penny 2,22" in await eintraege(hass, "todo.einkaufsliste")
     assert await eintraege(hass, "todo.zutaten") == ["Zucker"]                        # Butter abgehakt, Zucker bleibt
@@ -285,12 +289,12 @@ async def test_rig_plug_follows_offer_finder(hass, aioclient_mock):
     status = URL.rsplit("/", 1)[0] + "/rig-strom.json"
     aioclient_mock.get(status, text=json.dumps({"bedarf": True, "bis": time.time() + 3600, "grund": "Wochenlauf 2026-KW50",
                                                 "phase": "einschalten"}))
-    hass.config_entries.async_update_entry(entry, options={**entry.data, "rig_steckdose": "switch.eve_energy_rig"})
+    hass.config_entries.async_update_entry(entry, options={**entry.data, **entry.options, "rig_steckdose": "switch.eve_energy_rig"})
     await hass.async_block_till_done()
     assert [c.data["entity_id"] for c in aufrufe_an] == ["switch.eve_energy_rig"]          # Bedarf: eingeschaltet
     assert hass.states.get("sensor.angebote_wunschliste_rig").state == "wird eingeschaltet"
     hass.states.async_set("switch.eve_energy_rig", "on")
-    koordinator = hass.data[DOMAIN][entry.entry_id]
+    koordinator = entry.runtime_data
     # fertig, aber Herunterfahren gescheitert: Strom bleibt an
     aioclient_mock.clear_requests()
     aioclient_mock.get(URL, content=CSV)
@@ -329,11 +333,11 @@ async def test_rig_plug_power_cycle_when_rig_does_not_come_up(hass, aioclient_mo
     status = URL.rsplit("/", 1)[0] + "/rig-strom.json"
     aioclient_mock.get(status, text=json.dumps({"bedarf": True, "bis": jetzt + 3600, "zyklus": jetzt - 5, "zyklus_aus": 600,
                                                 "phase": "stromzyklus", "text": "Rig nicht hochgekommen"}))
-    hass.config_entries.async_update_entry(entry, options={**entry.data, "rig_steckdose": "switch.eve_energy_rig"})
+    hass.config_entries.async_update_entry(entry, options={**entry.data, **entry.options, "rig_steckdose": "switch.eve_energy_rig"})
     await hass.async_block_till_done()
     assert len(aufrufe_aus) == 1 and aufrufe_an == []                                   # Strom weg
     hass.states.async_set("switch.eve_energy_rig", "off")
-    koordinator = hass.data[DOMAIN][entry.entry_id]
+    koordinator = entry.runtime_data
     with patch.object(modul, "time", SimpleNamespace(time=lambda: jetzt + 300)):
         await koordinator.rig_pruefen()
     assert aufrufe_an == []                                                             # bleibt 10 Minuten aus
@@ -389,12 +393,12 @@ async def test_shopping_list_sorted_by_aisle_numbers(hass, aioclient_mock):
     assert liste == ["01. Kartoffeln, kleines Netz", "03. Butter / Kerrygold Penny 2,22", "11. Toilettenpapier",
                      "12. Handschuhe", "12. W: M&M's / Peanut Penny 1,99"], liste
     # Reihenfolge des eigenen Markts: Drogerie zuerst
-    hass.config_entries.async_update_entry(entry, options={**entry.data, "sortieren": True, "reihenfolge": "Drogerie\nObst"})
+    hass.config_entries.async_update_entry(entry, options={**entry.data, **entry.options, "sortieren": True, "reihenfolge": "Drogerie\nObst"})
     await hass.async_block_till_done()
     liste = sorted(await eintraege(hass, "todo.einkaufsliste"))
     assert liste[:2] == ["01. Toilettenpapier", "02. Kartoffeln, kleines Netz"], liste
     # ausgeschaltet: Nummern verschwinden wieder
-    hass.config_entries.async_update_entry(entry, options={**entry.data, "sortieren": False})
+    hass.config_entries.async_update_entry(entry, options={**entry.data, **entry.options, "sortieren": False})
     await hass.async_block_till_done()
     liste = await eintraege(hass, "todo.einkaufsliste")
     assert "Butter / Kerrygold Penny 2,22" in liste and not any(t[:2].isdigit() for t in liste), liste

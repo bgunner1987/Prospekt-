@@ -9,16 +9,11 @@ Ursprung eines Eintrags (in dieser Reihenfolge):
   2. Erkennungsmuster: endet der Text auf " / <Vorschlag mit Händler und Preis>", ist das unser Zusatz
      (z. B. nach einem Neustart ohne Gedächtnis oder wenn die Liste den Eintrag kopiert hat).
   3. Sonst hat jemand den Eintrag neu geschrieben oder geändert: der ganze Text ist der Ursprung.
-
-Beschreibung (nur wenn die Liste Beschreibungen unterstützt und es eingeschaltet ist): unser Teil steht hinter
-einer Markierungszeile; Text davor gehört dem Benutzer und bleibt unverändert.
 """
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 
-MARKE_BESCHREIBUNG = 'Angebote (automatisch):'
 PREIS = re.compile(r'\d+,\d{2}')
 
 
@@ -31,7 +26,7 @@ def ist_unser_zusatz(text, haendler_namen, zwischen=' · '):
     if not namen:
         return False
     vorschlag = re.compile(r'\*?(?:\S.{0,39}? )?(?:' + '|'.join(re.escape(n) for n in namen) + r') \d+,\d{2}'
-                           r'(?: \(App \d+,\d{2}\))?(?: ab (?:Mo|Di|Mi|Do|Fr|Sa|So|\d{2}\.\d{2}\.))?', re.I)
+                           r'(?: \(App \d+,\d{2}\))?(?: ab (?:Mo|Di|Mi|Do|Fr|Sa|So|\d{2}\.\d{2}\.))?(?: \(unsicher\))?', re.I)
     return all(vorschlag.fullmatch(teil.strip()) for teil in text.split(zwischen.strip()) if teil.strip()) \
         and any(teil.strip() for teil in text.split(zwischen.strip()))
 
@@ -58,37 +53,26 @@ def neuer_text(original, zusatz, trenner, max_gesamt=255):
     return text if len(text) <= max_gesamt else original
 
 
-def beschreibung_trennen(beschreibung):
-    """(Text des Benutzers, unser Teil)"""
-    b = beschreibung or ''
-    pos = b.find(MARKE_BESCHREIBUNG)
-    if pos < 0:
-        return b, ''
-    return b[:pos].rstrip(), b[pos:]
-
-
-def neue_beschreibung(alt, zeilen, stand):
-    eigen, _ = beschreibung_trennen(alt)
-    if not zeilen:
-        return eigen or None
-    unser = MARKE_BESCHREIBUNG + '\n' + '\n'.join('• ' + z for z in zeilen) + (f'\n{stand}' if stand else '')
-    return (eigen + '\n\n' + unser) if eigen else unser
-
-
-@dataclass
-class Aenderung:
-    uid: str
-    vorher: str
-    nachher: str
-    original: str
-    beschreibung_vorher: str | None = None
-    beschreibung_nachher: str | None = None
-    beschreibung_aendern: bool = False
-
-    @property
-    def name_aendern(self):
-        return self.vorher != self.nachher
-
-    @property
-    def noetig(self):
-        return self.name_aendern or self.beschreibung_aendern
+def text_mit_zusatz(kopf, vorschlaege, heute, trenner=' / ', zwischen=' · ', max_gesamt=100, app_preis=True):
+    """kopf + trenner + so viele Vorschläge, wie in max_gesamt Zeichen passen (ein Eintrag mit 102 Zeichen ließ sich bei
+    Cookidoo nicht speichern). Passt keiner ganz, wird der erste gekürzt: erst ohne Kurzname (der Wunsch steht schon vorn), dann ohne
+    App-Preis, dann ohne „(unsicher)“. Passt auch das nicht, steht nur der Kopf da."""
+    from dataclasses import replace
+    if not vorschlaege:
+        return kopf
+    platz = max_gesamt - len(kopf) - len(trenner)
+    teile = []
+    for v in vorschlaege:
+        t = v.text(heute, app_preis)
+        if len(zwischen.join(teile + [t])) > platz:
+            break
+        teile.append(t)
+    if teile:
+        return kopf + trenner + zwischen.join(teile)
+    v = vorschlaege[0]
+    for kuerzer in (replace(v, kurz=''), replace(v, kurz='', app_preis_cent=None),
+                    replace(v, kurz='', app_preis_cent=None, status='')):
+        t = kuerzer.text(heute, app_preis)
+        if len(t) <= platz:
+            return kopf + trenner + t
+    return kopf

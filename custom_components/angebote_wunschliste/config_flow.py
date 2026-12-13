@@ -11,6 +11,9 @@ from .const import (CONF_ERGAENZEN, CONF_INTERVAL, CONF_MAX, CONF_PREFIX, CONF_S
                     CONF_KI, CONF_REIHENFOLGE, CONF_REZEPTLISTEN, CONF_RIG_STECKDOSE, CONF_SORTIEREN, DEFAULT_SORTIEREN, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN)
 
 
+VERBINDUNG = (CONF_URL, CONF_WISHLIST, CONF_SHOPPING)
+
+
 def _reihenfolge_standard():
     from .logik import REIHENFOLGE_STANDARD
     return REIHENFOLGE_STANDARD
@@ -92,7 +95,10 @@ class AngeboteWunschlisteFlow(config_entries.ConfigFlow, domain=DOMAIN):
             else:
                 await self.async_set_unique_id(f"{user_input[CONF_WISHLIST]}->{user_input[CONF_SHOPPING]}")
                 self._abort_if_unique_id_configured()
-                return self.async_create_entry(title="Angebote-Wunschliste", data=user_input)
+                # Verbindung (Tabelle, Listen) in data, alles Übrige in options (änderbar unter „Konfigurieren“)
+                return self.async_create_entry(title="Angebote-Wunschliste",
+                                               data={k: v for k, v in user_input.items() if k in VERBINDUNG},
+                                               options={k: v for k, v in user_input.items() if k not in VERBINDUNG})
         return self.async_show_form(step_id="user", data_schema=_schema(user_input or {}), errors=fehler)
 
     @staticmethod

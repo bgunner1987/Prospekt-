@@ -14,34 +14,28 @@ Lebenslauf je Wunsch (gemerkt in zustand/wuensche.json, über die uid der Eintr�
   * Angebot vorbei                                -> eigenen, unveränderten Eintrag entfernen
   * Wunsch von der Wunschliste gelöscht/abgehakt  -> eigenen, unveränderten Eintrag entfernen
   * Steht derselbe Artikel schon normal auf der Einkaufsliste, wird kein zweiter Eintrag angelegt.
-Der Wunsch selbst bleibt auf der Wunschliste (Wünsche wiederholen sich). Kann die Wunschliste Beschreibungen,
-steht dort, wo und bis wann es den Wunsch gerade gibt.
+Der Wunsch selbst bleibt auf der Wunschliste (Wünsche wiederholen sich).
 """
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
 
-from . import abgleich, listeneintrag
+from . import listeneintrag
 
 
 @dataclass
 class Aktion:
-    art: str                       # hinzufuegen | aendern | entfernen | wunsch_beschreibung | ergaenzen (Einkaufsliste)
+    art: str                       # hinzufuegen | aendern | entfernen | ergaenzen (Einkaufsliste) | zutat_…
     wunsch_uid: str
     text: str | None = None        # neuer Text auf der Einkaufsliste
     alt: str | None = None         # bisheriger Text
     uid: str | None = None         # uid des Eintrags (Einkaufsliste bzw. Wunschliste)
-    beschreibung: str | None = None
-
-
-def _zeilen(vorschlaege, heute, anzahl=3):
-    return [v.zeile(heute) for v in vorschlaege[:anzahl]]
 
 
 def planen(wuensche, ergebnisse, einkauf_offen, gedaechtnis, einst, heute, aktuelle_schluessel,
-           normale_schluessel=(), mit_beschreibung=False, wunsch_beschreibung=False, trenner=' / ', zwischen=' · ',
-           max_zeichen=100, app_preis=True, nummern=None):
+           normale_schluessel=(), trenner=' / ', zwischen=' · ',
+           max_zeichen=100, app_preis=True, nummern=None, max_gesamt=100):
     """Liefert (aktionen, neues_gedaechtnis, uebersicht). Keine HA-Aufrufe; die führt der Aufrufer aus.
 
     wuensche:        offene Einträge der Wunschliste
@@ -73,35 +67,22 @@ def planen(wuensche, ergebnisse, einkauf_offen, gedaechtnis, einst, heute, aktue
         doppelt = bool(wunsch_woerter) and any(wunsch_woerter <= set(n.split()) for n in normale_schluessel)
         geschrieben = None
         if offen and not doppelt:
-            zusatz = abgleich.zusatztext(offen[:anzahl], heute, zwischen, max_zeichen, app_preis)
-            text = listeneintrag.neuer_text((nummern or {}).get(wuid, '') + praefix + wunsch, zusatz, trenner)
-            beschreibung = None
-            if mit_beschreibung:
-                beschreibung = listeneintrag.neue_beschreibung(None, _zeilen(offen, heute) + ['Von der Wunschliste. Abhaken = erledigt; '
-                                                                                         'erscheint wieder beim nächsten Angebot.'], None)
+            text = listeneintrag.text_mit_zusatz((nummern or {}).get(wuid, '') + praefix + wunsch, offen[:anzahl], heute,
+                                                 trenner, zwischen, max_gesamt, app_preis)
             if item is None:
                 vorhanden = next((u for u, e in einkauf_offen.items() if e['summary'] == text), None)
                 if vorhanden:  # schon da (z. B. uid nach dem Hinzufügen nicht zuzuordnen): übernehmen statt verdoppeln
                     uid, item = vorhanden, einkauf_offen[vorhanden]
                 else:
-                    aktionen.append(Aktion('hinzufuegen', wuid, text=text, beschreibung=beschreibung))
-            if item is not None and (item['summary'] != text or (mit_beschreibung and (item.get('description') or None) != beschreibung)):
-                aktionen.append(Aktion('aendern', wuid, text=text, alt=item['summary'], uid=uid, beschreibung=beschreibung))
+                    aktionen.append(Aktion('hinzufuegen', wuid, text=text))
+            if item is not None and item['summary'] != text:
+                aktionen.append(Aktion('aendern', wuid, text=text, alt=item['summary'], uid=uid))
             geschrieben = text
             angebote = [v.angebot_schluessel for v in offen]
         else:
             if item is not None:
                 aktionen.append(Aktion('entfernen', wuid, alt=item['summary'], uid=uid))
             uid, angebote = None, []
-        if wunsch_beschreibung:
-            zeilen = _zeilen(vorschlaege, heute)
-            if zeilen and doppelt:
-                zeilen.append('steht schon auf der Einkaufsliste')
-            elif zeilen and not offen:
-                zeilen.append('diese Angebote sind schon abgehakt')
-            neu_b = listeneintrag.neue_beschreibung(w.get('description'), zeilen, None)
-            if (w.get('description') or None) != (neu_b or None):
-                aktionen.append(Aktion('wunsch_beschreibung', wuid, uid=wuid, beschreibung=neu_b))
         neu[wuid] = {'wunsch': wunsch, 'uid': uid, 'geschrieben': geschrieben,
                      'angebote': angebote, 'erledigt': sorted(k for k in erledigt if k in aktuelle_schluessel)}
         uebersicht.append({'wunsch': wunsch, 'auf_der_liste': geschrieben is not None, 'text': geschrieben,
