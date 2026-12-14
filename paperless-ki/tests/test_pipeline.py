@@ -1,5 +1,6 @@
 """Kompletter Ablauf gegen simuliertes Paperless und simuliertes Ollama (echte HTTP-Aufrufe)."""
 import contextlib
+import datetime as dt
 import io
 import json
 import os
@@ -295,6 +296,44 @@ class Pipeline(unittest.TestCase):
         self.assertIn('Modell nennt den Empfänger', out)
         self.assertIn('prompt_tokens=1234', out)
         self.assertIn('"korrespondent": "Max Muster"', out)
+
+    def window_around_now(self, before, after):
+        now = dt.datetime.now()
+        start, end = now + dt.timedelta(minutes=before), now + dt.timedelta(minutes=after)
+        self.write_config(zeitfenster=f'{start:%H:%M}-{end:%H:%M}')
+
+    def test_scheduled_run_outside_the_window_does_not_wake_the_jetson(self):
+        self.window_around_now(60, 120)
+        os.environ['PAPERLESS_KI_ZEITPLAN'] = '1'
+        try:
+            code, out = self.cli('lauf')
+        finally:
+            del os.environ['PAPERLESS_KI_ZEITPLAN']
+        self.assertEqual(code, 0, out)
+        self.assertIn('Außerhalb des Paperless-Zeitfensters', out)
+        self.assertEqual(self.ollama.requests, [])
+        code, out = self.cli('pruefen', '--ids', '11')  # von Hand: kein Fensterzwang
+        self.assertTrue(self.chats())
+
+    def test_scheduled_run_stops_before_the_window_closes(self):
+        self.window_around_now(-30, 5)
+        os.environ['PAPERLESS_KI_ZEITPLAN'] = '1'
+        try:
+            code, out = self.cli('lauf')
+        finally:
+            del os.environ['PAPERLESS_KI_ZEITPLAN']
+        self.assertEqual(code, 0, out)
+        self.assertIn('Zeitfenster endet gleich', out)
+        self.assertEqual(self.patches(), [])
+
+    def test_abort_reason_is_kept_in_the_report_and_status(self):
+        self.write_config(ollama_url='http://127.0.0.1:9')
+        self.cli('lauf')
+        report = json.loads(next((self.home / 'laeufe').glob('*-lauf/bericht.json')).read_text())
+        self.assertIn('nicht erreichbar', report['zusammenfassung']['abbruch'])
+        code, out = self.cli('status')
+        self.assertIn('ABBRUCH', out)
+        self.assertIn('Der tägliche Lauf ist nicht aktiv', out)
 
     def test_unreachable_jetson_is_temporary(self):
         self.write_config(ollama_url='http://127.0.0.1:9')

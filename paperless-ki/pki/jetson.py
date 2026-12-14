@@ -138,7 +138,7 @@ def _port_open(port):
         return False
 
 
-HELPER_VERSION = 2  # jetson/jetson_sitzung.py, meldet sich mit 'HALLO <n>'
+HELPER_VERSION = 3  # jetson/jetson_sitzung.py, meldet sich mit 'HALLO <n>'
 
 
 class Tunnel:

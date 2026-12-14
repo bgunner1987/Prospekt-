@@ -16,6 +16,7 @@ import getpass
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -39,6 +40,7 @@ def say(text=''):
 
 def ask(question, default=''):
     if YES:
+        say(f'{question}: {default}')
         return default
     hint = f' [{default}]' if default else ''
     try:
@@ -50,6 +52,7 @@ def ask(question, default=''):
 
 def confirm(question, default=True):
     if YES:
+        say(f'{question} {"ja" if default else "nein"}')
         return default
     value = ask(question + (' (J/n)' if default else ' (j/N)')).lower()
     return default if not value else value in ('j', 'ja', 'y', 'yes')
@@ -152,7 +155,6 @@ def make_config(config, paperless):
     if unit_scope('paperless-daily.service'):
         cfg['warte_auf_dienst'] = 'paperless-daily.service'
         say('paperless-daily.service gefunden: Die KI startet erst nach dem heutigen Import.')
-    cfg['uhrzeit'] = ask('Tägliche Startzeit', '08:30')
     config.validate(config._merge(config.DEFAULTS, cfg))
     config.save(cfg, path)
     say(f'Konfiguration gespeichert: {path} (nur für dich lesbar)')
@@ -245,7 +247,7 @@ def test_tunnel(tunnel, jetson):
 
 def write_units(cfg):
     UNIT_DIR.mkdir(parents=True, exist_ok=True)
-    when = cfg.get('uhrzeit') or '08:30'
+    when = cfg.get('uhrzeit') or '02:05'
     hour, minute = (int(x) for x in when.split(':'))
     python = shutil.which('python3') or '/usr/bin/python3'
     (UNIT_DIR / 'paperless-ki.service').write_text(f'''[Unit]
@@ -258,6 +260,7 @@ StartLimitBurst=4
 Type=oneshot
 WorkingDirectory=%h/paperless-ki
 Environment=PYTHONIOENCODING=utf-8
+Environment=PAPERLESS_KI_ZEITPLAN=1
 ExecStart={python} -B -u %h/paperless-ki/paperless_ki.py lauf
 TimeoutStartSec=3h
 Restart=on-failure
@@ -277,9 +280,6 @@ AccuracySec=1min
 WantedBy=timers.target
 ''')
     systemctl('daemon-reload')
-    linger = run_quiet(['loginctl', 'show-user', getpass.getuser(), '--property=Linger'])
-    if 'Linger=yes' not in linger.stdout:
-        say('Hinweis: Damit der Zeitplan ohne Anmeldung läuft: sudo loginctl enable-linger ' + getpass.getuser())
     return f'{hour:02d}:{minute:02d}'
 
 
@@ -311,8 +311,60 @@ def save_state(value):
     (TARGET / 'installation.json').write_text(json.dumps(value, indent=2))
 
 
-def schedule(cfg):
-    when = write_units(cfg)
+def old_time():
+    """Startzeit des bisherigen 6.x-Tagesplans (war auf das Paperless-Fenster abgestimmt)."""
+    try:
+        data = json.loads((OLD_CONFIG.parent / 'v6' / 'daily-config.json').read_text())
+        return f'{int(data["hour"]):02d}:{int(data["minute"]):02d}'
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    try:
+        text = (UNIT_DIR / OLD_TIMER).read_text()
+        match = re.search(r'OnCalendar=\S*\s+(\d{1,2}):(\d{2})', text)
+        return f'{int(match[1]):02d}:{match[2]}' if match else None
+    except OSError:
+        return None
+
+
+def choose_time(cfg, config):
+    from pki import window
+    span = config._merge(config.DEFAULTS, cfg)['zeitfenster']
+    current = cfg.get('uhrzeit')
+    proposal = current if current and window.contains_clock(span, current) else None
+    previous = old_time()
+    if proposal is None and previous and window.contains_clock(span, previous):
+        proposal = previous
+        say(f'Der bisherige 6.x-Tagesplan startete um {previous} Uhr; diese Zeit wird übernommen.')
+    proposal = proposal or config.DEFAULTS['uhrzeit']
+    if current and current != proposal:
+        say(f'Die bisherige Startzeit {current} liegt außerhalb des Paperless-Fensters {span} auf dem Jetson '
+            '(dann gehört die GPU dem Sprachassistenten).')
+    while True:
+        when = ask(f'Tägliche Startzeit (im Fenster {span})', proposal)
+        if re.fullmatch(config.CLOCK, when) and window.contains_clock(span, when):
+            return when
+        say(f'Bitte eine Uhrzeit im Format HH:MM innerhalb von {span} angeben.')
+
+
+def ensure_linger():
+    user = getpass.getuser()
+    if 'Linger=yes' in run_quiet(['loginctl', 'show-user', user, '--property=Linger']).stdout:
+        return True
+    say('\n!! Linger ist aus: Ohne Linger laufen Zeitpläne nur, solange du per SSH angemeldet bist.')
+    if confirm('Linger jetzt einschalten (fragt nach dem sudo-Kennwort des Raspberry)?'):
+        if run_quiet(['sudo', 'loginctl', 'enable-linger', user]).returncode == 0:
+            say('Linger eingeschaltet.')
+            return True
+    say('Bitte von Hand: sudo loginctl enable-linger ' + user)
+    return False
+
+
+def schedule(cfg, config):
+    when = choose_time(cfg, config)
+    if when != cfg.get('uhrzeit'):
+        cfg['uhrzeit'] = when
+        config.save(cfg, TARGET / 'config.json')
+    write_units(cfg)
     record = state()
     old = systemctl('is-enabled', OLD_TIMER).stdout.strip()
     if old in ('enabled', 'enabled-runtime'):
@@ -322,10 +374,21 @@ def schedule(cfg):
             record['alter_timer_abgeschaltet'] = True
             say(f'{OLD_TIMER} abgeschaltet. Wieder an: systemctl --user enable --now {OLD_TIMER}')
     if confirm(f'Täglichen Lauf um {when} Uhr aktivieren?'):
-        systemctl('enable', '--now', 'paperless-ki.timer')
-        record['timer_aktiv'] = True
-        say(systemctl('list-timers', '--no-pager', 'paperless-ki.timer').stdout.strip() or 'Zeitplan aktiv.')
+        result = systemctl('enable', '--now', 'paperless-ki.timer')
+        systemctl('restart', 'paperless-ki.timer')  # neue Uhrzeit sofort einplanen
+        enabled = systemctl('is-enabled', 'paperless-ki.timer').stdout.strip()
+        active = systemctl('is-active', 'paperless-ki.timer').stdout.strip()
+        record['timer_aktiv'] = enabled == 'enabled' and active == 'active'
+        if record['timer_aktiv']:
+            say(systemctl('list-timers', '--no-pager', 'paperless-ki.timer').stdout.strip())
+            say(f'ZEITPLAN AKTIV: täglich {when} Uhr.')
+        else:
+            say('\n!! ZEITPLAN NICHT AKTIV (enabled: ' + (enabled or '?') + ', active: ' + (active or '?') + ')')
+            say('   ' + (result.stderr.strip() or result.stdout.strip() or 'keine Meldung von systemctl'))
+            say('   Von Hand: systemctl --user daemon-reload && systemctl --user enable --now paperless-ki.timer')
+    ensure_linger()
     save_state(record)
+    return record.get('timer_aktiv', False)
 
 
 def reset():
@@ -347,10 +410,6 @@ def update(config):
     wenn der Sprachassistent laeuft.
     """
     cfg = json.loads((TARGET / 'config.json').read_text())
-    when = write_units(cfg)
-    if systemctl('is-active', 'paperless-ki.timer').stdout.strip() == 'active':
-        systemctl('restart', 'paperless-ki.timer')  # neue Uhrzeit sofort einplanen
-    say(f'Zeitplan aus der Konfiguration übernommen: täglich {when} Uhr (Ein/Aus bleibt wie bisher).')
     tunnel = config._merge(config.DEFAULTS, cfg)['ssh_tunnel']
     key = config.home_path(tunnel['schluessel'])
     if not (tunnel.get('aktiv') and tunnel.get('sitzung')):
@@ -367,10 +426,10 @@ def update(config):
             result = subprocess.run(['ssh', '-t', '-o', 'ConnectTimeout=15', tunnel['ziel'], script])
             say('Jetson-Helfer aktualisiert.' if result.returncode == 0 else
                 'Aktualisieren fehlgeschlagen; später erneut install.py starten.')
+    say('\n— Zeitplan —')
+    schedule(cfg, config)
     say('\nNur aktualisiert – Ollama auf dem Jetson wurde nicht angefasst.')
-    say('Prüfen, wenn der Sprachassistent ruht (z.B. abends):')
-    say('  python3 ~/paperless-ki/paperless_ki.py doktor')
-    say('  python3 ~/paperless-ki/paperless_ki.py pruefen --limit 3')
+    say('Kontrolle am Morgen nach dem Lauf: python3 ~/paperless-ki/paperless_ki.py status')
 
 
 def main():
@@ -401,13 +460,17 @@ def main():
         return
     cfg = make_config(config, paperless)
     setup_tunnel(cfg, config, jetson)
-    say('\n— Diagnose —')
-    subprocess.run([sys.executable, '-B', '-u', str(TARGET / 'paperless_ki.py'), 'doktor'])
-    offer_page_image(cfg, config)
-    if confirm('\nVorschau mit 3 Dokumenten aus dem Posteingang starten (schreibt nichts)?'):
-        subprocess.run([sys.executable, '-B', '-u', str(TARGET / 'paperless_ki.py'), 'pruefen', '--limit', '3'])
     say('\n— Zeitplan —')
-    schedule(cfg)
+    schedule(cfg, config)
+    from pki import window
+    free = window.inside(config._merge(config.DEFAULTS, cfg)['zeitfenster'])
+    if not free:
+        say('\nJetzt ist der Jetson für den Sprachassistenten reserviert; ein Test würde nur „besetzt“ melden.')
+    if confirm('\nVerbindung zum Modell jetzt testen (doktor)?', default=free):
+        subprocess.run([sys.executable, '-B', '-u', str(TARGET / 'paperless_ki.py'), 'doktor'])
+        offer_page_image(cfg, config)
+    if confirm('\nVorschau mit 3 Dokumenten aus dem Posteingang starten (schreibt nichts)?', default=free):
+        subprocess.run([sys.executable, '-B', '-u', str(TARGET / 'paperless_ki.py'), 'pruefen', '--limit', '3'])
     say('\nFERTIG. Befehle:')
     say('  python3 ~/paperless-ki/paperless_ki.py pruefen --limit 5   Vorschau, schreibt nichts')
     say('  python3 ~/paperless-ki/paperless_ki.py lauf                jetzt ablegen')

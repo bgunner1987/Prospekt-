@@ -1,16 +1,19 @@
-Paperless-KI 7.0.2 – Testlauf 2026-12-08 06:14
+Paperless-KI 7.0.3 – Testlauf 2026-12-14 06:15
 Simuliert: Paperless-API, Ollama, systemctl, ssh, /proc/meminfo. Echt: HTTP, SQLite, Schreib-/Rücknahmeweg, pdftoppm, Installer.
 Token-Budget zusätzlich mit dem echten qwen3.5-Tokenizer nachgemessen (Rechnung 5803, Kontoauszug 5875 von 8192 Token).
 
 test_fresh_install_takes_over_old_access_and_writes_schedule (tests.test_install.InstallTests.test_fresh_install_takes_over_old_access_and_writes_schedule) ... ok
 test_update_keeps_config_state_and_backs_up_program (tests.test_install.InstallTests.test_update_keeps_config_state_and_backs_up_program) ... ok
+test_update_moves_a_daytime_start_into_the_night_window (tests.test_install.InstallTests.test_update_moves_a_daytime_start_into_the_night_window) ... ok
 test_busy_jetson_is_reported_without_touching_services (tests.test_jetson_sitzung.SessionTests.test_busy_jetson_is_reported_without_touching_services) ... ok
 test_emergency_stop_when_memory_runs_out (tests.test_jetson_sitzung.SessionTests.test_emergency_stop_when_memory_runs_out) ... ok
 test_model_of_another_client_is_not_unloaded (tests.test_jetson_sitzung.SessionTests.test_model_of_another_client_is_not_unloaded) ... ok
+test_ollama_that_was_off_is_switched_off_again (tests.test_jetson_sitzung.SessionTests.test_ollama_that_was_off_is_switched_off_again) ... ok
 test_pi_tunnel_speaks_the_session_protocol (tests.test_jetson_sitzung.SessionTests.test_pi_tunnel_speaks_the_session_protocol) ... ok
 test_reserves_until_connection_closes_then_restores (tests.test_jetson_sitzung.SessionTests.test_reserves_until_connection_closes_then_restores) ... ok
 test_sudo_environment_cannot_redirect_the_helper (tests.test_jetson_sitzung.SessionTests.test_sudo_environment_cannot_redirect_the_helper) ... ok
 test_voice_assistant_memory_use_is_respected (tests.test_jetson_sitzung.SessionTests.test_voice_assistant_memory_use_is_respected) ... ok
+test_waiting_stops_as_soon_as_the_pi_disconnects (tests.test_jetson_sitzung.SessionTests.test_waiting_stops_as_soon_as_the_pi_disconnects) ... ok
 test_digits_count_as_full_tokens (tests.test_logic.BudgetTests.test_digits_count_as_full_tokens) ... ok
 test_number_heavy_documents_fit_into_the_context (tests.test_logic.BudgetTests.test_number_heavy_documents_fit_into_the_context) ... ok
 test_german_formats (tests.test_logic.DateTests.test_german_formats) ... ok
@@ -38,6 +41,8 @@ test_title_mode_never_and_always (tests.test_logic.PlanTests.test_title_mode_nev
 test_typical_letter_is_filed_completely (tests.test_logic.PlanTests.test_typical_letter_is_filed_completely) ... ok
 test_generic_titles (tests.test_logic.TitleAndNameRules.test_generic_titles) ... ok
 test_recipient_is_not_a_correspondent (tests.test_logic.TitleAndNameRules.test_recipient_is_not_a_correspondent) ... ok
+test_night_window (tests.test_logic.WindowTests.test_night_window) ... ok
+test_abort_reason_is_kept_in_the_report_and_status (tests.test_pipeline.LegacyDatePipeline.test_abort_reason_is_kept_in_the_report_and_status) ... ok
 test_doctor_checks_paperless_model_and_page_image (tests.test_pipeline.LegacyDatePipeline.test_doctor_checks_paperless_model_and_page_image) ... ok
 test_document_edited_during_analysis_is_not_touched (tests.test_pipeline.LegacyDatePipeline.test_document_edited_during_analysis_is_not_touched) ... ok
 test_failed_selftest_touches_no_document (tests.test_pipeline.LegacyDatePipeline.test_failed_selftest_touches_no_document) ... ok
@@ -50,8 +55,11 @@ test_report_explains_each_decision (tests.test_pipeline.LegacyDatePipeline.test_
 test_rollback_leaves_documents_edited_afterwards (tests.test_pipeline.LegacyDatePipeline.test_rollback_leaves_documents_edited_afterwards) ... ok
 test_rollback_restores_and_removes_unused_new_objects (tests.test_pipeline.LegacyDatePipeline.test_rollback_restores_and_removes_unused_new_objects) ... ok
 test_run_files_documents_and_remembers_them (tests.test_pipeline.LegacyDatePipeline.test_run_files_documents_and_remembers_them) ... ok
+test_scheduled_run_outside_the_window_does_not_wake_the_jetson (tests.test_pipeline.LegacyDatePipeline.test_scheduled_run_outside_the_window_does_not_wake_the_jetson) ... ok
+test_scheduled_run_stops_before_the_window_closes (tests.test_pipeline.LegacyDatePipeline.test_scheduled_run_stops_before_the_window_closes) ... ok
 test_unreachable_jetson_is_temporary (tests.test_pipeline.LegacyDatePipeline.test_unreachable_jetson_is_temporary) ... ok
 test_unusable_answers_leave_the_document_untouched (tests.test_pipeline.LegacyDatePipeline.test_unusable_answers_leave_the_document_untouched) ... ok
+test_abort_reason_is_kept_in_the_report_and_status (tests.test_pipeline.Pipeline.test_abort_reason_is_kept_in_the_report_and_status) ... ok
 test_doctor_checks_paperless_model_and_page_image (tests.test_pipeline.Pipeline.test_doctor_checks_paperless_model_and_page_image) ... ok
 test_document_edited_during_analysis_is_not_touched (tests.test_pipeline.Pipeline.test_document_edited_during_analysis_is_not_touched) ... ok
 test_failed_selftest_touches_no_document (tests.test_pipeline.Pipeline.test_failed_selftest_touches_no_document) ... ok
@@ -64,10 +72,12 @@ test_report_explains_each_decision (tests.test_pipeline.Pipeline.test_report_exp
 test_rollback_leaves_documents_edited_afterwards (tests.test_pipeline.Pipeline.test_rollback_leaves_documents_edited_afterwards) ... ok
 test_rollback_restores_and_removes_unused_new_objects (tests.test_pipeline.Pipeline.test_rollback_restores_and_removes_unused_new_objects) ... ok
 test_run_files_documents_and_remembers_them (tests.test_pipeline.Pipeline.test_run_files_documents_and_remembers_them) ... ok
+test_scheduled_run_outside_the_window_does_not_wake_the_jetson (tests.test_pipeline.Pipeline.test_scheduled_run_outside_the_window_does_not_wake_the_jetson) ... ok
+test_scheduled_run_stops_before_the_window_closes (tests.test_pipeline.Pipeline.test_scheduled_run_stops_before_the_window_closes) ... ok
 test_unreachable_jetson_is_temporary (tests.test_pipeline.Pipeline.test_unreachable_jetson_is_temporary) ... ok
 test_unusable_answers_leave_the_document_untouched (tests.test_pipeline.Pipeline.test_unusable_answers_leave_the_document_untouched) ... ok
 
 ----------------------------------------------------------------------
-Ran 64 tests in 40.546s
+Ran 74 tests in 46.958s
 
 OK

@@ -38,7 +38,8 @@
   "zuordnung_neuer_objekte": 6,
   "berechtigungen_user_ids": [],
 
-  "uhrzeit": "08:30",
+  "uhrzeit": "02:05",
+  "zeitfenster": "01:55-04:15",
   "warte_auf_dienst": "paperless-daily.service",
   "zeitbudget_minuten": 60,
   "max_dokumente": 200,

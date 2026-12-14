@@ -1,7 +1,8 @@
 # Paperless-KI 7.0
 
-Jeden Morgen, nachdem Paperless auf dem Raspberry die neuen Dokumente importiert und klassifiziert hat,
-ordnet das Modell auf dem Jetson den Posteingang so ein, wie du es sonst von Hand machen würdest:
+Jede Nacht im Paperless-Fenster des Jetson (01:55–04:15), nachdem Paperless auf dem Raspberry die neuen
+Dokumente importiert und klassifiziert hat, ordnet das Modell auf dem Jetson den Posteingang so ein, wie du es
+sonst von Hand machen würdest:
 
 - **Korrespondent**: wer das Dokument ausgestellt hat (vorhandener Eintrag oder neu angelegt)
 - **Dokumenttyp**: vorhandener Typ, nur wenn keiner passt ein neuer
@@ -11,6 +12,23 @@ ordnet das Modell auf dem Jetson den Posteingang so ein, wie du es sonst von Han
 
 Sichere Fälle verlassen den Posteingang. Unsichere bekommen `GPT-Unklar` und bleiben drin, damit du sie
 dir ansiehst. Jeder Lauf schreibt ein Journal und kann mit einem Befehl zurückgenommen werden.
+
+## Neu in 7.0.3
+
+- **Behoben: Der tägliche Lauf wurde nie aktiviert.** Der Installer hat das Einschalten des Zeitplans nicht
+  geprüft. Brach die Einrichtung vorher ab oder schlug `systemctl` fehl, blieb der Zeitplan still aus.
+  Jetzt richtet auch das Update den Zeitplan ein, prüft ihn und meldet laut, wenn er nicht aktiv ist.
+  Bei der Ersteinrichtung kommt der Zeitplan vor den langen Tests. Fehlt Linger, bietet der Installer an,
+  es einzuschalten.
+- **Nachtfenster statt 08:30:** Auf dem Jetson gehört die GPU tagsüber dem Sprachassistenten (Ollama ist dann
+  aus). Für Paperless ist 01:55–04:15 reserviert. Der Lauf startet jetzt darin, standardmäßig zur Uhrzeit
+  deines alten 6.x-Tagesplans. Vom Zeitplan gestartete Läufe außerhalb des Fensters, z. B. nachgeholt nach
+  einem Neustart, wecken den Jetson nicht. 10 Minuten vor Fensterende beginnt kein neues Dokument mehr.
+- **Jetson-Helfer 3:** Er stellt Ollama so wieder her, wie er es vorgefunden hat. War Ollama aus, bleibt es
+  danach aus. Endet die Verbindung des Pi, hört er sofort auf zu warten und gibt die Sperren frei.
+- Den heutigen Paperless-Import stößt die KI jetzt mit genau der Befehlszeile an, die deine vorhandene
+  sudo-Regel erlaubt.
+- `status` zeigt, ob der Zeitplan aktiv ist, wann er zuletzt lief, Linger und den Abbruchgrund der letzten Läufe.
 
 ## Neu in 7.0.2
 
@@ -140,7 +158,7 @@ Posteingang gelassen hat, nimmt 7.0 beim ersten Lauf mit.
 weckt den Jetson und hält ihn während des Laufs wach; danach wird das Modell entladen, damit er wieder in den
 Standby gehen kann. Ein leerer Posteingang weckt den Jetson nicht.
 
-**Reihenfolge am Morgen**: Ist `warte_auf_dienst` gesetzt (der Installer trägt `paperless-daily.service` ein,
+**Reihenfolge in der Nacht**: Ist `warte_auf_dienst` gesetzt (der Installer trägt `paperless-daily.service` ein,
 wenn es ihn gibt), wartet die KI auf den heutigen Import und startet ihn notfalls selbst – wie der bisherige
 Tagesplan.
 
@@ -166,10 +184,11 @@ So liest du den Bericht:
 
 ## Tagsüber und der Sprachassistent
 
-Der tägliche Lauf gehört in die Zeit, in der der Sprachassistent ruht, also nachts oder am frühen Morgen
-(`uhrzeit` in der Konfiguration, danach `install.py`). Läuft der Assistent trotzdem gerade, wartet der Helfer
-und gibt notfalls auf, statt ihn zu verdrängen. `pruefen`, `lauf` und `doktor` von Hand tagsüber sind harmlos,
-melden aber wahrscheinlich „Jetson besetzt“.
+Tagsüber hat der Sprachassistent die GPU, und Ollama ist aus. Für Paperless reserviert der Jetson nachts
+**01:55–04:15** (`zeitfenster`), und der tägliche Lauf startet darin (`uhrzeit`). Wer `uhrzeit` ändert, führt
+danach `install.py` aus. Von Hand gestartete Befehle (`pruefen`, `lauf`, `doktor`) sind tagsüber harmlos: Der
+Helfer wartet bis zu 10 Minuten auf freien Speicher und meldet dann „Jetson besetzt“, ohne etwas anzufassen.
+Sinnvoll testen lässt sich also nur im Nachtfenster.
 
 ## Konfiguration (`~/paperless-ki/config.json`)
 
@@ -187,7 +206,8 @@ Nur abweichende Werte müssen drinstehen; alle Möglichkeiten zeigt `config.beis
 | `mindest_sicherheit` | `mittel` (Standard) oder `hoch` für vorsichtigeres Ablegen. |
 | `seitenbild` | erste Seite als Bild mitschicken. Standard aus; `doktor` testet, ob der Jetson es schafft, und der Installer bietet es dann an. Braucht `pdftoppm` (`poppler-utils`), sonst das Vorschaubild über Pillow. |
 | `modell`, `num_ctx` | Standard `qwen3.5:4b-q4_K_M` mit 8192 Token Kontext. |
-| `uhrzeit` | täglicher Start; nach Änderung `install.py` erneut ausführen. |
+| `uhrzeit` | täglicher Start, muss im `zeitfenster` liegen; nach Änderung `install.py` erneut ausführen. |
+| `zeitfenster` | Paperless-Fenster des Jetson, Standard `01:55-04:15`; leer = kein Fensterzwang. |
 | `zeitbudget_minuten` | höchstens so lange je Lauf, der Rest folgt am nächsten Tag. |
 | `ssh_tunnel.aktiv` | `false`, wenn Ollama auf dem Jetson direkt im Netz erreichbar sein soll (dann `ollama_url`). |
 | `wol.mac` | nur ohne WoL-Steuerung: MAC des Jetson für ein eigenes Magic Packet. |

@@ -7,7 +7,7 @@ import re
 import subprocess
 import time
 
-from . import VERSION, config, dates, decide, jetson, names, paperless, prompt, render, report, state, write
+from . import VERSION, config, dates, decide, jetson, names, paperless, prompt, render, report, state, window, write
 
 def runs_dir():
     return config.HOME / 'laeufe'
@@ -148,12 +148,17 @@ def wait_for_unit(unit, minutes=45):
         if not running and not started:
             # Wie der bisherige Tagesplan: heutigen Import nachholen (vorhandene sudo-Freigabe).
             print(f'{unit} lief heute noch nicht; starte ihn jetzt.', flush=True)
-            cmd = ['systemctl', '--user', '--no-block', 'start', unit] if scope == 'user' else \
-                ['sudo', '-n', '/usr/bin/systemctl', '--no-block', 'start', unit]
+            # Genau die Befehlszeile der vorhandenen sudo-Regel (ohne Zusatzschalter); 'start' wartet bei
+            # einem oneshot-Dienst bis zum Ende, deshalb im Hintergrund und den Zustand weiter abfragen.
+            cmd = ['systemctl', '--user', 'start', unit] if scope == 'user' else \
+                ['sudo', '-n', '/usr/bin/systemctl', 'start', unit]
             started = True
-            if subprocess.run(cmd, capture_output=True).returncode != 0:
+            starter = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            time.sleep(3)
+            if starter.poll() not in (None, 0):
                 print(f'{unit} konnte nicht gestartet werden; Lauf beginnt trotzdem.', flush=True)
                 return
+            continue
         elif running and not told:
             print(f'{unit} läuft noch; warte auf den Abschluss ...', flush=True)
             told = True
@@ -298,6 +303,9 @@ class Run:
                    'abgelegt': 0, 'pruefen': 0, 'unveraendert': 0, 'uebersprungen': 0, 'fehler': 0}
         rows = []
         started = time.monotonic()
+        # Vom Zeitplan gestartet: 10 Minuten vor Ende des Paperless-Fensters kein neues Dokument mehr beginnen.
+        close = window.end(cfg['zeitfenster']) if os.environ.get('PAPERLESS_KI_ZEITPLAN') == '1' else None
+        stop_at = close - dt.timedelta(minutes=10) if close else None
         mode = 'SCHREIBT nach Paperless' if self.apply else 'Vorschau, schreibt nichts'
         print(f'Paperless-KI {VERSION}: {len(docs)} Dokument(e), Modell {cfg["modell"]}; {mode}.', flush=True)
         try:
@@ -306,6 +314,10 @@ class Run:
                     summary['selbsttest'] = 'fehlgeschlagen'
                     summary['selbsttest'] = self.selftest(llm, cats)
                 for doc in docs:
+                    if stop_at and dt.datetime.now() >= stop_at:
+                        print('Das Paperless-Zeitfenster endet gleich; der Rest folgt im nächsten Fenster.', flush=True)
+                        summary['zeitfenster_ende'] = True
+                        break
                     if time.monotonic() - started > cfg['zeitbudget_minuten'] * 60:
                         print('Zeitbudget erreicht; der Rest folgt beim nächsten Lauf.', flush=True)
                         summary['zeitbudget_erreicht'] = True
@@ -341,6 +353,9 @@ class Run:
                             st.mark(doc, 'fehler', VERSION, message)
                         if isinstance(exc, ValueError) and 'Nachkontrolle' in str(exc):
                             raise
+        except BaseException as exc:
+            summary['abbruch'] = f'{type(exc).__name__}: {exc}'[:500]
+            raise
         finally:
             st.close()
             summary['minuten'] = round((time.monotonic() - started) / 60, 1)

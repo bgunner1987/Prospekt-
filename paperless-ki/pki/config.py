@@ -9,6 +9,7 @@ HOME = Path(__file__).resolve().parent.parent
 CONFIG_PATH = HOME / 'config.json'
 
 SICHERHEIT = ('niedrig', 'mittel', 'hoch')
+CLOCK = r'(?:[01]?\d|2[0-3]):[0-5]\d'
 
 DEFAULTS = {
     # Paperless auf dem Raspberry
@@ -59,7 +60,10 @@ DEFAULTS = {
     'zuordnung_neuer_objekte': 6,  # Paperless matching_algorithm: 6 = Automatisch
     'berechtigungen_user_ids': [],
     # Lauf
-    'uhrzeit': '08:30',  # taeglicher Start (wird vom Installer in den Zeitplan geschrieben)
+    'uhrzeit': '02:05',  # taeglicher Start (wird vom Installer in den Zeitplan geschrieben)
+    # Paperless-Fenster auf dem Jetson: nur dann gibt der Sprachassistent die GPU frei (Angebotsfinder: 01:55-04:15).
+    # Zeitplan-Laeufe starten nur darin und beginnen 10 Minuten vor dem Ende kein neues Dokument mehr.
+    'zeitfenster': '01:55-04:15',
     'zeitbudget_minuten': 60,
     'max_dokumente': 200,
     'beispiele': 4,
@@ -123,8 +127,11 @@ def validate(cfg):
                   'max_dokumente', 'beispiele', 'max_versuche', 'bild_max_px', 'timeout_sekunden',
                   'bereit_warten_sekunden'):
         need(type(cfg[field]) is int and cfg[field] >= 0, f'{field} muss eine ganze Zahl >= 0 sein.')
-    need(isinstance(cfg['uhrzeit'], str) and re.fullmatch(r'([01]?\d|2[0-3]):[0-5]\d', cfg['uhrzeit']),
-         'uhrzeit im Format HH:MM, z.B. 08:30.')
+    need(isinstance(cfg['uhrzeit'], str) and re.fullmatch(CLOCK, cfg['uhrzeit']),
+         'uhrzeit im Format HH:MM, z.B. 02:05.')
+    need(cfg['zeitfenster'] == '' or (isinstance(cfg['zeitfenster'], str)
+                                      and re.fullmatch(CLOCK + '-' + CLOCK, cfg['zeitfenster'])),
+         'zeitfenster im Format HH:MM-HH:MM, z.B. 01:55-04:15, oder leer.')
     ids = cfg['berechtigungen_user_ids']
     need(isinstance(ids, list) and all(type(i) is int and i > 0 for i in ids),
          'berechtigungen_user_ids muss eine Liste von Benutzer-IDs sein.')

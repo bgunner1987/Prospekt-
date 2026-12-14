@@ -11,6 +11,7 @@
 import argparse
 import contextlib
 import fcntl
+import getpass
 import json
 import os
 from pathlib import Path
@@ -18,7 +19,7 @@ import subprocess
 import sys
 import time
 
-from pki import VERSION, config, jetson, paperless, render, run, write
+from pki import VERSION, config, jetson, paperless, render, run, window, write
 
 OLD_LOCK = Path.home() / 'paperless-lokal-v4.1/v6/prozess.lock'
 
@@ -74,8 +75,18 @@ def ids_arg(value):
     return ids
 
 
+def scheduled():
+    """Vom Zeitplan gestartet (die Service-Unit setzt PAPERLESS_KI_ZEITPLAN=1), nicht von Hand."""
+    return os.environ.get('PAPERLESS_KI_ZEITPLAN') == '1'
+
+
 def cmd_process(cfg, args, argv):
     apply = args.befehl == 'lauf'
+    if scheduled() and not window.inside(cfg['zeitfenster']):
+        # z.B. nachgeholter Lauf nach einem Neustart am Tag: Jetson gehoert dann dem Sprachassistenten.
+        print(f'Außerhalb des Paperless-Zeitfensters {cfg["zeitfenster"]}; der Jetson wird nicht geweckt. '
+              'Die Dokumente kommen im nächsten Fenster dran.', flush=True)
+        return 0
     if apply and cfg['warte_auf_dienst'] and not args.ids:
         run.wait_for_unit(cfg['warte_auf_dienst'])
     with exclusive():
@@ -169,15 +180,29 @@ def cmd_status(cfg):
         st = state.State(db)
         print('Bisher bearbeitet: ' + (', '.join(f'{k}: {v}' for k, v in sorted(st.counts().items())) or '-'))
         st.close()
-    for folder in sorted(run.runs_dir().glob('*'))[-5:]:
-        data = folder / 'bericht.json'
-        if data.exists():
-            s = json.loads(data.read_text(encoding='utf-8'))['zusammenfassung']
-            print(f'  {folder.name}: {s.get("abgelegt", 0)} abgelegt, {s.get("pruefen", 0)} zur Prüfung, '
-                  f'{s.get("fehler", 0)} Fehler, {s.get("minuten", "?")} min')
-    timer = subprocess.run(['systemctl', '--user', 'list-timers', '--all', '--no-pager', 'paperless-ki.timer'],
-                           capture_output=True, text=True)
-    print(timer.stdout.strip() or 'Zeitplan: nicht eingerichtet.')
+    runs = [f for f in sorted(run.runs_dir().glob('*')) if (f / 'bericht.json').exists()][-5:]
+    print('Letzte Läufe:' if runs else 'Letzte Läufe: noch keiner.')
+    for folder in runs:
+        s = json.loads((folder / 'bericht.json').read_text(encoding='utf-8'))['zusammenfassung']
+        print(f'  {folder.name}: {s.get("abgelegt", 0)} abgelegt, {s.get("pruefen", 0)} zur Prüfung, '
+              f'{s.get("fehler", 0)} Fehler, {s.get("minuten", "?")} min'
+              + (f' – ABBRUCH: {s["abbruch"]}' if s.get('abbruch') else ''))
+
+    def ask(*command):
+        try:
+            return subprocess.run(command, capture_output=True, text=True, timeout=20).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return '?'
+    enabled = ask('systemctl', '--user', 'is-enabled', 'paperless-ki.timer') or 'nicht eingerichtet'
+    print(f'Zeitplan paperless-ki.timer: {enabled}, Startzeit {cfg["uhrzeit"]}, Fenster {cfg["zeitfenster"] or "-"}')
+    print(ask('systemctl', '--user', 'list-timers', '--all', '--no-pager', 'paperless-ki.timer', 'paperless-ki-v6.timer'))
+    last = ask('systemctl', '--user', 'show', 'paperless-ki.service', '--property=Result,ExecMainStatus,ExecMainExitTimestamp')
+    print('Letzter Zeitplan-Lauf: ' + ' '.join(last.split()))
+    if 'Linger=yes' not in ask('loginctl', 'show-user', getpass.getuser(), '--property=Linger'):
+        print('!! Linger ist aus: Der Zeitplan läuft nur, solange du angemeldet bist. '
+              'Einschalten: sudo loginctl enable-linger ' + getpass.getuser())
+    if enabled != 'enabled':
+        print('!! Der tägliche Lauf ist nicht aktiv. Einschalten: python3 -B -u ~/paperless-ki/install.py')
     return 0
 
 

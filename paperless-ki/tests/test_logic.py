@@ -109,6 +109,19 @@ class BudgetTests(unittest.TestCase):
         self.assertLess(prompt.tokens_estimate('Rechnungsbetrag ' * 10), 60)
 
 
+class WindowTests(unittest.TestCase):
+    def test_night_window(self):
+        from pki import window
+        at = lambda h, m: dt.datetime(2026, 12, 14, h, m)
+        self.assertTrue(window.inside('01:55-04:15', at(2, 5)))
+        self.assertFalse(window.inside('01:55-04:15', at(8, 30)))
+        self.assertFalse(window.inside('01:55-04:15', at(4, 15)))
+        self.assertTrue(window.inside('23:00-02:00', at(0, 30)))
+        self.assertEqual(window.end('01:55-04:15', at(2, 5)), at(4, 15))
+        self.assertIsNone(window.end('01:55-04:15', at(9, 0)))
+        self.assertTrue(window.inside('', at(9, 0)))
+
+
 class DateTests(unittest.TestCase):
     def test_german_formats(self):
         text = 'Datum 15.03.2024, am 3.4.24, 2024-01-05, den 7. März 2024 und 8. MÄRZ 2024, 31.02.2024'

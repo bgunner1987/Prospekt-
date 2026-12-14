@@ -10,13 +10,15 @@ Ablauf:
   3. Ollama mit den Speichergrenzen der 6.x-Produktion neu starten (Drop-in nur unter /run),
   4. 'BEREIT' melden und warten, bis der Pi die Verbindung schliesst; faellt der freie Speicher dabei
      unter die Notgrenze, wird Ollama sofort angehalten (Schutz fuer Sprachassistent und System),
-  5. alles wiederherstellen: Modell entladen, Drop-in entfernen, Ollama neu starten, Schutzdienst starten.
+  5. alles wiederherstellen wie vorgefunden: Modell entladen, Drop-in entfernen, Ollama neu starten
+     (oder wieder anhalten, wenn es vorher aus war), Schutzdienst wieder starten.
 Ein Neustart des Jetson stellt den Normalzustand ebenfalls her, weil das Drop-in unter /run liegt.
 """
 import fcntl
 import json
 import os
 from pathlib import Path
+import select
 import signal
 import subprocess
 import sys
@@ -24,7 +26,7 @@ import threading
 import time
 import urllib.request
 
-VERSION = 2
+VERSION = 3
 
 TEST = os.environ.get('SUDO_USER') is None and os.environ.get('PAPERLESS_KI_SITZUNG_TEST') == '1'
 ROOT = Path(os.environ['PAPERLESS_KI_SITZUNG_ROOT']) if TEST else Path('/')
@@ -111,6 +113,16 @@ def loaded_models():
         return []  # Ollama gerade nicht erreichbar: es haelt dann auch kein Modell
 
 
+def pi_gone(seconds):
+    """Wartet bis zu 'seconds'; True, wenn der Pi die Verbindung inzwischen beendet hat."""
+    try:
+        ready, _, _ = select.select([sys.stdin], [], [], seconds)
+        return bool(ready) and os.read(sys.stdin.fileno(), 4096) == b''
+    except (OSError, ValueError):
+        time.sleep(seconds)
+        return False
+
+
 def wait_until_free(need):
     """Erst anfangen, wenn niemand Ollama nutzt und genug Speicher frei ist. Gibt den Hinderungsgrund zurueck."""
     deadline = time.monotonic() + FREE_WAIT
@@ -129,7 +141,8 @@ def wait_until_free(need):
         if time.monotonic() >= told:
             say('WARTE ' + reason)
             told = time.monotonic() + 60
-        time.sleep(max(0.2, min(10, deadline - time.monotonic())))
+        if pi_gone(max(0.2, min(10, deadline - time.monotonic()))):
+            return 'Pi hat die Verbindung beendet'
 
 
 def watchdog(limit, state):
@@ -188,6 +201,7 @@ def main():
         say('BESETZT ' + busy)
         return 75
     guard_was_active = active(GUARD)
+    ollama_was_active = active('ollama.service')
     state = {'restored': False, 'notstopp': False}
 
     def restore():
@@ -197,7 +211,8 @@ def main():
         unload_all()
         DROPIN.unlink(missing_ok=True)
         systemctl('daemon-reload')
-        systemctl('restart', 'ollama.service')
+        # Zustand wie vorgefunden: lief Ollama vorher nicht (GPU beim Sprachassistenten), bleibt es aus.
+        systemctl('restart' if ollama_was_active else 'stop', 'ollama.service')
         if guard_was_active:
             systemctl('start', GUARD)
 
