@@ -298,7 +298,8 @@ class Pipeline(unittest.TestCase):
         self.assertIn('"korrespondent": "Max Muster"', out)
 
     def window_around_now(self, before, after):
-        now = dt.datetime.now()
+        from pki import window
+        now = window.now('Europe/Berlin')
         start, end = now + dt.timedelta(minutes=before), now + dt.timedelta(minutes=after)
         self.write_config(zeitfenster=f'{start:%H:%M}-{end:%H:%M}')
 

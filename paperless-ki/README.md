@@ -1,6 +1,6 @@
 # Paperless-KI 7.0
 
-Jede Nacht im Paperless-Fenster des Jetson (01:55–04:15), nachdem Paperless auf dem Raspberry die neuen
+Jede Nacht im Paperless-Fenster des Jetson (01:55–04:15 deutscher Zeit), nachdem Paperless auf dem Raspberry die neuen
 Dokumente importiert und klassifiziert hat, ordnet das Modell auf dem Jetson den Posteingang so ein, wie du es
 sonst von Hand machen würdest:
 
@@ -12,6 +12,18 @@ sonst von Hand machen würdest:
 
 Sichere Fälle verlassen den Posteingang. Unsichere bekommen `GPT-Unklar` und bleiben drin, damit du sie
 dir ansiehst. Jeder Lauf schreibt ein Journal und kann mit einem Befehl zurückgenommen werden.
+
+## Neu in 7.0.4
+
+- **Behoben: Zeitzone.** Der Raspberry läuft auf GMT, das Paperless-Fenster des Jetson ist deutsche Zeit. Der
+  Zeitplan stand dadurch auf 03:00 GMT, also 04:00 Uhr deutscher Zeit, und die Fensterprüfung rechnete ebenfalls
+  in GMT. Jetzt steht `Europe/Berlin` im Zeitplan wie beim alten 6.x-Plan, und alle Fensterprüfungen rechnen in
+  `zeitzone`. Auch die Umstellung auf Sommerzeit ist damit abgedeckt.
+- **Wecken ohne Warten auf KI-Dienste:** Bisher lief jeder Lauf über `wol_demand.py run`. Das wartet, bis
+  Ollama und der Schutzdienst laufen, und das ist tagsüber nie der Fall. Mein Helfer startet Ollama aber selbst.
+  Jetzt zählt nur noch, dass der Jetson per SSH antwortet. Schläft er, gehen Magic Packets der vorhandenen
+  WoL-Steuerung raus. Deren gemeinsame Aktivitätssperre verhindert weiterhin den Standby während des Laufs.
+- Das Update fragt nach dem Jetson-Helfer nur noch, wenn auf dem Jetson eine ältere Fassung läuft.
 
 ## Neu in 7.0.3
 
@@ -154,9 +166,10 @@ Bereits bearbeitete Dokumente werden nicht noch einmal angefasst. Dokumente, bei
 Fehler auftrat, werden bis zu dreimal erneut versucht. Dokumente, die die 6.x-Fassung mit `GPT-Unklar` im
 Posteingang gelassen hat, nimmt 7.0 beim ersten Lauf mit.
 
-**Wake-on-LAN**: Die vorhandene Steuerung `~/jetson-wol/wol_demand.py` (0.4) wird automatisch genutzt. Sie
-weckt den Jetson und hält ihn während des Laufs wach; danach wird das Modell entladen, damit er wieder in den
-Standby gehen kann. Ein leerer Posteingang weckt den Jetson nicht.
+**Wake-on-LAN**: Antwortet der Jetson nicht per SSH, schickt die KI Magic Packets über die vorhandene
+WoL-Steuerung `~/jetson-wol` (0.4). Während des Laufs hält sie deren Aktivitätssperre, damit der Jetson nicht in
+den Standby geht. Danach wird das Modell entladen, und der Standby ist wieder erlaubt. Ein leerer Posteingang
+weckt den Jetson nicht.
 
 **Reihenfolge in der Nacht**: Ist `warte_auf_dienst` gesetzt (der Installer trägt `paperless-daily.service` ein,
 wenn es ihn gibt), wartet die KI auf den heutigen Import und startet ihn notfalls selbst – wie der bisherige
@@ -208,6 +221,7 @@ Nur abweichende Werte müssen drinstehen; alle Möglichkeiten zeigt `config.beis
 | `modell`, `num_ctx` | Standard `qwen3.5:4b-q4_K_M` mit 8192 Token Kontext. |
 | `uhrzeit` | täglicher Start, muss im `zeitfenster` liegen; nach Änderung `install.py` erneut ausführen. |
 | `zeitfenster` | Paperless-Fenster des Jetson, Standard `01:55-04:15`; leer = kein Fensterzwang. |
+| `zeitzone` | Zeitzone für `uhrzeit` und `zeitfenster`, Standard `Europe/Berlin` (der Raspberry selbst läuft auf GMT). |
 | `zeitbudget_minuten` | höchstens so lange je Lauf, der Rest folgt am nächsten Tag. |
 | `ssh_tunnel.aktiv` | `false`, wenn Ollama auf dem Jetson direkt im Netz erreichbar sein soll (dann `ollama_url`). |
 | `wol.mac` | nur ohne WoL-Steuerung: MAC des Jetson für ein eigenes Magic Packet. |

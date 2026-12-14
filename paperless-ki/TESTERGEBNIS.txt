@@ -1,6 +1,7 @@
-Paperless-KI 7.0.3 – Testlauf 2026-12-14 06:15
-Simuliert: Paperless-API, Ollama, systemctl, ssh, /proc/meminfo. Echt: HTTP, SQLite, Schreib-/Rücknahmeweg, pdftoppm, Installer.
+Paperless-KI 7.0.4 – Testlauf 2026-12-14 06:43 (Testrechner auf UTC wie der Raspberry)
+Simuliert: Paperless-API, Ollama, systemctl, ssh, /proc/meminfo, WoL-Steuerung. Echt: HTTP, SQLite, Schreib-/Rücknahmeweg, pdftoppm, Installer, Zeitzonen.
 Token-Budget zusätzlich mit dem echten qwen3.5-Tokenizer nachgemessen (Rechnung 5803, Kontoauszug 5875 von 8192 Token).
+Zeitplan-Ausdruck mit systemd-analyze geprüft: *-*-* 03:00:00 Europe/Berlin = 02:00 UTC.
 
 test_fresh_install_takes_over_old_access_and_writes_schedule (tests.test_install.InstallTests.test_fresh_install_takes_over_old_access_and_writes_schedule) ... ok
 test_update_keeps_config_state_and_backs_up_program (tests.test_install.InstallTests.test_update_keeps_config_state_and_backs_up_program) ... ok
@@ -42,6 +43,7 @@ test_typical_letter_is_filed_completely (tests.test_logic.PlanTests.test_typical
 test_generic_titles (tests.test_logic.TitleAndNameRules.test_generic_titles) ... ok
 test_recipient_is_not_a_correspondent (tests.test_logic.TitleAndNameRules.test_recipient_is_not_a_correspondent) ... ok
 test_night_window (tests.test_logic.WindowTests.test_night_window) ... ok
+test_window_is_german_time_although_the_pi_runs_on_gmt (tests.test_logic.WindowTests.test_window_is_german_time_although_the_pi_runs_on_gmt) ... ok
 test_abort_reason_is_kept_in_the_report_and_status (tests.test_pipeline.LegacyDatePipeline.test_abort_reason_is_kept_in_the_report_and_status) ... ok
 test_doctor_checks_paperless_model_and_page_image (tests.test_pipeline.LegacyDatePipeline.test_doctor_checks_paperless_model_and_page_image) ... ok
 test_document_edited_during_analysis_is_not_touched (tests.test_pipeline.LegacyDatePipeline.test_document_edited_during_analysis_is_not_touched) ... ok
@@ -76,8 +78,14 @@ test_scheduled_run_outside_the_window_does_not_wake_the_jetson (tests.test_pipel
 test_scheduled_run_stops_before_the_window_closes (tests.test_pipeline.Pipeline.test_scheduled_run_stops_before_the_window_closes) ... ok
 test_unreachable_jetson_is_temporary (tests.test_pipeline.Pipeline.test_unreachable_jetson_is_temporary) ... ok
 test_unusable_answers_leave_the_document_untouched (tests.test_pipeline.Pipeline.test_unusable_answers_leave_the_document_untouched) ... ok
+test_awake_jetson_is_not_woken_but_kept_from_standby (tests.test_wake.WakeTests.test_awake_jetson_is_not_woken_but_kept_from_standby) ... ok
+test_real_wol_demand_module_is_loaded_without_running_it (tests.test_wake.WakeTests.test_real_wol_demand_module_is_loaded_without_running_it) ... ok
+test_sleeping_jetson_is_woken_until_it_answers (tests.test_wake.WakeTests.test_sleeping_jetson_is_woken_until_it_answers) ... Jetson schläft; wecke ihn per Wake-on-LAN ...
+Jetson ist wach.
+ok
+test_unreachable_without_wol_is_a_temporary_problem (tests.test_wake.WakeTests.test_unreachable_without_wol_is_a_temporary_problem) ... ok
 
 ----------------------------------------------------------------------
-Ran 74 tests in 46.958s
+Ran 79 tests in 42.690s
 
 OK

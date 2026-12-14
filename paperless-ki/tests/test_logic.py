@@ -121,6 +121,18 @@ class WindowTests(unittest.TestCase):
         self.assertIsNone(window.end('01:55-04:15', at(9, 0)))
         self.assertTrue(window.inside('', at(9, 0)))
 
+    def test_window_is_german_time_although_the_pi_runs_on_gmt(self):
+        from pki import window
+        utc = lambda h, m: dt.datetime(2026, 12, 15, h, m, tzinfo=dt.timezone.utc)
+        self.assertTrue(window.inside('01:55-04:15', utc(2, 0)))    # 03:00 deutscher Zeit
+        self.assertFalse(window.inside('01:55-04:15', utc(3, 30)))  # 04:30 deutscher Zeit
+        self.assertTrue(window.inside('01:55-04:15', utc(1, 30)))   # 02:30 deutscher Zeit
+        summer = dt.datetime(2026, 7, 1, 1, 0, tzinfo=dt.timezone.utc)  # 03:00 Sommerzeit
+        self.assertTrue(window.inside('01:55-04:15', summer))
+        close = window.end('01:55-04:15', utc(2, 0))
+        self.assertEqual((close.hour, close.minute), (4, 15))
+        self.assertEqual(close.astimezone(dt.timezone.utc).hour, 3)
+
 
 class DateTests(unittest.TestCase):
     def test_german_formats(self):

@@ -64,6 +64,7 @@ DEFAULTS = {
     # Paperless-Fenster auf dem Jetson: nur dann gibt der Sprachassistent die GPU frei (Angebotsfinder: 01:55-04:15).
     # Zeitplan-Laeufe starten nur darin und beginnen 10 Minuten vor dem Ende kein neues Dokument mehr.
     'zeitfenster': '01:55-04:15',
+    'zeitzone': 'Europe/Berlin',  # fuer uhrzeit und zeitfenster; der Raspberry selbst laeuft auf GMT
     'zeitbudget_minuten': 60,
     'max_dokumente': 200,
     'beispiele': 4,
@@ -132,6 +133,11 @@ def validate(cfg):
     need(cfg['zeitfenster'] == '' or (isinstance(cfg['zeitfenster'], str)
                                       and re.fullmatch(CLOCK + '-' + CLOCK, cfg['zeitfenster'])),
          'zeitfenster im Format HH:MM-HH:MM, z.B. 01:55-04:15, oder leer.')
+    try:
+        from zoneinfo import ZoneInfo
+        ZoneInfo(cfg['zeitzone'])
+    except Exception:
+        raise ConfigError(f'zeitzone unbekannt: {cfg["zeitzone"]!r} (z.B. Europe/Berlin).') from None
     ids = cfg['berechtigungen_user_ids']
     need(isinstance(ids, list) and all(type(i) is int and i > 0 for i in ids),
          'berechtigungen_user_ids muss eine Liste von Benutzer-IDs sein.')

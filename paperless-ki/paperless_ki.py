@@ -19,7 +19,7 @@ import subprocess
 import sys
 import time
 
-from pki import VERSION, config, jetson, paperless, render, run, window, write
+from pki import VERSION, config, jetson, paperless, render, run, wake, window, write
 
 OLD_LOCK = Path.home() / 'paperless-lokal-v4.1/v6/prozess.lock'
 
@@ -44,27 +44,6 @@ def exclusive():
         yield
 
 
-def wol_wrapper(cfg):
-    """Vorhandene Jetson-WoL-Steuerung: weckt den Jetson und haelt ihn waehrend des Laufs wach."""
-    if os.environ.get('PAPERLESS_KI_WOL') == '1':
-        return None
-    path = config.home_path(cfg['wol'].get('wrapper') or '')
-    if path.is_file() and path.with_name('wol_config.json').is_file():
-        return path
-    return None
-
-
-def via_wol(cfg, argv):
-    wrapper = wol_wrapper(cfg)
-    if not wrapper:
-        return
-    print('Wecke den Jetson über die WoL-Steuerung ...', flush=True)
-    os.environ['PAPERLESS_KI_WOL'] = '1'
-    script = str(Path(__file__).resolve())
-    os.execv(sys.executable, [sys.executable, '-B', '-u', str(wrapper), 'run', '--',
-                              sys.executable, '-B', '-u', script, *argv])
-
-
 def ids_arg(value):
     try:
         ids = [int(v) for v in value.split(',') if v.strip()]
@@ -80,24 +59,20 @@ def scheduled():
     return os.environ.get('PAPERLESS_KI_ZEITPLAN') == '1'
 
 
-def cmd_process(cfg, args, argv):
+def cmd_process(cfg, args):
     apply = args.befehl == 'lauf'
-    if scheduled() and not window.inside(cfg['zeitfenster']):
+    if scheduled() and not window.inside(cfg['zeitfenster'], tz=cfg['zeitzone']):
         # z.B. nachgeholter Lauf nach einem Neustart am Tag: Jetson gehoert dann dem Sprachassistenten.
-        print(f'Außerhalb des Paperless-Zeitfensters {cfg["zeitfenster"]}; der Jetson wird nicht geweckt. '
-              'Die Dokumente kommen im nächsten Fenster dran.', flush=True)
+        print(f'Außerhalb des Paperless-Zeitfensters {cfg["zeitfenster"]} ({cfg["zeitzone"]}); der Jetson wird '
+              'nicht geweckt. Die Dokumente kommen im nächsten Fenster dran.', flush=True)
         return 0
     if apply and cfg['warte_auf_dienst'] and not args.ids:
         run.wait_for_unit(cfg['warte_auf_dienst'])
     with exclusive():
-        if not args.ids and os.environ.get('PAPERLESS_KI_WOL') != '1':
-            # Leerer Posteingang weckt den Jetson nicht.
-            if not run.pending(cfg, again=args.erneut):
-                print('Keine neuen Dokumente im Posteingang.', flush=True)
-                return 0
-    if wol_wrapper(cfg):
-        via_wol(cfg, argv)
-    with exclusive():
+        # Leerer Posteingang weckt den Jetson nicht.
+        if not args.ids and not run.pending(cfg, again=args.erneut):
+            print('Keine neuen Dokumente im Posteingang.', flush=True)
+            return 0
         return run.Run(cfg, apply, ids=args.ids, limit=args.limit, again=args.erneut).execute()
 
 
@@ -228,10 +203,16 @@ def cmd_doctor(cfg):
     import shutil
     print(f'[{"ok" if shutil.which("pdftoppm") else "--"}] pdftoppm für Seitenbilder '
           f'({"vorhanden" if shutil.which("pdftoppm") else "fehlt: sudo apt install poppler-utils"})')
-    wrapper = wol_wrapper(cfg)
-    print(f'[ok] WoL-Steuerung: {wrapper}' if wrapper else '[--] Keine WoL-Steuerung gefunden (Jetson muss wach sein).')
+    control = wake.wol_control(cfg)
+    print('[ok] WoL-Steuerung gefunden (Magic Packet, Standby-Sperre)' if control else
+          '[--] Keine WoL-Steuerung gefunden (Jetson muss wach sein).')
+    host, port = wake.target(cfg)
+    print(f'[{"ok" if wake.reachable(host, port) else "--"}] Jetson {host}:{port} '
+          f'{"erreichbar" if wake.reachable(host, port) else "schläft oder ist aus (wird geweckt)"}')
+    print(f'[{"ok" if window.inside(cfg["zeitfenster"], tz=cfg["zeitzone"]) else "--"}] '
+          f'Paperless-Fenster {cfg["zeitfenster"]} ({cfg["zeitzone"]}), jetzt {window.now(cfg["zeitzone"]):%H:%M}')
     try:
-        with run.model(cfg) as llm:
+        with wake.awake(cfg, control), run.model(cfg) as llm:
             print(f'[ok] Ollama erreichbar, Modell {cfg["modell"]} vorhanden')
             answer, stats, _ = llm.chat('Antworte nur im JSON-Schema.', 'Setze ok auf true.',
                                         {'type': 'object', 'properties': {'ok': {'type': 'boolean'}},
@@ -252,7 +233,7 @@ def cmd_doctor(cfg):
                 result['bild_ok'] = False
                 print(f'[--] Seitenbild nicht möglich, es geht auch ohne: {str(exc)[:160]}')
             (config.HOME / 'doktor.json').write_text(json.dumps(result))
-    except (run.Temporary, jetson.JetsonError) as exc:
+    except (run.Temporary, jetson.JetsonError, wake.Unreachable) as exc:
         print(f'[!!] Jetson/Ollama: {exc}')
         ok = False
     print('Alles bereit.' if ok else 'Bitte die markierten Punkte prüfen.')
@@ -283,7 +264,7 @@ def main(argv=None):
     try:
         cfg = config.load()
         if args.befehl in ('pruefen', 'lauf'):
-            return cmd_process(cfg, args, argv)
+            return cmd_process(cfg, args)
         if args.befehl == 'rueckgaengig':
             return cmd_rollback(cfg, args)
         if args.befehl == 'status':
@@ -291,9 +272,8 @@ def main(argv=None):
         if args.befehl == 'bericht':
             return cmd_report(args)
         if args.befehl == 'doktor':
-            via_wol(cfg, argv)
             return cmd_doctor(cfg)
-    except run.Temporary as exc:
+    except (run.Temporary, wake.Unreachable) as exc:
         print(f'Jetson gerade nicht verfügbar, später erneut: {exc}', flush=True)
         return 75
     except (paperless.PaperlessError, jetson.JetsonError, config.ConfigError, ValueError) as exc:

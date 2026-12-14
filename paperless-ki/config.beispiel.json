@@ -40,6 +40,7 @@
 
   "uhrzeit": "02:05",
   "zeitfenster": "01:55-04:15",
+  "zeitzone": "Europe/Berlin",
   "warte_auf_dienst": "paperless-daily.service",
   "zeitbudget_minuten": 60,
   "max_dokumente": 200,

@@ -65,7 +65,7 @@ class InstallTests(unittest.TestCase):
         self.assertIn('paperless_ki.py lauf', service)
         self.assertIn('RestartPreventExitStatus=1', service)
         timer = (self.home / '.config/systemd/user/paperless-ki.timer').read_text()
-        self.assertIn('OnCalendar=*-*-* 02:30:00', timer)          # Startzeit des alten 6.x-Tagesplans
+        self.assertIn('OnCalendar=*-*-* 02:30:00 Europe/Berlin', timer)  # alte 6.x-Zeit, deutsche Zeit
         self.assertEqual(cfg['uhrzeit'], '02:30')
         self.assertIn('Environment=PAPERLESS_KI_ZEITPLAN=1', service)
         # Ein nicht aktivierbarer Zeitplan wird laut gemeldet, nicht still uebergangen.
@@ -83,7 +83,7 @@ class InstallTests(unittest.TestCase):
         self.assertEqual((target / 'arbeitsstand.sqlite3').read_text(), 'stand')
         self.assertTrue(list(target.glob('.sicherung-*/pki/run.py')))
         self.assertIn('Nur aktualisiert', result.stdout)           # Jetson/Ollama nicht angefasst
-        self.assertIn('Täglichen Lauf um 02:30 Uhr aktivieren', result.stdout)  # Update richtet Zeitplan mit ein
+        self.assertIn('Täglichen Lauf um 02:30 Uhr (Europe/Berlin) aktivieren', result.stdout)  # Update richtet Zeitplan ein
 
     def test_update_moves_a_daytime_start_into_the_night_window(self):
         self.install()

@@ -1,13 +1,14 @@
 """Der Lauf: Posteingang lesen, je Dokument ein Modellaufruf, Plan pruefen, schreiben, berichten."""
 import contextlib
 import datetime as dt
+import json
 import os
 import random
 import re
 import subprocess
 import time
 
-from . import VERSION, config, dates, decide, jetson, names, paperless, prompt, render, report, state, window, write
+from . import VERSION, config, dates, decide, jetson, names, paperless, prompt, render, report, state, wake, window, write
 
 def runs_dir():
     return config.HOME / 'laeufe'
@@ -71,9 +72,12 @@ def _connect(cfg, stack):
         try:
             url = cfg['ollama_url']
             if tunnel_cfg.get('aktiv'):
-                url = attempt.enter_context(jetson.Tunnel(tunnel_cfg['ziel'], tunnel_cfg['schluessel'],
-                                                          tunnel_cfg.get('remote_port', 11434),
-                                                          session=tunnel_cfg.get('sitzung', False))).url
+                tunnel = attempt.enter_context(jetson.Tunnel(tunnel_cfg['ziel'], tunnel_cfg['schluessel'],
+                                                             tunnel_cfg.get('remote_port', 11434),
+                                                             session=tunnel_cfg.get('sitzung', False)))
+                url = tunnel.url
+                if tunnel.helper_version:  # fuer install.py: welche Helfer-Fassung laeuft auf dem Jetson
+                    (config.HOME / 'jetson.json').write_text(json.dumps({'helfer': tunnel.helper_version}))
             llm = jetson.Ollama(url, cfg['modell'], cfg['num_ctx'], cfg['denken'], cfg['temperatur'],
                                 cfg['timeout_sekunden'])
             llm.wait_ready(max(60, cfg['bereit_warten_sekunden']) if woken else cfg['bereit_warten_sekunden'])
@@ -304,17 +308,18 @@ class Run:
         rows = []
         started = time.monotonic()
         # Vom Zeitplan gestartet: 10 Minuten vor Ende des Paperless-Fensters kein neues Dokument mehr beginnen.
-        close = window.end(cfg['zeitfenster']) if os.environ.get('PAPERLESS_KI_ZEITPLAN') == '1' else None
+        close = (window.end(cfg['zeitfenster'], tz=cfg['zeitzone'])
+                 if os.environ.get('PAPERLESS_KI_ZEITPLAN') == '1' else None)
         stop_at = close - dt.timedelta(minutes=10) if close else None
         mode = 'SCHREIBT nach Paperless' if self.apply else 'Vorschau, schreibt nichts'
         print(f'Paperless-KI {VERSION}: {len(docs)} Dokument(e), Modell {cfg["modell"]}; {mode}.', flush=True)
         try:
-            with model(cfg) as llm:
+            with wake.awake(cfg), model(cfg) as llm:
                 if cfg['selbsttest']:
                     summary['selbsttest'] = 'fehlgeschlagen'
                     summary['selbsttest'] = self.selftest(llm, cats)
                 for doc in docs:
-                    if stop_at and dt.datetime.now() >= stop_at:
+                    if stop_at and window.now(cfg['zeitzone']) >= stop_at:
                         print('Das Paperless-Zeitfenster endet gleich; der Rest folgt im nächsten Fenster.', flush=True)
                         summary['zeitfenster_ende'] = True
                         break

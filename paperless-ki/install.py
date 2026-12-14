@@ -26,7 +26,8 @@ SOURCE = Path(__file__).resolve().parent
 TARGET = Path.home() / 'paperless-ki'
 PROGRAM = ['paperless_ki.py', 'install.py', 'README.md', 'config.beispiel.json', 'TESTERGEBNIS.txt', 'pki', 'jetson',
            'tests']
-KEEP = {'config.json', 'arbeitsstand.sqlite3', 'laeufe', 'jetson_tunnel_key', 'jetson_tunnel_key.pub', 'installation.json'}
+KEEP = {'config.json', 'arbeitsstand.sqlite3', 'laeufe', 'jetson_tunnel_key', 'jetson_tunnel_key.pub', 'installation.json',
+        'jetson.json'}
 OLD_CONFIG = Path.home() / 'paperless-lokal-v4.1' / 'paperless_config.json'
 UNIT_DIR = Path.home() / '.config' / 'systemd' / 'user'
 OLD_TIMER = 'paperless-ki-v6.timer'
@@ -162,10 +163,13 @@ def make_config(config, paperless):
 
 
 def wake_jetson(cfg, config):
-    wrapper = config.home_path(cfg.get('wol', {}).get('wrapper') or '~/jetson-wol/wol_demand.py')
-    if wrapper.is_file() and wrapper.with_name('wol_config.json').is_file():
-        say('Wecke den Jetson über die vorhandene WoL-Steuerung ...')
-        subprocess.run([sys.executable, '-B', '-u', str(wrapper), 'wake'])
+    """Nur wecken, wenn der Jetson per SSH nicht antwortet (keine Wartezeit auf KI-Dienste)."""
+    from pki import wake
+    try:
+        with wake.awake(config._merge(config.DEFAULTS, cfg)):
+            pass
+    except wake.Unreachable as exc:
+        say(str(exc))
 
 
 HELPER_PATH = '/usr/local/lib/paperless-ki/jetson_sitzung.py'
@@ -228,6 +232,8 @@ def setup_tunnel(cfg, config, jetson):
         return
     cfg.setdefault('ssh_tunnel', {}).update(tunnel, sitzung=session)
     config.save(cfg, TARGET / 'config.json')
+    if session:
+        record_helper()
     tunnel['sitzung'] = session
     if not test_tunnel(tunnel, jetson):
         say('Tunnel klappt noch nicht. Läuft Ollama auf dem Jetson (systemctl status ollama)?')
@@ -249,6 +255,7 @@ def write_units(cfg):
     UNIT_DIR.mkdir(parents=True, exist_ok=True)
     when = cfg.get('uhrzeit') or '02:05'
     hour, minute = (int(x) for x in when.split(':'))
+    zone = cfg.get('zeitzone') or 'Europe/Berlin'
     python = shutil.which('python3') or '/usr/bin/python3'
     (UNIT_DIR / 'paperless-ki.service').write_text(f'''[Unit]
 Description=Paperless-KI: neue Dokumente mit dem Jetson einordnen
@@ -272,7 +279,7 @@ UMask=0077
 Description=Paperless-KI täglich
 
 [Timer]
-OnCalendar=*-*-* {hour:02d}:{minute:02d}:00
+OnCalendar=*-*-* {hour:02d}:{minute:02d}:00 {zone}
 Persistent=true
 AccuracySec=1min
 
@@ -373,7 +380,8 @@ def schedule(cfg, config):
             systemctl('disable', '--now', OLD_TIMER)
             record['alter_timer_abgeschaltet'] = True
             say(f'{OLD_TIMER} abgeschaltet. Wieder an: systemctl --user enable --now {OLD_TIMER}')
-    if confirm(f'Täglichen Lauf um {when} Uhr aktivieren?'):
+    zone = config._merge(config.DEFAULTS, cfg)['zeitzone']
+    if confirm(f'Täglichen Lauf um {when} Uhr ({zone}) aktivieren?'):
         result = systemctl('enable', '--now', 'paperless-ki.timer')
         systemctl('restart', 'paperless-ki.timer')  # neue Uhrzeit sofort einplanen
         enabled = systemctl('is-enabled', 'paperless-ki.timer').stdout.strip()
@@ -381,7 +389,7 @@ def schedule(cfg, config):
         record['timer_aktiv'] = enabled == 'enabled' and active == 'active'
         if record['timer_aktiv']:
             say(systemctl('list-timers', '--no-pager', 'paperless-ki.timer').stdout.strip())
-            say(f'ZEITPLAN AKTIV: täglich {when} Uhr.')
+            say(f'ZEITPLAN AKTIV: täglich {when} Uhr ({zone}).')
         else:
             say('\n!! ZEITPLAN NICHT AKTIV (enabled: ' + (enabled or '?') + ', active: ' + (active or '?') + ')')
             say('   ' + (result.stderr.strip() or result.stdout.strip() or 'keine Meldung von systemctl'))
@@ -403,6 +411,27 @@ def reset():
     save_state(record)
 
 
+def jetson_helper_version():
+    match = re.search(r'^VERSION = (\d+)', (TARGET / 'jetson' / 'jetson_sitzung.py').read_text(), re.M)
+    return int(match[1]) if match else 0
+
+
+def installed_helper():
+    """Hoechste bekannte Fassung auf dem Jetson: vom Installer vermerkt oder bei einem Lauf gemeldet."""
+    seen = 0
+    try:
+        seen = int(json.loads((TARGET / 'jetson.json').read_text()).get('helfer', 0))
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return max(seen, int(state().get('jetson_helfer', 0) or 0))
+
+
+def record_helper():
+    record = state()
+    record['jetson_helfer'] = jetson_helper_version()
+    save_state(record)
+
+
 def update(config):
     """Vorhandene Installation: Programm ersetzen, Zeitplan neu schreiben, Jetson-Helfer nur als Datei erneuern.
 
@@ -416,16 +445,20 @@ def update(config):
         say('Kein Jetson-Helfer eingerichtet; auf dem Jetson ist nichts zu tun.')
     elif not key.with_suffix('.pub').exists() or not shutil.which('ssh'):
         say('Tunnel-Schlüssel oder ssh fehlt; Jetson-Helfer nicht aktualisiert (install.py --vollstaendig).')
+    elif installed_helper() >= jetson_helper_version():
+        say(f'Jetson-Helfer ist aktuell (Fassung {jetson_helper_version()}); auf dem Jetson ist nichts zu tun.')
     else:
-        say('\nNeue Fassung des Jetson-Helfers: Er wartet jetzt, bis kein anderes Modell geladen und genug Speicher')
-        say('frei ist (z.B. Sprachassistent aktiv), statt Ollama einfach neu zu starten. Das Aktualisieren kopiert')
-        say('nur eine Datei, nichts wird neu gestartet. Der Jetson fragt nach SSH- und sudo-Kennwort.')
+        say(f'\nAuf dem Jetson wird der Helfer auf Fassung {jetson_helper_version()} gebracht. Das kopiert nur eine')
+        say('Datei, nichts wird neu gestartet. Der Jetson fragt nach SSH- und sudo-Kennwort.')
         if confirm('Jetson-Helfer jetzt aktualisieren?'):
             wake_jetson(cfg, config)
             script, line = remote_script(tunnel, key.with_suffix('.pub').read_text().strip(), True)
             result = subprocess.run(['ssh', '-t', '-o', 'ConnectTimeout=15', tunnel['ziel'], script])
-            say('Jetson-Helfer aktualisiert.' if result.returncode == 0 else
-                'Aktualisieren fehlgeschlagen; später erneut install.py starten.')
+            if result.returncode == 0:
+                record_helper()
+                say('Jetson-Helfer aktualisiert.')
+            else:
+                say('Aktualisieren fehlgeschlagen; später erneut install.py starten.')
     say('\n— Zeitplan —')
     schedule(cfg, config)
     say('\nNur aktualisiert – Ollama auf dem Jetson wurde nicht angefasst.')
@@ -463,7 +496,8 @@ def main():
     say('\n— Zeitplan —')
     schedule(cfg, config)
     from pki import window
-    free = window.inside(config._merge(config.DEFAULTS, cfg)['zeitfenster'])
+    merged = config._merge(config.DEFAULTS, cfg)
+    free = window.inside(merged['zeitfenster'], tz=merged['zeitzone'])
     if not free:
         say('\nJetzt ist der Jetson für den Sprachassistenten reserviert; ein Test würde nur „besetzt“ melden.')
     if confirm('\nVerbindung zum Modell jetzt testen (doktor)?', default=free):
