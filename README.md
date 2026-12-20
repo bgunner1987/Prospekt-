@@ -90,7 +90,8 @@ es zu langsam.
 
 Ab 0.9.22 ordnet die Auswertung Antworten über Bild und Frage zu, nicht über die laufende Nummer der Aufgabe (eine
 neue Referenzseite im Archiv verschiebt die Nummern), und rechnet bei jedem Paketstart neu. Für die Wochenprüfung
-wählt der Pi das Paar mit den meisten gemeinsamen Bestätigungen.
+wählt der Pi das Paar mit den meisten gemeinsamen Bestätigungen. Ab 0.9.23 nie zwei Fassungen desselben Modells
+(etwa qwen3.5:27b und qwen3.5:27b-q8_0), sondern zwei Modellfamilien.
 
 Ab 0.9.5 prüft das Rig auch die Wochentabelle, sobald es erreichbar ist (statt des Jetson): nur wegen der Lage offene
 Zeilen werden bestätigt, wenn jedes Modell in beiden Reihenfolgen der Preisfrage die eigene Beschreibung wählt und die

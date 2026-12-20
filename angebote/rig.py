@@ -716,17 +716,27 @@ def check_models(state, env=None):
             good[model] = rule['bestaetigt_richtig'] / max(1, rule.get('richtige_zeilen', 1))
     # 0.9.22: Sonntags müssen beide Modelle zustimmen – also zählt, welches Paar zusammen die meisten richtigen Zeilen
     # bestätigt (bisher: die zwei besten Einzelmodelle). Gleichstand: das Paar der besseren Einzelmodelle.
+    # 0.9.23: nie zwei Fassungen desselben Modells (qwen3.5:27b + qwen3.5:27b-q8_0 irren gemeinsam)
     pairs = []
     for name, x in (report.get('paare') or {}).items():
         m1, _, m2 = name.partition(' + ')
         ok, bad = x.get('bestaetigt_richtig', 0), x.get('bestaetigt_falsch', 0)
-        if m1 in good and m2 in good and ok and bad / (ok + bad) <= MAX_ERROR:
+        if m1 in good and m2 in good and family(m1) != family(m2) and ok and bad / (ok + bad) <= MAX_ERROR:
             pairs.append((ok / max(1, x.get('richtige_zeilen', 1)), good[m1] + good[m2], sorted((m1, m2), key=lambda m: -good[m])))
     if pairs:
         return max(pairs)[2], 'bestes Paar nach Messung auf den Referenzseiten'
     if good:
-        return sorted(good, key=lambda m: -good[m])[:2], 'nach Messung auf den Referenzseiten'
+        chosen = []
+        for m in sorted(good, key=lambda m: -good[m]):
+            if len(chosen) < 2 and all(family(m) != family(c) for c in chosen):
+                chosen.append(m)
+        return chosen, 'nach Messung auf den Referenzseiten'
     return list(DEFAULT_CHECK), 'Standard (noch keine fertige Messung)'
+
+
+def family(model):
+    """Modellfamilie: Name ohne Fassung (qwen3.5:27b-q8_0 -> qwen3.5)."""
+    return model.split(':', 1)[0].split('/')[-1]
 
 
 def weekly_check(state, fitz, env=None, say=print):

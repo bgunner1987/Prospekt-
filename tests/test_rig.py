@@ -564,6 +564,16 @@ class Vorrang(unittest.TestCase):
             paare['gemma4:31b + qwen3.5:27b-q8_0'] = pair(352)                           # Gleichstand: bessere Einzelmodelle
             (state / 'rig' / 'auswertung.json').write_text(json.dumps({'offen': 412, 'modelle': models, 'paare': paare}))
             self.assertEqual(rig.check_models(state, env={})[0], ['gemma4:31b', 'qwen3.5:27b-q8_0'])
+            # 0.9.23: zwei Fassungen desselben Modells sind kein Paar (20.12.: qwen3.5 + q8 hatte die meisten)
+            paare['qwen3.5:27b + qwen3.5:27b-q8_0'] = pair(370)
+            (state / 'rig' / 'auswertung.json').write_text(json.dumps({'offen': 412, 'modelle': models, 'paare': paare}))
+            self.assertEqual(rig.check_models(state, env={})[0], ['gemma4:31b', 'qwen3.5:27b-q8_0'])
+            # ohne Paarwerte: die zwei besten Einzelmodelle verschiedener Familien
+            (state / 'rig' / 'auswertung.json').write_text(json.dumps({'offen': 412, 'modelle': {
+                'qwen3.5:27b-q8_0': rule(390, 0), 'qwen3.5:27b': rule(389, 0), 'gemma4:31b': rule(300, 0)}}))
+            self.assertEqual(rig.check_models(state, env={})[0], ['qwen3.5:27b-q8_0', 'gemma4:31b'])
+            self.assertEqual(rig.family('qwen3.5:27b-q8_0'), rig.family('qwen3.5:27b'))
+            self.assertNotEqual(rig.family('qwen3-vl:32b-instruct'), rig.family('qwen3.5:27b'))
 
 
 class Auswertung(unittest.TestCase):

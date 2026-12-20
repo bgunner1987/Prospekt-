@@ -1,3 +1,23 @@
+# Angebotsfinder 0.9.22 → 0.9.23
+
+Befund aus der neu gerechneten Auswertung vom 20.12.:
+
+* **Nie zwei Fassungen desselben Modells als Paar.** Mit 0.9.22 hätte der Pi sonntags qwen3.5:27b + qwen3.5:27b-q8_0
+  gewählt (307 gemeinsame Bestätigungen). Das ist dasselbe Modell, einmal genauer gespeichert; es irrt an denselben
+  Stellen, und die zweite Meinung wäre keine. Paare und die Ersatzwahl aus Einzelmodellen nehmen jetzt nur Modelle
+  verschiedener Familien (Name vor dem Doppelpunkt: qwen3.5, gemma4, qwen3-vl, mistral-small3.2).
+* **Korrektur zu 0.9.22:** Dort stand, eine Referenzseite mehr im Archiv habe die Aufgabennummern verschoben. Das
+  Archiv ist unverändert. Wahrscheinlich erkennt der Pi seit den Lesekorrekturen vom 30.11. auf den Referenzseiten ein
+  Angebot mehr (601 statt 600, auf 145 statt 144 Seiten), und der Plan wird bei jeder Änderung an Leser oder Messung
+  neu gebaut. Dabei haben sich bei rund 330 Fragen Bildausschnitt oder Wortlaut geändert. Die alten Antworten von
+  gemma4:31b, qwen3.5:27b und mistral-small3.2:24b passen deshalb nur noch zu 347 der 409 richtigen offenen Zeilen.
+* **Folge:** Unter 90 % der offenen Zeilen gilt ein Modell als nicht fertig gemessen. Ohne Nachmessung würde der Pi
+  sonntags nur qwen3.5:27b-q8_0 allein nehmen. Werden gemma4:31b und qwen3.5:27b mit `AF_RIG_MODELLE` erneut gemessen,
+  fragt die Messung nur die fehlenden Fragen (gemma4 etwa 25 Minuten, qwen3.5 etwa 15 Minuten).
+* Stand 20.12. auf den gemeinsamen 347 richtigen offenen Zeilen: gemma4:31b 314, qwen3.5:27b 308, mistral-small3.2 280
+  (1 falsch); Paare gemma4 + q8 302, qwen3.5 + gemma4 301. Ein größeres Kontextfenster hilft nicht: jede Frage ist ein
+  Ausschnitt mit rund 1000 Tokens, `num_ctx` 4096 reicht.
+
 # Angebotsfinder 0.9.21 → 0.9.22
 
 Befund aus der Messung vom 20.12. (qwen3.5:27b-q8_0 neu, qwen3-vl:32b-instruct erneut versucht):
