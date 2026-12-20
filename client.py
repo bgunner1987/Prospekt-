@@ -353,7 +353,10 @@ def _messung_strom(rig,rigstrom):
         if rig.known_rig(STATE):return
     except Exception:pass
     rig.status(STATE,'suche','Rig wird eingeschaltet (Steckdose über Home Assistant) …')
-    url,text=rigstrom.bereitstellen(STATE,'Messung '+time.strftime('%Y-%m-%d'),lambda:rig.known_rig(STATE),grund='Rig-Messung')
+    # 0.9.25: eigener Zähler je Start. Bisher je Tag (höchstens zwei Anforderungen): am 20.12. waren die nach zwei
+    # Messungen verbraucht, und die dritte wartete auf ein Rig, das niemand einschaltete. Messungen startet nur der
+    # Startblock von Hand; das Ein-Aus-Pendeln, gegen das die Grenze schützt, gibt es hier nicht.
+    url,text=rigstrom.bereitstellen(STATE,'Messung '+time.strftime('%Y-%m-%d %H:%M:%S'),lambda:rig.known_rig(STATE),grund='Rig-Messung')
     if not url:rig.status(STATE,'suche',text.split(' – ')[0]+' – suche alle 2 Minuten weiter.')
 
 

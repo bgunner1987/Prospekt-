@@ -364,6 +364,31 @@ class MessungMitStrom(unittest.TestCase):
             d = rigstrom.status(state)
             self.assertEqual((url, d['grund'], d['versuche'], d['phase']), ('http://rig:11434', 'Rig-Messung', 1, 'laeuft'))
 
+    def test_every_measurement_start_may_switch_the_rig_on(self):
+        # 20.12.: dritte Messung am selben Tag – „Rig diese Woche schon 2-mal angefordert“, Steckdose blieb aus
+        import client
+        from angebote import rig, rigstrom
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            keys = []
+
+            def fake(st, woche, finden, **k):
+                keys.append(woche)
+                ok = rigstrom.anfordern(st, k['grund'], woche)
+                rigstrom.melden(st, bedarf=False, heruntergefahren=True, phase='aus')   # Messung fertig, Rig aus
+                return ('http://rig:11434', '') if ok else (None, 'schon angefordert')
+            times = iter(['2026-12-20 13:40:00', '2026-12-20 16:45:00', '2026-12-20 20:50:00'])
+            real = client.time.strftime
+            with unittest.mock.patch.object(client, 'STATE', state), \
+                    unittest.mock.patch.object(rig, 'known_rig', return_value=None), \
+                    unittest.mock.patch.object(rigstrom, 'bereitstellen', side_effect=fake), \
+                    unittest.mock.patch.object(client.time, 'strftime', side_effect=lambda f, *a: next(times) if f == '%Y-%m-%d %H:%M:%S' else real(f, *a)):
+                for _ in range(3):
+                    client._messung_strom(rig, rigstrom)
+            self.assertEqual(len(set(keys)), 3)
+            self.assertEqual(rigstrom.status(state)['versuche'], 1)                 # jede Messung ihr eigener Zähler
+            self.assertNotIn('suche alle 2 Minuten', (state / 'rig' / 'status.json').read_text() if (state / 'rig' / 'status.json').exists() else '')
+
     def test_measurement_shuts_rig_down_unless_weekly_check_still_runs(self):
         import client
         from angebote import rigstrom

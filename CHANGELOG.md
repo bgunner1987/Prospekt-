@@ -1,3 +1,11 @@
+# Angebotsfinder 0.9.24 → 0.9.25
+
+* **Jede Rig-Messung darf das Rig einschalten.** Die Anforderungen der Messung zählten je Tag, höchstens zwei. Am
+  20.12. waren die nach den Messungen von 13:40 und 16:45 verbraucht; die dritte Messung am Abend meldete „Rig diese
+  Woche schon 2-mal angefordert“ und wartete auf ein Rig, das niemand einschaltete. Jetzt hat jeder Start der Messung
+  einen eigenen Zähler. Die Grenze schützt den stündlichen Wochenlauf vor Ein-Aus-Pendeln; Messungen startet nur der
+  Startblock von Hand.
+
 # Angebotsfinder 0.9.23 → 0.9.24
 
 Befund aus der Messung vom 20.12. abends (gemma4:31b und qwen3.5:27b sollten ihre fehlenden Fragen nachholen):
