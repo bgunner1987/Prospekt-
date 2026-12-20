@@ -1,3 +1,20 @@
+# Angebotsfinder 0.9.23 → 0.9.24
+
+Befund aus der Messung vom 20.12. abends (gemma4:31b und qwen3.5:27b sollten ihre fehlenden Fragen nachholen):
+
+* **Eine abgelehnte Bildfrage bricht kein Modell mehr ab.** Beide Modelle galten nach der ersten Anfrage als
+  „abgebrochen – HTTP 400: Failed to load image or audio file“. Ollama lehnte nur dieses eine Bild ab; dieselbe
+  Ablehnung bei einer späteren Frage wurde schon bisher als ungültige Antwort gespeichert, bei der ersten Frage eines
+  Laufs aber als Ladefehler des Modells gewertet. Jetzt bricht ein Modell erst nach fünf Ablehnungen in Folge ab
+  (z. B. ein Modell ohne Bildverarbeitung). Zeitgrenze für das Laden und die Prüfung des Grafikspeichers gelten für die
+  erste echte Antwort.
+* **Ungültige Antworten in der Auswertung:** je Modell Anzahl, häufigster Fehler und die betroffenen Bilder
+  („davon 3 ungültig (häufigster Fehler, 3×: HTTP 400 …; Bilder r0123-p.jpg, …)“). Gespeicherte Antworten nennen dafür
+  ab jetzt ihr Bild.
+* Ergebnis qwen3-vl:32b-instruct (mit vier Karten ganz im Grafikspeicher, 3,9 s je Antwort): bestätigt 368 von 409
+  richtigen offenen Zeilen, aber 1 der 5 falschen. Das Paar qwen3-vl + qwen3.5:27b-q8_0 bestätigt 352 von 409, keine
+  falsche (30.11. gemma4 + qwen3.5: 349). Größere Modelle bringen also kaum etwas.
+
 # Angebotsfinder 0.9.22 → 0.9.23
 
 Befund aus der neu gerechneten Auswertung vom 20.12.:

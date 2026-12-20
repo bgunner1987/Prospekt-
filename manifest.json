@@ -5,8 +5,8 @@
       "sha256": "210eccb0b0807a8aeeedb2d7657d3daa64980a240b1d92badd27a73fcc167ee5"
     },
     "CHANGELOG.md": {
-      "bytes": 76607,
-      "sha256": "83245b4c85d302291be85f4086c33e5990b1961881577bf716e216247a18f8c0"
+      "bytes": 77944,
+      "sha256": "b78fb8a5845a167d5f410df319472aef2032ae2ea896f6b33c20d86056f58f98"
     },
     "README.md": {
       "bytes": 31402,
@@ -57,8 +57,8 @@
       "sha256": "ce6086fce0a7e72214e694aaf7fc4b7f6dd5c289d503c6579883190349d233da"
     },
     "angebote/rig.py": {
-      "bytes": 62821,
-      "sha256": "224e2af7f1c26b1c7d4629a10157b9458dee88ab68be0194f6fc06c0deaf8dcb"
+      "bytes": 64080,
+      "sha256": "9fd4a032dce12143e65c0c10294c1ac1f126221069fa12513fc6dde6530969d8"
     },
     "angebote/rigstrom.py": {
       "bytes": 10765,
@@ -442,7 +442,7 @@
     },
     "testplan.json": {
       "bytes": 11368,
-      "sha256": "cbc89c1994f2e0aa4e1d8248a6cddb205bd2b8ef0717fc1320457900657286bc"
+      "sha256": "df1818bc233d7ed7b4a80c53839bc846e651bc62eb8d5b2b84888ad8fe02b5b5"
     },
     "tests/fixtures/seed/baseline.json": {
       "bytes": 1405893,
@@ -541,8 +541,8 @@
       "sha256": "922556964801df4244181d2950061daba99d866f353912d2e9a7ed2daaf17598"
     },
     "tests/test_rig.py": {
-      "bytes": 37936,
-      "sha256": "244a104e2b1e7e7f1f12568a26cd3cca87f45403a5da9a9a5464501e9de691d3"
+      "bytes": 40511,
+      "sha256": "770d5d2285201ff3b08b6111bc8a9a4487cdb596c59e45fe18b8951810dbfd2b"
     },
     "tests/test_variants.py": {
       "bytes": 7710,
@@ -554,8 +554,8 @@
     },
     "util.py": {
       "bytes": 5395,
-      "sha256": "ee3ceddf1e5b8544b06a9a8a7ed045af5899b27f8f3bcfe55b50a6aaf4352d1e"
+      "sha256": "81c8d1d0767e8494fb083bd837e5515c0db9ef30f7e92b97bd2419a098709db9"
     }
   },
-  "version": "0.9.23"
+  "version": "0.9.24"
 }

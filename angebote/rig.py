@@ -512,6 +512,21 @@ def _broken(answers):
     return f'{len(bad)} von {len(answers)} Antworten ungültig (häufigster Fehler: {common})'
 
 
+def _invalid_note(answers):
+    """0.9.24: ungültige Antworten in der Auswertung zeigen (Anzahl, häufigster Fehler, betroffene Bilder)."""
+    bad = [a for a in answers if a.get('status') != 'observed']
+    if not bad:
+        return ''
+    reasons = {}
+    for a in bad:
+        text = re.sub(r'\s+', ' ', str(a.get('fehler') or 'ohne Text'))[:90]
+        reasons.setdefault(text, []).append(a.get('bild'))
+    common = max(reasons, key=lambda k: len(reasons[k]))
+    images = sorted({b for b in reasons[common] if b})[:4]
+    return (f" · davon {len(bad)} ungültig (häufigster Fehler, {len(reasons[common])}×: {common}"
+            + (f"; Bilder {', '.join(images)}" if images else '') + ')')
+
+
 def measure_model(state, url, model, job, say, evaluate_every=100, retry=False):
     """Stellt alle Fragen an ein Modell. Liefert die Kennzahlen (Grafikspeicher, Sekunden je Antwort, Zustand).
     retry (0.9.21, Modell ausdrücklich in AF_RIG_MODELLE): ein abgebrochenes Modell neu versuchen und ungültige
@@ -537,7 +552,7 @@ def measure_model(state, url, model, job, say, evaluate_every=100, retry=False):
     total = len(todo)
     path = _answers_path(d, model)
     path.parent.mkdir(exist_ok=True)
-    times, failures, new, last_say = [], 0, 0, 0.0
+    times, failures, new, last_say, replies = [], 0, 0, 0.0, 0
     with path.open('a', encoding='utf-8') as out:
         for n, (t, q) in enumerate(todo):
             system, user = F.SYSTEM[q['art']], F.question(q)
@@ -557,15 +572,17 @@ def measure_model(state, url, model, job, say, evaluate_every=100, retry=False):
                     paused = True
                 time.sleep(15)
             image = (d / 'bilder' / q['bild']).read_bytes()
-            first = new == 0
+            first = replies == 0  # erste Antwort dieses Laufs: Modell wird geladen (lange Zeitgrenze, Grafikspeicher prüfen)
             started = time.monotonic()
-            record = {'key': key, 'aufgabe': t['id'], 'frage': q['id'], 'modell': model, 'digest': digest}
+            record = {'key': key, 'aufgabe': t['id'], 'frage': q['id'], 'modell': model, 'digest': digest, 'bild': q['bild']}
             try:
                 reply = ask(url, model, system, user, image, F.schema(q), 80 if q['art'] in F.FREE else 24, 3600 if first else 900, say)
                 failures = 0
             except ModelFailure as exc:
                 failures += 1
-                if failures >= 5 or first:
+                # 0.9.24: HTTP 400 lehnt nur diese Anfrage ab (20.12.: „Failed to load image or audio file“ bei einem Bild),
+                # das Modell läuft. Früher brach schon die erste solche Ablehnung das ganze Modell ab.
+                if failures >= 5 or (first and not str(exc).startswith('HTTP 400')):
                     info.update(zustand='abgebrochen', grund=str(exc)[:400])
                     break
                 reply = None
@@ -583,7 +600,9 @@ def measure_model(state, url, model, job, say, evaluate_every=100, retry=False):
             out.flush()
             done[key] = record
             new += 1
-            if first:
+            if reply is not None:
+                replies += 1
+            if first and reply is not None:
                 info['erste_antwort_sekunden'] = round(seconds)
                 info['im_grafikspeicher'], size = residency(url, model)
                 if size:
@@ -593,7 +612,7 @@ def measure_model(state, url, model, job, say, evaluate_every=100, retry=False):
                     info.update(zustand='abgebrochen', grund=f"nur {round(100 * info['im_grafikspeicher'])} % im Grafikspeicher "
                                                               '(Rest auf der CPU) – Grafiktreiber prüfen oder Modell zu groß')
                     break
-            else:
+            elif reply is not None:
                 times.append(seconds)
                 info['sekunden_je_antwort'] = round(sorted(times)[len(times) // 2], 1)
             recent.append(record)
@@ -1033,7 +1052,8 @@ def evaluate(state):
         lines += [f"{model}  [{info.get('zustand') or '?'}{' – ' + info['grund'] if info.get('grund') else ''}]",
                   f"  {len(got)} Antworten · {'?' if info.get('sekunden_je_antwort') is None else info['sekunden_je_antwort']} s je Antwort"
                   f" (erste mit Laden {info.get('erste_antwort_sekunden', '?')} s) · im Grafikspeicher: "
-                  f"{'?' if info.get('im_grafikspeicher') is None else str(round(100 * info['im_grafikspeicher'])) + ' %'}",
+                  f"{'?' if info.get('im_grafikspeicher') is None else str(round(100 * info['im_grafikspeicher'])) + ' %'}"
+                  + _invalid_note(got.values()),
                   f"  Treffer offene Zeilen: p1 {acc('p1_offen')} · p2 {acc('p2_offen')} · n1 {acc('n1_offen')} · l1 {acc('l1_offen')}"
                   f" · bestätigte Stichprobe: p1 {acc('p1_bestaetigt')} · n1 {acc('n1_bestaetigt')}"]
         for name, x in rules.items():

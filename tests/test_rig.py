@@ -30,6 +30,7 @@ class FakeOllama:
         self.no_think, self.full_disk = set(no_think), set(full_disk)
         self.digest_fail = {}  # Modell -> so oft „digest mismatch“ beim Laden
         self.vram = 1.0  # Anteil im Grafikspeicher laut /api/ps
+        self.reject_first = 0  # so viele Bildfragen mit HTTP 400 „Failed to load image“ ablehnen
         self.picker = None  # picker(chat-Anfrage) -> Antwort-Dict; sonst erste Option bzw. fester Text
         self.chats, self.pulls, self.deleted = [], [], []
         outer = self
@@ -86,6 +87,9 @@ class FakeOllama:
                 if self.path == '/api/chat':
                     if data['model'] in outer.no_think and 'think' in data:
                         return self.reply(400, {'error': f'"{data["model"]}" does not support thinking'})
+                    if outer.reject_first:
+                        outer.reject_first -= 1
+                        return self.reply(400, {'error': 'Failed to load image or audio file'})
                     outer.chats.append(data)
                     schema = data['format']
                     if outer.picker:
@@ -488,6 +492,45 @@ class KaputtesModell(unittest.TestCase):
                 self.assertEqual(len(fake.chats), asked + questions)
             finally:
                 rig.CONFIRMED_SAMPLE = orig
+                fake.close()
+
+    @unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+    def test_rejected_image_on_first_question_does_not_abort_model(self):
+        # 20.12.: gemma4 und qwen3.5 sollten fehlende Fragen nachholen; die erste Anfrage bekam HTTP 400
+        # „Failed to load image or audio file“, und das ganze Modell galt als abgebrochen
+        import hashlib
+        from test_bildpruefung import flyer
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            pdf = state / 'x.pdf'
+            flyer(pdf)
+            sha = hashlib.sha256(pdf.read_bytes()).hexdigest()
+            target = state / 'archiv' / 'W' / 'T' / (sha[:16] + '.pdf')
+            target.parent.mkdir(parents=True)
+            pdf.rename(target)
+            fake = FakeOllama(models=['g:1'])
+            fake.reject_first = 1
+            try:
+                job = rig.plan(state, fitz, pages=[{'referenz': None, 'haendler': 'TEST', 'seite': 1, 'sha256': sha}], say=lambda t: None)
+                questions = sum(len(t['fragen']) for t in job['tasks'])
+                info = rig.measure_model(state, fake.url, 'g:1', job, lambda t: None)
+                self.assertEqual(info['zustand'], 'fertig')
+                self.assertEqual(info['antworten'], questions - 1)
+                self.assertEqual(info['im_grafikspeicher'], 1.0)              # gemessen bei der ersten echten Antwort
+                answers = list(rig.load_answers(rig.rig_dir(state), 'g:1').values())
+                bad = [a for a in answers if a['status'] != 'observed']
+                self.assertEqual(len(bad), 1)
+                self.assertTrue(bad[0]['bild'].endswith('.jpg'))
+                note = rig._invalid_note(answers)
+                self.assertIn('davon 1 ungültig', note)
+                self.assertIn('Failed to load image', note)
+                self.assertIn(bad[0]['bild'], note)
+                # dauerhaft abgelehnt (z. B. Modell ohne Bildverarbeitung): nach fünf Ablehnungen in Folge Abbruch
+                fake.reject_first = 10**6
+                info = rig.measure_model(state, fake.url, 'h:1', job, lambda t: None)
+                self.assertEqual(info['zustand'], 'abgebrochen')
+                self.assertIn('HTTP 400', info['grund'])
+            finally:
                 fake.close()
 
     @unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
