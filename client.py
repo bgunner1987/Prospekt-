@@ -316,18 +316,45 @@ def collect():
 
 
 def rig_measurement():
-    """Messung der großen Bildmodelle auf dem Rig (angebote/rig.py), unabhängig vom Wochenlauf und vom Terminal."""
+    """Messung der großen Bildmodelle auf dem Rig (angebote/rig.py), unabhängig vom Wochenlauf und vom Terminal.
+    0.9.21: Ist das Rig aus, lässt der Pi es über Home Assistant einschalten (wie im Wochenlauf, mit Stromzyklus), hält
+    die Anforderung gültig und fährt es nach der Messung wieder herunter (AF_RIG_STROM=0 schaltet das ab)."""
+    import threading
     with (STATE/'rig.lock').open('a') as lock:
         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:return  # läuft schon
         register(STATE,'rig')
         info=read(STATE/'process-rig.json',{});info['release']=RELEASE;atomic(STATE/'process-rig.json',info)
-        from angebote import rig
+        from angebote import rig,rigstrom
         from quellen import _fitz
-        try:rig.main(STATE,lambda:_fitz(ROOT,STATE,lambda text,**k:rig.status(STATE,'vorbereiten',str(text))))
+        stop=threading.Event()
+        def wach_halten():
+            while not stop.wait(300):
+                try:rigstrom.verlaengern(STATE)
+                except Exception:pass
+        threading.Thread(target=wach_halten,daemon=True).start()
+        try:
+            _messung_strom(rig,rigstrom)
+            rig.main(STATE,lambda:_fitz(ROOT,STATE,lambda text,**k:rig.status(STATE,'vorbereiten',str(text))))
         except Exception as exc:
             rig.status(STATE,'fehler','Rig-Messung angehalten: '+str(exc)[:300]+' ('+type(exc).__name__+'). Startblock erneut ausführen setzt fort.')
             raise
+        finally:
+            stop.set()
+            last=rig._read(rig.rig_dir(STATE)/'status.json',{}) or {}
+            text=_rig_freigeben(lambda t:rig.status(STATE,last.get('zustand') or 'fertig',t),messung=True)
+            if text:rig.status(STATE,last.get('zustand') or 'fertig',(last.get('text') or 'Rig-Messung beendet.')+text)
+
+
+def _messung_strom(rig,rigstrom):
+    """Rig für die Messung einschalten lassen (Steckdose über Home Assistant), wenn es nicht schon läuft."""
+    if os.environ.get('AF_RIG_STROM')=='0':return
+    try:
+        if rig.known_rig(STATE):return
+    except Exception:pass
+    rig.status(STATE,'suche','Rig wird eingeschaltet (Steckdose über Home Assistant) …')
+    url,text=rigstrom.bereitstellen(STATE,'Messung '+time.strftime('%Y-%m-%d'),lambda:rig.known_rig(STATE),grund='Rig-Messung')
+    if not url:rig.status(STATE,'suche',text.split(' – ')[0]+' – suche alle 2 Minuten weiter.')
 
 
 def stop_old_rig():
@@ -443,9 +470,13 @@ def weekly_run():
 
 
 def _rigcheck_laeuft():
-    from autonomy.activity import process_identity
-    info=read(STATE/'process-rigcheck.json',{})
-    return bool(info.get('start') and process_identity(info.get('pid'))==info['start'])
+    """Läuft die Bildprüfung der Wochentabelle? 0.9.21: an der Sperre erkannt. Die Prozessdatei kann ein zweiter
+    Start überschrieben haben, der sofort wieder endet (20.12.: stündlicher Wochenlauf während der Prüfung)."""
+    with (STATE/'rigcheck.lock').open('a') as lock:
+        try:fcntl.flock(lock,fcntl.LOCK_SH|fcntl.LOCK_NB)
+        except BlockingIOError:return True
+        fcntl.flock(lock,fcntl.LOCK_UN)
+        return False
 
 
 def rig_bereitstellen(week):
@@ -463,15 +494,18 @@ def rig_bereitstellen(week):
     return rigstrom.bereitstellen(STATE,week,lambda:rig.known_rig(STATE))[1]
 
 
-def _rig_freigeben(say):
-    """Nach der Arbeit auf dem Rig: hat der Wochenlauf es eingeschaltet, per SSH herunterfahren und Home Assistant
-    melden, dass der Strom weg darf. Läuft die Rig-Messung, bleibt es an."""
+def _rig_freigeben(say,messung=False):
+    """Nach der Arbeit auf dem Rig: hat der Pi es angefordert (Wochenlauf oder Rig-Messung), per SSH herunterfahren und
+    Home Assistant melden, dass der Strom weg darf. Läuft noch die jeweils andere Arbeit, bleibt es an."""
     from angebote import rig,rigstrom
     if not rigstrom.angefordert(STATE):return ''
-    info=read(STATE/'process-rig.json',{})
-    from autonomy.activity import process_identity
-    if info.get('start') and process_identity(info.get('pid'))==info['start']:
-        rigstrom.melden(STATE,phase='messung',text='Rig-Messung läuft – Rig bleibt an');return ' Rig bleibt an (Rig-Messung läuft).'
+    if messung:
+        if _rigcheck_laeuft():return ' Rig bleibt an (Bildprüfung der Wochentabelle läuft und fährt es danach herunter).'
+    else:
+        info=read(STATE/'process-rig.json',{})
+        from autonomy.activity import process_identity
+        if info.get('start') and process_identity(info.get('pid'))==info['start']:
+            rigstrom.melden(STATE,phase='messung',text='Rig-Messung läuft – Rig bleibt an');return ' Rig bleibt an (Rig-Messung läuft).'
     url=None
     try:url=rig.known_rig(STATE)
     except Exception:pass

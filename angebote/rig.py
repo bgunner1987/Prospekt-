@@ -49,6 +49,7 @@ FRAME = 6                 # Rahmenstärke passend zur größeren Kante
 CONFIRMED_SAMPLE = 4      # von den durch die Rechenprobe bestätigten Zeilen jede vierte
 TOO_SLOW = 180            # Sekunden je Antwort (Median der ersten zehn): Modell liegt teils auf der CPU -> überspringen
 TOO_INVALID = .5          # Anteil ungültiger Antworten (ab 20 Antworten): Modell läuft auf dem Rig nicht -> überspringen
+MIN_VRAM = .9             # 0.9.21 (vorher .5): Anteil des Modells im Grafikspeicher, darunter abbrechen (Rest auf der CPU)
 JETSON = '192.168.178.210'
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # Heimnetz: nie über einen Proxy
 
@@ -471,14 +472,18 @@ def _broken(answers):
     return f'{len(bad)} von {len(answers)} Antworten ungültig (häufigster Fehler: {common})'
 
 
-def measure_model(state, url, model, job, say, evaluate_every=100):
-    """Stellt alle Fragen an ein Modell. Liefert die Kennzahlen (Grafikspeicher, Sekunden je Antwort, Zustand)."""
+def measure_model(state, url, model, job, say, evaluate_every=100, retry=False):
+    """Stellt alle Fragen an ein Modell. Liefert die Kennzahlen (Grafikspeicher, Sekunden je Antwort, Zustand).
+    retry (0.9.21, Modell ausdrücklich in AF_RIG_MODELLE): ein abgebrochenes Modell neu versuchen und ungültige
+    gespeicherte Antworten neu fragen (z. B. qwen3-vl:32b nach „out of memory“ mit drei Karten, jetzt mit vier)."""
     F = _fragen()
     d = rig_dir(state)
     states = _read(d / 'modelle.json', {}) or {}
     info = states.get(model, {})
     if info.get('zustand') in ('fertig', 'abgebrochen') and info.get('plan') == job['kennung']:
-        return info
+        if not (retry and info.get('zustand') == 'abgebrochen'):
+            return info
+        say(f"{model}: neuer Versuch (vorher abgebrochen: {str(info.get('grund'))[:120]})")
     meta = ensure_model(state, url, model, say)
     digest = meta.get('digest', '')
     info = {'zustand': 'laeuft', 'plan': job['kennung'], 'digest': digest, 'groesse_gb': round((meta.get('size') or 0) / 1e9, 1),
@@ -496,7 +501,7 @@ def measure_model(state, url, model, job, say, evaluate_every=100):
         for n, (t, q) in enumerate(todo):
             system, user = F.SYSTEM[q['art']], F.question(q)
             key = key_of(digest, t, q, system, user)
-            if key in done:
+            if key in done and not (retry and done[key].get('status') != 'observed'):
                 recent.append(done[key])
                 if len(recent) == 20 and _broken(recent):
                     info.update(zustand='abgebrochen', grund=_broken(recent))
@@ -540,8 +545,8 @@ def measure_model(state, url, model, job, say, evaluate_every=100):
                 info['im_grafikspeicher'], size = residency(url, model)
                 if size:
                     info['geladen_gb'] = round(size / 1e9, 1)
-                if info['im_grafikspeicher'] is not None and info['im_grafikspeicher'] < .5:
-                    # Mehr als die Hälfte auf der CPU: mit 8 GB RAM und schwacher CPU sinnlos langsam (Treiber? zu groß?)
+                if info['im_grafikspeicher'] is not None and info['im_grafikspeicher'] < MIN_VRAM:
+                    # Teils auf der CPU: für die Wochenprüfung (rund 2000 Fragen je Modell) zu langsam (Treiber? zu groß?)
                     info.update(zustand='abgebrochen', grund=f"nur {round(100 * info['im_grafikspeicher'])} % im Grafikspeicher "
                                                               '(Rest auf der CPU) – Grafiktreiber prüfen oder Modell zu groß')
                     break
@@ -606,9 +611,10 @@ def main(state, load_fitz, env=None):
     status(state, 'vorbereitet', f"{len(job['tasks'])} Angebote, {questions} Fragen je Modell "
                                  f"({len(job['fehlende_seiten'])} Referenzseiten fehlen im Archiv)")
     models = models_from(env)
+    explicit = set(models) if env.get('AF_RIG_MODELLE') else set()
     for model in models:
         try:
-            info = measure_model(state, url, model, job, say)
+            info = measure_model(state, url, model, job, say, retry=model in explicit)
             if info.get('zustand') == 'abgebrochen':
                 say(f"{model}: abgebrochen – {info.get('grund')}")
         except PullError as exc:

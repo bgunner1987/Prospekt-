@@ -1,3 +1,24 @@
+# Angebotsfinder 0.9.20 → 0.9.21
+
+Das Rig hat seit dem 19.12. vier Grafikkarten (RTX 3060 12 GB und 3 × RTX 3070 8 GB, 36 GB statt 28 GB). Damit passen
+Bildmodelle, die bisher nicht liefen. Die Messung auf den Referenzseiten entscheidet, ob eins davon die Wochenprüfung
+verbessert (30.11.: gemma4:31b + qwen3.5:27b bestätigen 349 von 409 richtigen offenen Zeilen, keine falsche).
+
+* **Abgebrochene Modelle neu messen:** Steht ein Modell ausdrücklich in `AF_RIG_MODELLE`, wird es nach einem früheren
+  Abbruch neu versucht; ungültige gespeicherte Antworten werden neu gefragt. Gedacht für qwen3-vl:32b-instruct
+  (20,9 GB; mit drei Karten „cudaMalloc failed: out of memory“ auf der ersten Karte) und qwen3.5:27b-q8_0 (30,0 GB,
+  dasselbe Modell genauer gespeichert). Ohne `AF_RIG_MODELLE` bleiben abgebrochene Modelle übersprungen.
+* **Messung schaltet das Rig selbst ein und aus:** Ist es aus, fordert der Pi die Steckdose über Home Assistant an
+  (eigener Zähler „Messung <Datum>“, die zwei Versuche des Wochenlaufs bleiben), hält die Anforderung gültig und fährt
+  das Rig nach der Messung per SSH herunter. Von Hand eingeschaltet: bleibt an. Läuft noch die Prüfung der
+  Wochentabelle, fährt diese es danach herunter.
+* **Teilweise auf der CPU: abbrechen ab unter 90 %** im Grafikspeicher (vorher 50 %). Ein Modell, das nicht ganz auf
+  die Karten passt, wäre für die Wochenprüfung zu langsam.
+* **Laufende Wochenprüfung an der Sperre erkannt** statt an der Prozessdatei. Am 20.12. startete der stündliche
+  Wochenlauf während der Prüfung einen zweiten Prüfprozess, der sofort endete und die Prozessdatei überschrieb.
+* Hinweis zum Protokoll vom 20.12.: „Rig läuft schon (nicht vom Wochenlauf eingeschaltet, bleibt an)“ war der falsche
+  Text von 0.9.19 (in 0.9.20 korrigiert). Heruntergefahren wurde das Rig richtig.
+
 # Home-Assistant-Integration 0.11.1 → 0.12.0
 
 Aus dem Home-Assistant-Protokoll vom 1. bis 13.12.:

@@ -67,7 +67,7 @@ Auswertung mit `python3 pruefstand/messlauf_auswertung.py messlauf-plan.json vis
 
 ## Große Bildmodelle auf dem Rig (ab 0.9.4)
 
-Ein Rechner mit mehreren Grafikkarten im Heimnetz („Rig“, hier 56 GB Grafikspeicher) kann Bildmodelle der 30- bis
+Ein Rechner mit mehreren Grafikkarten im Heimnetz („Rig“, anfangs 56 GB, seit 19.12. 36 GB Grafikspeicher: RTX 3060 und 3 × RTX 3070) kann Bildmodelle der 30- bis
 70-Milliarden-Klasse rechnen, die auf dem Jetson nicht laufen. Auf dem Rig nur: aktueller NVIDIA-Treiber, Ollama,
 in Ollama „Expose Ollama to the network“ (bzw. Umgebungsvariable `OLLAMA_HOST=0.0.0.0`), Port 11434 in der Firewall
 für das private Netz frei, Energiesparen aus. Alles Weitere macht der Pi.
@@ -78,6 +78,15 @@ Bildprüfung mit 896er-Ausschnitten, lädt die Modelle auf das Rig (`AF_RIG_MODE
 `angebote/rig.py`) und misst eins nach dem anderen. Läuft im Hintergrund, setzt nach Unterbrechungen fort, Stand auf
 der Fortschrittsseite. Ergebnis `zustand/rig/auswertung.txt` (auch in der Kurzdiagnose): Treffer je Frage und für
 Regeln wie „p1, p2 und n1 bestätigen“ die Fehlerquote mit 95-%-Obergrenze. Die Wochentabelle bleibt unverändert.
+
+Ab 0.9.21 schaltet die Messung das Rig selbst ein, wie der Wochenlauf: Ist es aus, meldet der Pi Bedarf, Home Assistant
+schaltet die Steckdose ein (mit Stromzyklus, falls es nicht hochkommt), und nach der Messung fährt der Pi es per SSH
+herunter. Hat jemand das Rig von Hand eingeschaltet, bleibt es an. `AF_RIG_STROM=0` schaltet das ab. Läuft gleichzeitig
+die Prüfung der Wochentabelle, fährt die zuletzt fertige Arbeit das Rig herunter. Steht ein Modell ausdrücklich in
+`AF_RIG_MODELLE` und wurde früher abgebrochen (z. B. qwen3-vl:32b mit drei Karten: „out of memory“), wird es neu
+gemessen; seine ungültigen Antworten werden neu gefragt, gültige bleiben. Liegt ein Modell zu weniger als 90 % im
+Grafikspeicher (Rest auf der CPU), bricht die Messung es ab: Für die Wochenprüfung mit rund 2000 Fragen je Modell wäre
+es zu langsam.
 
 Ab 0.9.5 prüft das Rig auch die Wochentabelle, sobald es erreichbar ist (statt des Jetson): nur wegen der Lage offene
 Zeilen werden bestätigt, wenn jedes Modell in beiden Reihenfolgen der Preisfrage die eigene Beschreibung wählt und die

@@ -6,6 +6,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,6 +28,7 @@ class FakeOllama:
         self.models = {m: {'name': m, 'digest': 'sha256:' + m.replace(':', '') * 2, 'size': 5 * 10**9,
                            'details': {'parameter_size': '27B', 'quantization_level': 'Q4_K_M'}} for m in models}
         self.no_think, self.full_disk = set(no_think), set(full_disk)
+        self.vram = 1.0  # Anteil im Grafikspeicher laut /api/ps
         self.picker = None  # picker(chat-Anfrage) -> Antwort-Dict; sonst erste Option bzw. fester Text
         self.chats, self.pulls, self.deleted = [], [], []
         outer = self
@@ -52,7 +54,8 @@ class FakeOllama:
                 if self.path == '/api/tags':
                     return self.reply(200, {'models': list(outer.models.values())})
                 if self.path == '/api/ps':
-                    return self.reply(200, {'models': [{'name': m, 'model': m, 'size': 6 * 10**9, 'size_vram': 6 * 10**9} for m in outer.models]})
+                    return self.reply(200, {'models': [{'name': m, 'model': m, 'size': 6 * 10**9, 'size_vram': int(6 * 10**9 * outer.vram)}
+                                                       for m in outer.models]})
                 self.reply(404, {'error': 'nicht gefunden'})
 
             def do_DELETE(self):
@@ -414,9 +417,60 @@ class KaputtesModell(unittest.TestCase):
                 asked = len(fake.chats)
                 rig.measure_model(state, fake.url, 'kaputt:1', job, lambda t: None)
                 self.assertEqual(len(fake.chats), asked)
+                # 0.9.21: ausdrücklich neu verlangt (vierte Grafikkarte): ungültige Antworten werden neu gefragt
+                fake.picker = None
+                said = []
+                info = rig.measure_model(state, fake.url, 'kaputt:1', job, said.append, retry=True)
+                self.assertEqual(info['zustand'], 'fertig')
+                self.assertEqual(len(fake.chats), asked + questions)
+                self.assertTrue(any('neuer Versuch' in t for t in said))
+                answers = rig.load_answers(rig.rig_dir(state), 'kaputt:1')
+                self.assertTrue(all(a['status'] == 'observed' for a in answers.values()))
+                # fertig gemessen: auch ein erneuter Versuch fragt nichts mehr
+                rig.measure_model(state, fake.url, 'kaputt:1', job, lambda t: None, retry=True)
+                self.assertEqual(len(fake.chats), asked + questions)
             finally:
                 rig.CONFIRMED_SAMPLE = orig
                 fake.close()
+
+    @unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+    def test_model_partly_on_cpu_is_aborted(self):
+        import hashlib
+        from test_bildpruefung import flyer
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            pdf = state / 'x.pdf'
+            flyer(pdf)
+            sha = hashlib.sha256(pdf.read_bytes()).hexdigest()
+            target = state / 'archiv' / 'W' / 'T' / (sha[:16] + '.pdf')
+            target.parent.mkdir(parents=True)
+            pdf.rename(target)
+            fake = FakeOllama(models=['gross:1'])
+            fake.vram = .85   # z. B. qwen3.5:27b-q8_0 (30 GB) passt nicht ganz in 36 GB
+            try:
+                job = rig.plan(state, fitz, pages=[{'referenz': None, 'haendler': 'TEST', 'seite': 1, 'sha256': sha}], say=lambda t: None)
+                info = rig.measure_model(state, fake.url, 'gross:1', job, lambda t: None)
+                self.assertEqual(info['zustand'], 'abgebrochen')
+                self.assertIn('85 % im Grafikspeicher', info['grund'])
+                self.assertEqual(len(fake.chats), 1)
+            finally:
+                fake.close()
+
+    def test_only_explicitly_listed_models_are_retried(self):
+        seen = {}
+        job = {'tasks': [{'id': 't', 'fragen': [{'id': 'q'}]}], 'kennung': 'k', 'fehlende_seiten': []}
+        with tempfile.TemporaryDirectory() as tmp, \
+                unittest.mock.patch.object(rig, 'find_rig', return_value=('http://rig:11434', '0.13.0', [])), \
+                unittest.mock.patch.object(rig, 'plan', return_value=job), \
+                unittest.mock.patch.object(rig, 'evaluate', return_value={}), \
+                unittest.mock.patch.object(rig, 'unload'), \
+                unittest.mock.patch.object(rig, 'measure_model', side_effect=lambda st, u, m, j, say, retry=False: seen.update({m: retry}) or {}):
+            rig.main(Path(tmp), lambda: None, env={'AF_RIG_MODELLE': 'qwen3-vl:32b-instruct,qwen3.5:27b-q8_0'})
+            self.assertEqual(seen, {'qwen3-vl:32b-instruct': True, 'qwen3.5:27b-q8_0': True})
+            seen.clear()
+            rig.main(Path(tmp), lambda: None, env={})
+            self.assertEqual(set(seen.values()), {False})                  # Standardliste: Abgebrochene bleiben übersprungen
+            self.assertEqual(list(seen), list(rig.MODELS))
 
 
 class Vorrang(unittest.TestCase):

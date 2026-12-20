@@ -131,10 +131,11 @@ def antwortet(url, offen=None):
     return bool(teile.hostname) and (offen(teile.hostname, teile.port or 11434) or offen(teile.hostname, 22))
 
 
-def bereitstellen(state, woche, finden, offen=None, schlafen=time.sleep, uhr=time.monotonic):
-    """Rig für den Wochenlauf anfordern und warten, bis es antwortet (finden() -> Adresse oder None).
-    Kommt es nicht hoch und antwortet auch nicht auf SSH: Stromzyklus und noch einmal warten. (Adresse | None, Text)."""
-    if not anfordern(state, 'Wochenlauf ' + woche, woche):
+def bereitstellen(state, woche, finden, offen=None, schlafen=time.sleep, uhr=time.monotonic, grund=None):
+    """Rig anfordern (Wochenlauf, ab 0.9.21 auch die Rig-Messung) und warten, bis es antwortet (finden() -> Adresse
+    oder None). Kommt es nicht hoch und antwortet auch nicht auf SSH: Stromzyklus und noch einmal warten.
+    `woche` zählt die Versuche (höchstens VERSUCHE_JE_WOCHE). (Adresse | None, Text)."""
+    if not anfordern(state, grund or 'Wochenlauf ' + woche, woche):
         return None, f'Rig diese Woche schon {VERSUCHE_JE_WOCHE}-mal angefordert – ohne Rig weiter.'
 
     def warten(sekunden):

@@ -314,5 +314,95 @@ class RigStrom(unittest.TestCase):
         self.assertIn("'rig-strom.json'", (ROOT / 'laufwechsel.py').read_text())
 
 
+class MessungMitStrom(unittest.TestCase):
+    """0.9.21: Die Rig-Messung schaltet das Rig über Home Assistant ein und fährt es danach wieder herunter."""
+
+    def test_rigcheck_is_recognised_by_its_lock_not_by_a_stale_process_file(self):
+        import fcntl
+        import client
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            # 20.12.: ein zweiter, sofort beendeter Start hatte die Prozessdatei überschrieben
+            (state / 'process-rigcheck.json').write_text(json.dumps({'pid': 999999, 'start': 'weg'}))
+            with unittest.mock.patch.object(client, 'STATE', state):
+                self.assertFalse(client._rigcheck_laeuft())
+                with (state / 'rigcheck.lock').open('a') as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)            # so hält die laufende Prüfung die Sperre
+                    import subprocess
+                    code = ('import sys,unittest.mock;sys.path.insert(0,%r);import client;from pathlib import Path;'
+                            'client.STATE=Path(%r);print(client._rigcheck_laeuft())') % (str(ROOT), str(state))
+                    out = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=60)
+                    self.assertEqual(out.stdout.strip().splitlines()[-1], 'True', out.stderr)
+                self.assertFalse(client._rigcheck_laeuft())
+
+    def test_measurement_requests_power_only_when_rig_is_off(self):
+        import client
+        from angebote import rig, rigstrom
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            calls = []
+            with unittest.mock.patch.object(client, 'STATE', state), \
+                    unittest.mock.patch.object(rig, 'known_rig', return_value='http://192.168.178.223:11434'), \
+                    unittest.mock.patch.object(rigstrom, 'bereitstellen', side_effect=lambda *a, **k: calls.append(k) or (None, '')):
+                client._messung_strom(rig, rigstrom)
+            self.assertEqual(calls, [])                                              # läuft schon: nichts anfordern
+            with unittest.mock.patch.object(client, 'STATE', state), \
+                    unittest.mock.patch.object(rig, 'known_rig', return_value=None), \
+                    unittest.mock.patch.object(rigstrom, 'bereitstellen',
+                                               side_effect=lambda *a, **k: calls.append(k) or (None, 'Rig nach 10 Minuten nicht erreichbar – x')):
+                client._messung_strom(rig, rigstrom)
+                with unittest.mock.patch.dict('os.environ', {'AF_RIG_STROM': '0'}):
+                    client._messung_strom(rig, rigstrom)                             # abgeschaltet: nie anfordern
+            self.assertEqual([c['grund'] for c in calls], ['Rig-Messung'])
+            self.assertIn('suche alle 2 Minuten weiter', json.loads((state / 'rig' / 'status.json').read_text())['text'])
+            # echte Anforderung: zählt unter eigenem Schlüssel, die Versuche des Wochenlaufs bleiben
+            rigstrom.anfordern(state, 'Wochenlauf 2026-KW52', '2026-KW52')
+            rigstrom.melden(state, bedarf=False)
+            uhr = [0.0]
+            url, _ = rigstrom.bereitstellen(state, 'Messung 2026-12-21', lambda: 'http://rig:11434', schlafen=lambda s: uhr.__setitem__(0, uhr[0] + s),
+                                            uhr=lambda: uhr[0], grund='Rig-Messung')
+            d = rigstrom.status(state)
+            self.assertEqual((url, d['grund'], d['versuche'], d['phase']), ('http://rig:11434', 'Rig-Messung', 1, 'laeuft'))
+
+    def test_measurement_shuts_rig_down_unless_weekly_check_still_runs(self):
+        import client
+        from angebote import rigstrom
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            # die Messung selbst steht in process-rig.json: aus ihrer Sicht zählt nur die Wochenprüfung
+            (state / 'process-rig.json').write_text(json.dumps({'pid': 1, 'start': 'x'}))
+            with unittest.mock.patch.object(client, 'STATE', state), \
+                    unittest.mock.patch('autonomy.activity.process_identity', return_value='x'), \
+                    unittest.mock.patch('angebote.rig.known_rig', return_value='http://192.168.178.223:11434'), \
+                    unittest.mock.patch.object(rigstrom, 'herunterfahren', return_value=(True, 'Rig heruntergefahren')) as aus:
+                self.assertEqual(client._rig_freigeben(print, messung=True), '')    # nicht vom Pi eingeschaltet
+                rigstrom.anfordern(state, 'Rig-Messung', 'Messung 2026-12-21')
+                self.assertIn('Rig-Messung läuft', client._rig_freigeben(print))    # Wochenlauf: Messung läuft noch
+                with unittest.mock.patch.object(client, '_rigcheck_laeuft', return_value=True):
+                    self.assertIn('Bildprüfung der Wochentabelle läuft', client._rig_freigeben(print, messung=True))
+                aus.assert_not_called()
+                self.assertIn('Home Assistant schaltet die Steckdose aus', client._rig_freigeben(print, messung=True))
+            d = rigstrom.status(state)
+            self.assertEqual((d['bedarf'], d['heruntergefahren'], d['phase']), (False, True, 'aus'))
+
+    def test_measurement_process_releases_rig_after_measuring(self):
+        import client
+        from angebote import rig
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            order = []
+            fake_rig = SimpleNamespace(
+                main=lambda st, f: order.append('messen') or rig.status(st, 'fertig', 'Messung fertig.'),
+                status=rig.status, _read=rig._read, rig_dir=rig.rig_dir, known_rig=lambda st: None)
+            with unittest.mock.patch.object(client, 'STATE', state), \
+                    unittest.mock.patch.dict('sys.modules', {'quellen': SimpleNamespace(_fitz=lambda *a: None)}), \
+                    unittest.mock.patch('angebote.rig', fake_rig), \
+                    unittest.mock.patch.object(client, '_messung_strom', side_effect=lambda r, s: order.append('strom')), \
+                    unittest.mock.patch.object(client, '_rig_freigeben', side_effect=lambda say, messung=False: order.append(('frei', messung)) or ' Rig heruntergefahren.'):
+                client.rig_measurement()
+            self.assertEqual(order, ['strom', 'messen', ('frei', True)])
+            self.assertEqual(json.loads((state / 'rig' / 'status.json').read_text())['text'], 'Messung fertig. Rig heruntergefahren.')
+
+
 if __name__ == '__main__':
     unittest.main()
