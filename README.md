@@ -88,6 +88,10 @@ gemessen; seine ungültigen Antworten werden neu gefragt, gültige bleiben. Lieg
 Grafikspeicher (Rest auf der CPU), bricht die Messung es ab: Für die Wochenprüfung mit rund 2000 Fragen je Modell wäre
 es zu langsam.
 
+Ab 0.9.22 ordnet die Auswertung Antworten über Bild und Frage zu, nicht über die laufende Nummer der Aufgabe (eine
+neue Referenzseite im Archiv verschiebt die Nummern), und rechnet bei jedem Paketstart neu. Für die Wochenprüfung
+wählt der Pi das Paar mit den meisten gemeinsamen Bestätigungen.
+
 Ab 0.9.5 prüft das Rig auch die Wochentabelle, sobald es erreichbar ist (statt des Jetson): nur wegen der Lage offene
 Zeilen werden bestätigt, wenn jedes Modell in beiden Reihenfolgen der Preisfrage die eigene Beschreibung wählt und die
 Gegenfrage keinen anderen Preis nennt. Die Modelle wählt der Pi nach der Messung (höchstens 1 % falsch bestätigt auf den

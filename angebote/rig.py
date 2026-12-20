@@ -187,7 +187,11 @@ def pull(url, model, say, attempts=6, pause=60):
                         continue
                     msg = json.loads(raw)
                     if msg.get('error'):
-                        raise PullError(str(msg['error'])[:500])
+                        err = str(msg['error'])
+                        if 'digest mismatch' in err or 'downloaded again' in err:
+                            # 20.12.: qwen3-vl kam beschädigt an; Ollama verwirft die Datei, ein neuer Versuch lädt neu
+                            raise ConnectionError('Prüfsumme falsch, Datei wird neu geladen')
+                        raise PullError(err[:500])
                     if msg.get('status') == 'success':
                         return
                     if msg.get('total') and time.monotonic() - last > 20:
@@ -396,6 +400,42 @@ def key_of(digest, task, q, system, user):
     return _sha(json.dumps([KEY_VERSION, digest, task['id'], q['id'], q['sha256'], system, user], sort_keys=True).encode())
 
 
+def plan_answers(d, model, job, digest=None, window=64, got=None):
+    """Antworten eines Modells zu den Aufgaben des aktuellen Plans: {(aufgabe, frage): Antwort}.
+    0.9.22: über den Schlüssel (Bild, Frage, Modell) statt über die laufende Nummer der Aufgabe. Kommt eine
+    Referenzseite ins Archiv (20.12.: 145 statt 144 Seiten), verschieben sich die Nummern dahinter; bisher landeten
+    die gespeicherten Antworten dann bei fremden Aufgaben. Eine Antwort unter einer anderen Nummer wird gefunden, wenn
+    Bild und Frage gleich sind (Nummer bis `window` daneben). digest: nur Antworten dieser Modellfassung."""
+    F = _fragen()
+    got = load_answers(d, model) if got is None else got
+    if digest is not None:
+        got = {k: a for k, a in got.items() if a.get('digest') == digest}
+    if not got:
+        return {}
+    digests = sorted({a.get('digest', '') for a in got.values()})
+    out, used, todo = {}, set(), []
+    for i, t in enumerate(job['tasks']):
+        for q in t['fragen']:
+            system, user = F.SYSTEM[q['art']], F.question(q)
+            k = next((k for k in (key_of(dg, t, q, system, user) for dg in digests) if k in got), None)
+            if k:
+                out[(t['id'], q['id'])] = got[k]
+                used.add(k)
+            else:
+                todo.append((i, t, q, system, user))
+    left = set(got) - used
+    for i, t, q, system, user in todo:
+        if not left:
+            break
+        for j in sorted(range(max(0, i - window), i + window + 1), key=lambda j: abs(j - i)):
+            k = next((k for k in (key_of(dg, {'id': f'r{j:04d}'}, q, system, user) for dg in digests) if k in left), None)
+            if k:
+                out[(t['id'], q['id'])] = got[k]
+                left.discard(k)
+                break
+    return out
+
+
 # ---------------------------------------------------------------- Vorrang der Wochenprüfung vor der Messung
 
 def _priority_path(state):
@@ -491,6 +531,7 @@ def measure_model(state, url, model, job, say, evaluate_every=100, retry=False):
     states[model] = info
     _write(d / 'modelle.json', states)
     done = load_answers(d, model)
+    moved = plan_answers(d, model, job, digest=digest, got=done)  # 0.9.22: auch unter alter Aufgabennummer
     todo = [(t, q) for t in job['tasks'] for q in t['fragen']]
     recent = []  # Antworten dieses Modells in Reihenfolge (gespeicherte zuerst), für die Prüfung auf ungültige Antworten
     total = len(todo)
@@ -501,6 +542,8 @@ def measure_model(state, url, model, job, say, evaluate_every=100, retry=False):
         for n, (t, q) in enumerate(todo):
             system, user = F.SYSTEM[q['art']], F.question(q)
             key = key_of(digest, t, q, system, user)
+            if key not in done and (t['id'], q['id']) in moved:
+                done[key] = moved[(t['id'], q['id'])]
             if key in done and not (retry and done[key].get('status') != 'observed'):
                 recent.append(done[key])
                 if len(recent) == 20 and _broken(recent):
@@ -573,7 +616,7 @@ def measure_model(state, url, model, job, say, evaluate_every=100, retry=False):
                 evaluate(state)
     if info['zustand'] == 'laeuft':
         info['zustand'] = 'fertig'
-    info['antworten'] = sum(1 for a in done.values() if a.get('status') == 'observed')
+    info['antworten'] = sum(1 for a in plan_answers(d, model, job, digest=digest).values() if a.get('status') == 'observed')
     states = _read(d / 'modelle.json', {}) or {}
     states[model] = info
     _write(d / 'modelle.json', states)
@@ -664,16 +707,25 @@ def check_models(state, env=None):
     if env.get('AF_RIG_PRUEFMODELLE'):
         return [m.strip() for m in env['AF_RIG_PRUEFMODELLE'].split(',') if m.strip()], 'festgelegt (AF_RIG_PRUEFMODELLE)'
     report = _read(rig_dir(state) / 'auswertung.json', {}) or {}
-    good = []
+    good = {}
     for model, r in (report.get('modelle') or {}).items():
         rule = (r.get('regeln') or {}).get('woche') or {}
         done = r.get('offene_zeilen_fertig', 0) >= .9 * max(1, report.get('offen', 1))
         confirmed = rule.get('bestaetigt_richtig', 0) + rule.get('bestaetigt_falsch', 0)
         if done and confirmed and rule.get('fehlerquote', 1) <= MAX_ERROR:
-            good.append((rule['bestaetigt_richtig'] / max(1, rule.get('richtige_zeilen', 1)), model))
+            good[model] = rule['bestaetigt_richtig'] / max(1, rule.get('richtige_zeilen', 1))
+    # 0.9.22: Sonntags müssen beide Modelle zustimmen – also zählt, welches Paar zusammen die meisten richtigen Zeilen
+    # bestätigt (bisher: die zwei besten Einzelmodelle). Gleichstand: das Paar der besseren Einzelmodelle.
+    pairs = []
+    for name, x in (report.get('paare') or {}).items():
+        m1, _, m2 = name.partition(' + ')
+        ok, bad = x.get('bestaetigt_richtig', 0), x.get('bestaetigt_falsch', 0)
+        if m1 in good and m2 in good and ok and bad / (ok + bad) <= MAX_ERROR:
+            pairs.append((ok / max(1, x.get('richtige_zeilen', 1)), good[m1] + good[m2], sorted((m1, m2), key=lambda m: -good[m])))
+    if pairs:
+        return max(pairs)[2], 'bestes Paar nach Messung auf den Referenzseiten'
     if good:
-        chosen = [m for _, m in sorted(good, reverse=True)[:2]]
-        return chosen, 'nach Messung auf den Referenzseiten'
+        return sorted(good, key=lambda m: -good[m])[:2], 'nach Messung auf den Referenzseiten'
     return list(DEFAULT_CHECK), 'Standard (noch keine fertige Messung)'
 
 
@@ -885,7 +937,7 @@ def evaluate(state):
     for model in list(states) + [m for m in MODELS if m not in states]:
         got = load_answers(d, model)
         if got:
-            answered[model] = {(a['aufgabe'], a['frage']): a for a in got.values()}
+            answered[model] = plan_answers(d, model, job, got=got)
     report = {'stand': time.time(), 'aufgaben': len(index), 'offen': len(open_ids), 'offen_richtig': open_right,
               'offen_falsch': len(open_ids) - open_right, 'fehlende_seiten': len(job.get('fehlende_seiten', [])), 'modelle': {}, 'paare': {}}
     lines = [f"Rig-Messung · {len(index)} Angebote auf {len({(i['sha256'], i['seite']) for i in index.values()})} Referenzseiten"

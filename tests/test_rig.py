@@ -28,6 +28,7 @@ class FakeOllama:
         self.models = {m: {'name': m, 'digest': 'sha256:' + m.replace(':', '') * 2, 'size': 5 * 10**9,
                            'details': {'parameter_size': '27B', 'quantization_level': 'Q4_K_M'}} for m in models}
         self.no_think, self.full_disk = set(no_think), set(full_disk)
+        self.digest_fail = {}  # Modell -> so oft „digest mismatch“ beim Laden
         self.vram = 1.0  # Anteil im Grafikspeicher laut /api/ps
         self.picker = None  # picker(chat-Anfrage) -> Antwort-Dict; sonst erste Option bzw. fester Text
         self.chats, self.pulls, self.deleted = [], [], []
@@ -71,6 +72,10 @@ class FakeOllama:
                     outer.pulls.append(data['model'])
                     if data['model'] in outer.full_disk:
                         return self.reply(200, None, lines=[{'status': 'pulling manifest'}, {'error': 'write: no space left on device'}])
+                    if outer.digest_fail.get(data['model']):
+                        outer.digest_fail[data['model']] -= 1
+                        return self.reply(200, None, lines=[{'status': 'pulling manifest'}, {'error': 'digest mismatch, file must be '
+                                                            'downloaded again: want sha256:4c7f, got sha256:8455'}])
                     if data['model'].startswith('gibtsnicht'):
                         return self.reply(200, None, lines=[{'error': 'pull model manifest: file does not exist'}])
                     outer.models[data['model']] = {'name': data['model'], 'digest': 'sha256:' + 'ab' * 32, 'size': 7 * 10**9, 'details': {}}
@@ -129,6 +134,20 @@ class Verbindung(unittest.TestCase):
         reply = rig.chat(self.fake.url, 'mistral-small3.2:24b', 's', 'u', b'\xff\xd8', {'type': 'object', 'properties': {'answer': {'enum': ['A']}}}, 8, 30)
         self.assertEqual(json.loads(reply['message']['content']), {'answer': 'A'})
         self.assertNotIn('think', self.fake.chats[-1])
+
+    def test_pull_retries_after_damaged_download(self):
+        fake = FakeOllama()
+        try:
+            fake.digest_fail['qwen3-vl:32b-instruct'] = 2
+            said = []
+            rig.pull(fake.url, 'qwen3-vl:32b-instruct', said.append, pause=0)
+            self.assertEqual(fake.pulls.count('qwen3-vl:32b-instruct'), 3)
+            self.assertIn('Prüfsumme falsch', said[0])
+            fake.digest_fail['x:1'] = 9
+            with self.assertRaisesRegex(rig.PullError, 'Prüfsumme falsch'):
+                rig.pull(fake.url, 'x:1', said.append, attempts=2, pause=0)
+        finally:
+            fake.close()
 
     def test_pull_streams_progress_and_reports_unknown_model(self):
         said = []
@@ -208,6 +227,44 @@ class Messung(unittest.TestCase):
         before = len(self.fake.chats)
         rig.measure_model(self.state, self.fake.url, 'qwen3.5:27b', job, lambda t: None)
         self.assertEqual(len(self.fake.chats) - before, len(lines) - 2)
+
+    def test_new_reference_page_shifts_task_numbers_but_answers_stay_with_their_image(self):
+        # 20.12.: 145 statt 144 Referenzseiten im Archiv; die Antworten landeten bei fremden Aufgaben
+        import hashlib
+        job_a = rig.plan(self.state, fitz, pages=self.pages, say=lambda t: None)
+        rig.measure_model(self.state, self.fake.url, 'qwen3.5:27b', job_a, lambda t: None)
+        asked = len(self.fake.chats)
+        doc = fitz.open()
+        page = doc.new_page(width=600, height=800)
+        for x, y, text, size in [(30, 300, 'Grillzange', 10), (30, 312, 'Edelstahl, 40 cm', 8), (200, 300, 'Grillrost', 10),
+                                 (200, 312, 'verchromt, 60 cm', 8), (120, 380, '7.99', 30), (290, 380, '12.99', 30)]:
+            page.insert_text((x, y), text, fontsize=size, fontname='hebo' if size == 10 else 'helv')
+        neu = self.state / 'neu.pdf'
+        doc.save(neu)
+        sha = hashlib.sha256(neu.read_bytes()).hexdigest()
+        target = self.state / 'archiv' / '2026-KW51' / 'NEU' / (sha[:16] + '.pdf')
+        target.parent.mkdir(parents=True)
+        neu.rename(target)
+        job_b = rig.plan(self.state, fitz, pages=[{'referenz': None, 'haendler': 'NEU', 'seite': 1, 'sha256': sha}] + self.pages,
+                         say=lambda t: None)
+        new_tasks = len(job_b['tasks']) - len(job_a['tasks'])
+        self.assertGreater(new_tasks, 0)
+        old_sha = {(t['id'], q['id']): q['sha256'] for t in job_a['tasks'] for q in t['fragen']}
+        mapped = rig.plan_answers(rig.rig_dir(self.state), 'qwen3.5:27b', job_b)
+        self.assertEqual(len(mapped), sum(len(t['fragen']) for t in job_a['tasks']))
+        for t in job_b['tasks']:
+            for q in t['fragen']:
+                a = mapped.get((t['id'], q['id']))
+                if a:
+                    self.assertEqual(old_sha[(a['aufgabe'], a['frage'])], q['sha256'])   # dasselbe Bild, dieselbe Frage
+        self.assertTrue(any(a['aufgabe'] != tid for (tid, _), a in mapped.items()))       # Nummern haben sich verschoben
+        # Messung mit dem neuen Plan fragt nur die neue Seite
+        info = rig.measure_model(self.state, self.fake.url, 'qwen3.5:27b', job_b, lambda t: None)
+        self.assertEqual(len(self.fake.chats) - asked, sum(len(t['fragen']) for t in job_b['tasks'][:new_tasks]))
+        self.assertEqual(info['antworten'], sum(len(t['fragen']) for t in job_b['tasks']))
+        # Auswertung: jede offene Zeile hat ihre eigenen Antworten
+        report = rig.evaluate(self.state)
+        self.assertEqual(report['modelle']['qwen3.5:27b']['offene_zeilen_fertig'], report['offen'])
 
     def test_full_disk_removes_only_measured_models_this_tool_pulled(self):
         d = rig.rig_dir(self.state)
@@ -496,6 +553,17 @@ class Vorrang(unittest.TestCase):
                 'a:1': rule(380, 1), 'b:1': rule(390, 9), 'c:1': rule(300, 0), 'd:1': dict(rule(399, 0), offene_zeilen_fertig=50)}}))
             self.assertEqual(rig.check_models(state, env={})[0], ['a:1', 'c:1'])     # b zu viele Fehler, d nicht fertig gemessen
             self.assertEqual(rig.check_models(state, env={'AF_RIG_PRUEFMODELLE': 'x:1, y:2'})[0], ['x:1', 'y:2'])
+            # 0.9.22: das Paar mit den meisten gemeinsamen Bestätigungen, nicht die zwei besten Einzelmodelle
+            pair = lambda ok, bad=0: {'bestaetigt_richtig': ok, 'bestaetigt_falsch': bad, 'richtige_zeilen': 400}  # noqa: E731
+            models = {'gemma4:31b': rule(368, 0), 'qwen3.5:27b': rule(357, 0), 'qwen3.5:27b-q8_0': rule(358, 0), 'b:1': rule(390, 9)}
+            paare = {'qwen3.5:27b + gemma4:31b': pair(352), 'gemma4:31b + qwen3.5:27b-q8_0': pair(349),
+                     'qwen3.5:27b + qwen3.5:27b-q8_0': pair(340), 'gemma4:31b + b:1': pair(380, 2)}
+            (state / 'rig' / 'auswertung.json').write_text(json.dumps({'offen': 412, 'modelle': models, 'paare': paare}))
+            chosen, why = rig.check_models(state, env={})
+            self.assertEqual((chosen, why), (['gemma4:31b', 'qwen3.5:27b'], 'bestes Paar nach Messung auf den Referenzseiten'))
+            paare['gemma4:31b + qwen3.5:27b-q8_0'] = pair(352)                           # Gleichstand: bessere Einzelmodelle
+            (state / 'rig' / 'auswertung.json').write_text(json.dumps({'offen': 412, 'modelle': models, 'paare': paare}))
+            self.assertEqual(rig.check_models(state, env={})[0], ['gemma4:31b', 'qwen3.5:27b-q8_0'])
 
 
 class Auswertung(unittest.TestCase):
@@ -541,6 +609,23 @@ class Einbindung(unittest.TestCase):
         source = (ROOT / 'client.py').read_text()
         self.assertIn("os.environ.get('AF_RIG_MESSUNG')!='1'", source)
         self.assertIn("elif sys.argv[1:]==['rig']:rig_measurement()", source)
+        main = source[source.index('def main():'):]
+        self.assertLess(main.index('refresh_rig_evaluation()'), main.index('start_rig()'))
+
+    def test_package_start_recomputes_evaluation_without_rig(self):
+        import unittest.mock
+        import client
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            with unittest.mock.patch.object(client, 'STATE', state):
+                self.assertIsNone(client.refresh_rig_evaluation())                 # nie gemessen: nichts
+                (state / 'rig').mkdir()
+                (state / 'rig' / 'plan.json').write_text('{}')
+                with unittest.mock.patch.object(rig, 'evaluate', return_value={'kurz': 'Bestes Einzelmodell x'}) as ev:
+                    self.assertEqual(client.refresh_rig_evaluation(), {'kurz': 'Bestes Einzelmodell x'})
+                ev.assert_called_once_with(state)
+                with unittest.mock.patch.object(rig, 'evaluate', side_effect=ValueError('kaputt')):
+                    self.assertIsNone(client.refresh_rig_evaluation())             # hält den Start nicht auf
 
 
 if __name__ == '__main__':

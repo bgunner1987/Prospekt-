@@ -1,3 +1,24 @@
+# Angebotsfinder 0.9.21 → 0.9.22
+
+Befund aus der Messung vom 20.12. (qwen3.5:27b-q8_0 neu, qwen3-vl:32b-instruct erneut versucht):
+
+* **Auswertung ordnete alte Antworten fremden Aufgaben zu.** Seit dem 30.11. liegt eine Referenzseite mehr im Archiv
+  des Pi (145 statt 144, 601 statt 600 Angebote). Die Aufgaben sind durchnummeriert, die Nummern dahinter haben sich
+  verschoben, und die Auswertung suchte Antworten über diese Nummer. Gemma4, qwen3.5 und mistral sahen dadurch deutlich
+  schlechter aus (qwen3.5:27b p1 83,9 % statt 91,8 %), die neu gemessene q8-Fassung nicht. Jetzt werden Antworten über
+  Bild und Frage zugeordnet (eine Antwort unter anderer Nummer wird gefunden, wenn Bild und Frage gleich sind). Die
+  Messung fragt solche Antworten auch nicht neu.
+* **Auswertung bei jedem Paketstart neu**, auch ohne Rig („RIG-AUSWERTUNG ERNEUERT: …“). So ist die Modellwahl für
+  Sonntag gleich nach dem Update richtig.
+* **Sonntags das beste Paar:** Die Wochenprüfung bestätigt nur, was beide Modelle bestätigen. Der Pi wählt deshalb das
+  Paar mit den meisten gemeinsamen Bestätigungen (höchstens 1 % falsch) statt der zwei besten Einzelmodelle; bei
+  Gleichstand das Paar der besseren Einzelmodelle.
+* **Beschädigter Download wird wiederholt:** qwen3-vl:32b-instruct scheiterte am 20.12. mit „digest mismatch, file must
+  be downloaded again“. Ollama verwirft die Datei; die Messung lädt jetzt bis zu fünfmal neu, statt das Modell als
+  „nicht geladen“ zu überspringen.
+* Erstes Ergebnis q8: qwen3.5:27b-q8_0 bestätigt 358 von 409 richtigen offenen Zeilen (qwen3.5:27b am 30.11.: 357),
+  keine falsch, 3,9 s je Antwort, ganz im Grafikspeicher. Die genauere Fassung bringt allein also kaum etwas.
+
 # Angebotsfinder 0.9.20 → 0.9.21
 
 Das Rig hat seit dem 19.12. vier Grafikkarten (RTX 3060 12 GB und 3 × RTX 3070 8 GB, 36 GB statt 28 GB). Damit passen

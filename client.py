@@ -533,6 +533,20 @@ def weekly_state(state,week,pdfs):
     return 'fertig' if done.get('bildpruefung') else 'pruefen'
 
 
+def refresh_rig_evaluation():
+    """0.9.22: Rig-Auswertung (zustand/rig/auswertung.*, Grundlage der Modellwahl am Sonntag) bei jedem Paketstart mit
+    dem aktuellen Programm neu rechnen, auch ohne Rig. Ohne frühere Messung: nichts."""
+    if not (STATE/'rig'/'plan.json').is_file():return None
+    try:
+        from angebote import rig
+        result=rig.evaluate(STATE)
+        if result and result.get('kurz'):print('RIG-AUSWERTUNG ERNEUERT: '+result['kurz'],flush=True)
+        return result
+    except Exception as exc:
+        print('Rig-Auswertung nicht erneuert: '+str(exc)[:200],flush=True)
+        return None
+
+
 def start_rig():
     if os.environ.get('AF_RIG_MESSUNG')!='1':return
     from autonomy.activity import process_identity
@@ -641,6 +655,7 @@ def main():
     url=preview()
     print('\nANGEBOTSFINDER '+RELEASE+' · Paket '+code[:8]+' · AUTOMATISCHE SELBSTPRÜFUNG',flush=True)
     print('FORTSCHRITT UND ERGEBNIS: '+url,flush=True)
+    refresh_rig_evaluation()
     try:start_rig()
     except Exception as exc:print('Rig-Messung nicht gestartet: '+str(exc)[:200],flush=True)
     try:
