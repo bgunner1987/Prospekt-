@@ -1,3 +1,18 @@
+# Angebotsfinder 0.9.25 → 0.9.26
+
+Befund vom 21.12. (Ollama-Protokoll des Rigs): Ollama 0.40.19 lehnt für gemma4:31b und qwen3.5:27b jedes Bild ab:
+„failed to decode buffer as either image/audio/video“. Diese Modelle laufen in Ollama über llama.cpp, und dessen neuer
+Bildleser kann unsere JPEG-Ausschnitte nicht öffnen. Die Ausschnitte schreibt MuPDF als progressives JPEG; ob genau das
+der Grund ist, ist nicht geprüft. qwen3-vl läuft über Ollamas eigenen Weg und liest dieselben Bilder. Am 20.12. morgens
+hatten gemma4 und qwen3.5 die Wochentabelle noch geprüft; Ollama auf dem Rig hat sich also dazwischen geändert.
+
+* **Lehnt ein Modell ein JPEG ab, bekommt es dasselbe Bild als PNG**, verlustfrei aus dem JPEG umgewandelt (gleiche
+  Bildpunkte), und ab dann gleich PNG. Gilt für die Messung und für die Prüfung der Wochentabelle am Sonntag: Dort
+  hätte sonst qwen3.5:27b-q8_0 (ebenfalls llama.cpp) keine Zeile bestätigt. Gespeicherte Antworten bleiben gültig.
+* **Korrektur zu meiner Vermutung vom 20.12.:** Das Rig ist am Abend sehr wohl hochgefahren. Die Messung fand es um
+  21:50, beide Modelle brachen nach fünf abgelehnten Bildern ab, und der Pi fuhr das Rig um 21:55 wieder herunter.
+  Die BIOS-Einstellung war nicht der Grund.
+
 # Angebotsfinder 0.9.24 → 0.9.25
 
 * **Jede Rig-Messung darf das Rig einschalten.** Die Anforderungen der Messung zählten je Tag, höchstens zwei. Am

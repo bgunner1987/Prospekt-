@@ -31,6 +31,8 @@ class FakeOllama:
         self.digest_fail = {}  # Modell -> so oft „digest mismatch“ beim Laden
         self.vram = 1.0  # Anteil im Grafikspeicher laut /api/ps
         self.reject_first = 0  # so viele Bildfragen mit HTTP 400 „Failed to load image“ ablehnen
+        self.reject_jpeg = set()  # Modelle, die JPEG ablehnen und PNG lesen (Ollama 0.40, llama.cpp-Weg, 21.12.)
+        self.formats = []  # Bildformat je angenommener Frage
         self.picker = None  # picker(chat-Anfrage) -> Antwort-Dict; sonst erste Option bzw. fester Text
         self.chats, self.pulls, self.deleted = [], [], []
         outer = self
@@ -90,6 +92,12 @@ class FakeOllama:
                     if outer.reject_first:
                         outer.reject_first -= 1
                         return self.reply(400, {'error': 'Failed to load image or audio file'})
+                    import base64
+                    head = base64.b64decode((data['messages'][-1].get('images') or [''])[0])[:4]
+                    if data['model'] in outer.reject_jpeg and head[:2] == b'\xff\xd8':
+                        return self.reply(400, {'error': 'Failed to load image or audio file'})
+                    if head:
+                        outer.formats.append('png' if head == b'\x89PNG' else 'jpeg' if head[:2] == b'\xff\xd8' else 'anders')
                     outer.chats.append(data)
                     schema = data['format']
                     if outer.picker:
@@ -330,9 +338,13 @@ class Wochenpruefung(unittest.TestCase):
             pan = next((line[0] for line in text.splitlines() if line[:2] in ('A:', 'B:', 'C:') and 'Bratpfanne' in line), keys[0])
             return {'answer': pan}   # Preisfrage: immer die Bratpfanne
         self.fake.picker = picker
+        self.fake.reject_jpeg = {'qwen3.5:27b'}   # 0.9.26: Ollama 0.40 liest für dieses Modell kein JPEG – PNG geht
+        self.addCleanup(rig._png_models.clear)
+        self.addCleanup(rig.use_png, None)
         before = self.rows()
         self.assertNotEqual(before[1999]['status'], 'bestaetigt')
         summary = rig.weekly_check(self.state, fitz, env={'AF_RIG': self.fake.url}, say=lambda t: None)
+        self.assertEqual(set(self.fake.formats), {'png'})
         after = self.rows()
         self.assertEqual(after[1999]['status'], 'bestaetigt')          # Pfanne: beide Reihenfolgen eigene Beschreibung
         self.assertIn('bildpruefung', after[1999]['pruefungen'])
@@ -531,6 +543,50 @@ class KaputtesModell(unittest.TestCase):
                 self.assertEqual(info['zustand'], 'abgebrochen')
                 self.assertIn('HTTP 400', info['grund'])
             finally:
+                fake.close()
+
+    @unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+    def test_model_rejecting_jpeg_gets_the_same_image_as_png(self):
+        # 21.12.: Ollama 0.40.19 lehnte für gemma4 und qwen3.5 jedes JPEG ab („failed to decode buffer as either
+        # image/audio/video“); beide Modelle brachen nach fünf Ablehnungen ab. qwen3-vl las dieselben Bilder.
+        import base64
+        import hashlib
+        from test_bildpruefung import flyer
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            pdf = state / 'x.pdf'
+            flyer(pdf)
+            sha = hashlib.sha256(pdf.read_bytes()).hexdigest()
+            target = state / 'archiv' / 'W' / 'T' / (sha[:16] + '.pdf')
+            target.parent.mkdir(parents=True)
+            pdf.rename(target)
+            fake = FakeOllama(models=['jpegnein:1', 'jpegja:1'])
+            fake.reject_jpeg = {'jpegnein:1'}
+            try:
+                rig.use_png(fitz)
+                job = rig.plan(state, fitz, pages=[{'referenz': None, 'haendler': 'TEST', 'seite': 1, 'sha256': sha}], say=lambda t: None)
+                questions = sum(len(t['fragen']) for t in job['tasks'])
+                info = rig.measure_model(state, fake.url, 'jpegnein:1', job, lambda t: None)
+                self.assertEqual((info['zustand'], info['antworten']), ('fertig', questions))
+                self.assertEqual(fake.formats, ['png'] * questions)            # nach der ersten Ablehnung gleich PNG
+                sent = base64.b64decode(fake.chats[0]['messages'][-1]['images'][0])
+                jpeg = (rig.rig_dir(state) / 'bilder' / job['tasks'][0]['fragen'][0]['bild']).read_bytes()
+                self.assertEqual(fitz.Pixmap(sent).samples, fitz.Pixmap(jpeg).samples)   # dieselben Bildpunkte
+                fake.formats.clear()
+                info = rig.measure_model(state, fake.url, 'jpegja:1', job, lambda t: None)
+                self.assertEqual(set(fake.formats), {'jpeg'})                  # wer JPEG liest, bekommt weiter JPEG
+                # Schlüssel unverändert: die gespeicherten Antworten gelten, nichts wird neu gefragt
+                asked = len(fake.chats)
+                rig.measure_model(state, fake.url, 'jpegnein:1', job, lambda t: None, retry=True)
+                self.assertEqual(len(fake.chats), asked)
+                # ohne Umwandler (kein PyMuPDF): Ablehnung wie bisher als ungültige Antwort
+                rig._png_models.discard('jpegnein:1')
+                rig.use_png(None)
+                with self.assertRaises(rig.ModelFailure):
+                    rig.chat(fake.url, 'jpegnein:1', 's', 'u', jpeg, {'type': 'object', 'properties': {'answer': {'enum': ['A']}}}, 8, 30)
+            finally:
+                rig.use_png(None)
+                rig._png_models.clear()
                 fake.close()
 
     @unittest.skipIf(fitz is None, 'PyMuPDF fehlt')

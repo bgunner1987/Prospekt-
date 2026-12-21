@@ -228,19 +228,50 @@ def unload(url, model):
         pass
 
 
+# 0.9.26: Ollama 0.40 liest Bilder für Modelle auf dem llama.cpp-Weg (gemma4, qwen3.5) mit einem neuen Bildleser, der
+# unsere JPEG-Ausschnitte (MuPDF, progressiv) ablehnt: „Failed to load image or audio file“, im Ollama-Protokoll
+# „failed to decode buffer as either image/audio/video“. qwen3-vl (eigener Weg in Ollama) liest sie. Lehnt ein Modell ein
+# JPEG ab, geht dasselbe Bild als PNG (verlustfrei aus dem JPEG, also dieselben Bildpunkte) noch einmal hin, und das
+# Modell bekommt ab dann gleich PNG. Gespeicherte Antworten bleiben gültig: Schlüssel ist weiter das JPEG.
+_png = None          # Umwandler JPEG -> PNG (braucht PyMuPDF; gesetzt von main/weekly_check)
+_png_models = set()  # Modelle, die PNG bekommen
+
+
+def use_png(fitz):
+    global _png
+    _png = (lambda data: fitz.Pixmap(data).tobytes('png')) if fitz is not None else None
+
+
+def _image_rejected(code, text):
+    return code == 400 and re.search(r'load image|decode buffer|image/audio', text, re.I) is not None
+
+
 def chat(url, model, system, user, image, fmt, num_predict, timeout):
     import base64
+
+    def encoded(data):
+        return [base64.b64encode(data).decode()]
+    png = model in _png_models and _png is not None
     body = {'model': model, 'stream': False, 'think': False, 'keep_alive': '30m', 'format': fmt,
             'messages': [{'role': 'system', 'content': system},
-                         {'role': 'user', 'content': user, 'images': [base64.b64encode(image).decode()]}],
+                         {'role': 'user', 'content': user, 'images': encoded(_png(image) if png else image)}],
             'options': {'num_ctx': 4096, 'num_predict': num_predict, 'temperature': 0, 'top_p': .9, 'seed': 7}}
-    for _ in range(2):
+    for _ in range(3):
         try:
             return call(url, '/api/chat', body, timeout=timeout)
         except urllib.error.HTTPError as exc:
             text = exc.read().decode('utf-8', 'replace')[:500]
             if exc.code == 400 and 'think' in text and 'think' in body:  # Modell ohne Denkmodus
                 body.pop('think')
+                continue
+            if not png and _png is not None and _image_rejected(exc.code, text):
+                try:
+                    converted = _png(image)
+                except Exception:  # noqa: BLE001 – nicht umwandelbar: Ablehnung wie bisher melden
+                    raise ModelFailure(f'HTTP {exc.code}: {text}') from None
+                png = True
+                _png_models.add(model)
+                body['messages'][1]['images'] = encoded(converted)
                 continue
             raise ModelFailure(f'HTTP {exc.code}: {text}') from None
     raise ModelFailure('Anfrage abgelehnt')
@@ -665,7 +696,9 @@ def main(state, load_fitz, env=None):
                                '„Expose Ollama to the network“ bzw. OLLAMA_HOST=0.0.0.0, Port 11434 in der Windows-Firewall frei?')
         time.sleep(float(env.get('AF_RIG_SUCHPAUSE') or 120))
     status(state, 'gefunden', f'Rig gefunden: {url} (Ollama {version})', rig=url, ollama=version, gefunden=found)
-    job = plan(state, load_fitz(), say=lambda text: status(state, 'vorbereiten', text))
+    fitz = load_fitz()
+    use_png(fitz)
+    job = plan(state, fitz, say=lambda text: status(state, 'vorbereiten', text))
     if not job['tasks']:
         status(state, 'fehler', 'Keine der Referenzseiten liegt im Prospektarchiv des Pi.')
         return False
@@ -766,6 +799,7 @@ def weekly_check(state, fitz, env=None, say=print):
     url = known_rig(state, env)
     if not url:
         raise RigGone('Rig nicht erreichbar (Ollama auf Port 11434)')
+    use_png(fitz)
     models, why = check_models(state, env)
     d = rig_dir(state) / 'woche'
     d.mkdir(exist_ok=True)
