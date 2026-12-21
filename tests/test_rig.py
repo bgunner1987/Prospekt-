@@ -19,6 +19,8 @@ except ImportError:  # pragma: no cover
     fitz = None
 
 from angebote import rig  # noqa: E402
+from angebote import bildpruefung as B  # noqa: E402
+from unittest.mock import patch  # noqa: E402
 
 
 class FakeOllama:
@@ -328,6 +330,19 @@ class Messung(unittest.TestCase):
         self.assertIn(f"n1 ✗ {other['key']} {other['text']} statt {n['erwartet']}", text)
         self.assertIn('rig/nicht_bestaetigt.txt', (self.state / 'rig' / 'auswertung.txt').read_text())
 
+    def test_reference_crops_keep_every_answer_option(self):
+        # 0.9.28: bei 19 der 54 nicht bestätigten Zeilen fehlte die richtige Beschreibung im Bild
+        from unittest.mock import patch
+        calls, orig = [], B.region
+
+        def spy(mark, others, pw, ph, keep=()):
+            calls.append((list(others), list(keep)))
+            return orig(mark, others, pw, ph, keep=keep)
+        with patch.object(B, 'region', spy):
+            rig.plan(self.state, fitz, pages=self.pages, say=lambda t: None)
+        self.assertTrue(calls)
+        self.assertTrue(all(others == keep for others, keep in calls))
+
     def test_full_disk_removes_only_measured_models_this_tool_pulled(self):
         d = rig.rig_dir(self.state)
         job = rig.plan(self.state, fitz, pages=self.pages, say=lambda t: None)
@@ -393,7 +408,14 @@ class Wochenpruefung(unittest.TestCase):
         self.addCleanup(rig.use_png, None)
         before = self.rows()
         self.assertNotEqual(before[1999]['status'], 'bestaetigt')
-        summary = rig.weekly_check(self.state, fitz, env={'AF_RIG': self.fake.url}, say=lambda t: None)
+        calls, orig = [], B.region
+
+        def spy(mark, others, pw, ph, keep=()):
+            calls.append(list(others) == list(keep))
+            return orig(mark, others, pw, ph, keep=keep)
+        with patch.object(B, 'region', spy):
+            summary = rig.weekly_check(self.state, fitz, env={'AF_RIG': self.fake.url}, say=lambda t: None)
+        self.assertTrue(calls and all(calls))                         # 0.9.28: jede Antwortmöglichkeit im Bild
         self.assertEqual(set(self.fake.formats), {'png'})
         after = self.rows()
         self.assertEqual(after[1999]['status'], 'bestaetigt')          # Pfanne: beide Reihenfolgen eigene Beschreibung

@@ -79,7 +79,9 @@ Bildprüfung mit 896er-Ausschnitten, lädt die Modelle auf das Rig (`AF_RIG_MODE
 der Fortschrittsseite. Ergebnis `zustand/rig/auswertung.txt` (auch in der Kurzdiagnose): Treffer je Frage und für
 Regeln wie „p1, p2 und n1 bestätigen“ die Fehlerquote mit 95-%-Obergrenze. Ab 0.9.27 zusätzlich
 `zustand/rig/nicht_bestaetigt.txt`: je richtiger offener Zeile, die die Sonntagsmodelle nicht bestätigen, welches
-Modell welche Frage ablehnt und was es stattdessen gewählt hat. Die Wochentabelle bleibt unverändert.
+Modell welche Frage ablehnt und was es stattdessen gewählt hat. Die Wochentabelle bleibt unverändert. Ab 0.9.28
+steht in den Rig-Ausschnitten jede Antwortmöglichkeit (alle Beschreibungen bzw. alle Preise der Frage); große
+Ausschnitte werden höchstens auf die doppelte PDF-Größe verkleinert und bis 1344 Bildpunkte lang.
 
 Ab 0.9.21 schaltet die Messung das Rig selbst ein, wie der Wochenlauf: Ist es aus, meldet der Pi Bedarf, Home Assistant
 schaltet die Steckdose ein (mit Stromzyklus, falls es nicht hochkommt), und nach der Messung fährt der Pi es per SSH

@@ -1,3 +1,21 @@
+# Angebotsfinder 0.9.27 → 0.9.28
+
+Befund aus `rig/nicht_bestaetigt.txt` (21.12.) und den Ausschnitten der Referenzseiten: Bei 24 der 54 richtigen
+Zeilen, die das Paar gemma4 + qwen3.5 nicht bestätigt, war die richtige Antwort gar nicht im Bild. Bei 19 fehlte die
+richtige Beschreibung im Preisbild, bei 17 der richtige Preis im Namensbild (16 davon REWE, 5 PENNY, 3 EDEKA). Bei 49
+der 54 fehlte mindestens eine der Antwortmöglichkeiten. Der Ausschnitt nahm nur Beschreibungen bzw. Preise bis zum
+Vierfachen der Höhe des markierten Kastens auf; auf den REWE-Fleischseiten steht der Preis aber 170–200 pt neben
+seinem Text. Die Modelle wählten dann die sichtbare Nachbarbeschreibung, lasen „Aktion“ oder antworteten „keine passt“.
+
+* **Auf dem Rig steht jede Antwortmöglichkeit im Bild:** alle Beschreibungen der Preisfrage im Preisbild, alle Preise
+  der Namensfrage im Namensbild. Gilt für die Messung und für die Prüfung der Wochentabelle am Sonntag. Die Modelle
+  sehen damit auch das Muster der Seite (Text links, Preis rechts usw.).
+* **Große Ausschnitte bleiben lesbar:** Sie werden nicht stärker als auf das Doppelte der PDF-Größe verkleinert
+  (8-pt-Schrift rund 16 Bildpunkte hoch); dafür bis 1344 statt 896 Bildpunkte lange Kante. Kleine Ausschnitte bleiben
+  Bildpunkt für Bildpunkt gleich, ihre gespeicherten Antworten gelten weiter.
+* Auf den Referenzseiten bekommen 1293 von 2036 Fragen ein neues Bild; die Messung fragt nur diese neu (gemma4 +
+  qwen3.5 zusammen grob 3,5 Stunden). Der Jetson-Weg bleibt unverändert.
+
 # Angebotsfinder 0.9.26 → 0.9.27
 
 Ergebnis der Messung vom 21.12. (mit PNG-Ausweichweg aus 0.9.26 jetzt alle Modelle auf denselben 409 richtigen offenen

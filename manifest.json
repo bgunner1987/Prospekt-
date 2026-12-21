@@ -5,12 +5,12 @@
       "sha256": "210eccb0b0807a8aeeedb2d7657d3daa64980a240b1d92badd27a73fcc167ee5"
     },
     "CHANGELOG.md": {
-      "bytes": 81460,
-      "sha256": "42f2500327de7d2d5f645d65751d19827ad77477394008f5f0d99a7a05906e6d"
+      "bytes": 83019,
+      "sha256": "ae62509f57123e76322cb5a5b8a68cb381558420fd6bf989a5a9e07fa6382ff8"
     },
     "README.md": {
-      "bytes": 31604,
-      "sha256": "e4bfee87d5a404d6bc80a3a2abe365ae612d29758fe0de5632b5c243c30c517a"
+      "bytes": 31827,
+      "sha256": "fad32383f527847dee038be5e757c9725a59edc645cf55265de476358617964d"
     },
     "REVIEW.md": {
       "bytes": 7374,
@@ -25,8 +25,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "angebote/bildpruefung.py": {
-      "bytes": 18754,
-      "sha256": "7d9d3cdc49e984cee64cc8649671bd3e4bad885c1f1a3e8499543712459b543b"
+      "bytes": 19405,
+      "sha256": "234df524b7f474dc9abae4891c53f761c395d63c17f6959385d9b3bdee55a129"
     },
     "angebote/einkauf/__init__.py": {
       "bytes": 239,
@@ -57,8 +57,8 @@
       "sha256": "ce6086fce0a7e72214e694aaf7fc4b7f6dd5c289d503c6579883190349d233da"
     },
     "angebote/rig.py": {
-      "bytes": 72878,
-      "sha256": "e122547d6abe57d8edd2249dcd16d444d00f8e5da14854bd026a66afa0ecfeda"
+      "bytes": 73686,
+      "sha256": "4d462fc424e2adf300d5f45ad05c12d1f3865ce3a075bbad4ce8f51f0023264c"
     },
     "angebote/rigstrom.py": {
       "bytes": 10765,
@@ -442,7 +442,7 @@
     },
     "testplan.json": {
       "bytes": 11368,
-      "sha256": "24ac1950ff8e949f7a195a49e0ee6f0f89d9086eb8044f1cb8eedc164f468db4"
+      "sha256": "c2862865218723e9cc00dca2aecdc10de6b40085da3af086ae08b67272879cd0"
     },
     "tests/fixtures/seed/baseline.json": {
       "bytes": 1405893,
@@ -485,8 +485,8 @@
       "sha256": "0183054f1c007cd79066c272a10417ae9675aa24689095569501143481514ede"
     },
     "tests/test_bildpruefung.py": {
-      "bytes": 18444,
-      "sha256": "dbd90f42a4dce19e0ea27044454525068b5526bdb2f804aa7d92f81a69d09645"
+      "bytes": 20130,
+      "sha256": "86a19468dbeb33c9253b4bacaad4a5e1ed560e93c37165c0cf296f97b385155c"
     },
     "tests/test_bootstrap.py": {
       "bytes": 7594,
@@ -541,8 +541,8 @@
       "sha256": "922556964801df4244181d2950061daba99d866f353912d2e9a7ed2daaf17598"
     },
     "tests/test_rig.py": {
-      "bytes": 48249,
-      "sha256": "cdf9adf24f860d07664e55d57ea65d7f64922eb5e9e3abfeff382c0803759959"
+      "bytes": 49323,
+      "sha256": "579a61f1869cfa6dd743f587e95ed921c61c15da4dc57fa99ca17eb6fa384866"
     },
     "tests/test_variants.py": {
       "bytes": 7710,
@@ -554,8 +554,8 @@
     },
     "util.py": {
       "bytes": 5395,
-      "sha256": "438dd957729d54b5fc17f97b8d51049ffc3f573fd4516036aa080718d6c1a448"
+      "sha256": "0d3e5a12310769ab6b38bedd1e3d73cd6c02e6dba3a9c736da9f196cb1de0f76"
     }
   },
-  "version": "0.9.27"
+  "version": "0.9.28"
 }

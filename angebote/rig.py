@@ -46,6 +46,13 @@ REFERENCE = ROOT / 'pruefstand' / 'rig_referenz.json'
 MODELS = ('qwen3.5:27b', 'qwen3-vl:32b-instruct', 'gemma4:31b', 'qwen2.5vl:72b', 'mistral-small3.2:24b')
 EDGE = 896                # längste Bildkante (auf der Grafikkarte kein Engpass, kleine Schrift bleibt lesbar)
 FRAME = 6                 # Rahmenstärke passend zur größeren Kante
+# 0.9.28: Jede Antwortmöglichkeit steht im Bild. Bis 0.9.27 nahm der Ausschnitt nur Beschreibungen bis zum Vierfachen der
+# Preishöhe auf; bei REWE stehen Preis und Text weiter auseinander, und bei 19 der 54 nicht bestätigten richtigen
+# Referenzzeilen fehlte die richtige Beschreibung im Preisbild (bei 17 der richtige Preis im Namensbild).
+# Größere Ausschnitte werden dafür nicht unter MIN_ZOOM verkleinert (8-pt-Schrift bleibt rund 16 Bildpunkte hoch),
+# höchstens MAX_EDGE Bildpunkte (passt mit der Frage in num_ctx 4096).
+MIN_ZOOM = 2.0
+MAX_EDGE = 1344
 CONFIRMED_SAMPLE = 4      # von den durch die Rechenprobe bestätigten Zeilen jede vierte
 TOO_SLOW = 180            # Sekunden je Antwort (Median der ersten zehn): Modell liegt teils auf der CPU -> überspringen
 TOO_INVALID = .5          # Anteil ungültiger Antworten (ab 20 Antworten): Modell läuft auf dem Rig nicht -> überspringen
@@ -368,10 +375,11 @@ def plan(state, fitz, pages=None, say=print):
                     which = {id(c): i for i, c in enumerate(offer['kandidaten'])}
                     texts = B._order(offer['kandidaten'], seed)
                     prices = B._order(offer.get('preis_kandidaten') or [{'cents': offer['preis_cent'], 'box': offer['preis_box'], 'eigen': True}], seed)
-                    p_img = B.crop(fitz, page, B.region(offer['preis_box'], [c['box'] for c in offer['kandidaten']], pw, ph), offer['preis_box'],
-                                   edge=EDGE, frame=FRAME)
-                    n_img = B.crop(fitz, page, B.region(offer['text_box'], [c['box'] for c in prices], pw, ph), offer['text_box'],
-                                   edge=EDGE, frame=FRAME)
+                    p_boxes, n_boxes = [c['box'] for c in offer['kandidaten']], [c['box'] for c in prices]
+                    p_img = B.crop(fitz, page, B.region(offer['preis_box'], p_boxes, pw, ph, keep=p_boxes), offer['preis_box'],
+                                   edge=EDGE, frame=FRAME, min_zoom=MIN_ZOOM, max_edge=MAX_EDGE)
+                    n_img = B.crop(fitz, page, B.region(offer['text_box'], n_boxes, pw, ph, keep=n_boxes), offer['text_box'],
+                                   edge=EDGE, frame=FRAME, min_zoom=MIN_ZOOM, max_edge=MAX_EDGE)
                     (images / (tid + '-p.jpg')).write_bytes(p_img)
                     (images / (tid + '-n.jpg')).write_bytes(n_img)
                     names += [tid + '-p.jpg', tid + '-n.jpg']
@@ -807,7 +815,8 @@ def weekly_check(state, fitz, env=None, say=print):
     d.mkdir(exist_ok=True)
     for old in (d / 'bilder').glob('z*-*.jpg') if (d / 'bilder').is_dir() else []:
         old.unlink()
-    job, files = B.plan(state, fitz, edge=EDGE, frame=FRAME, out_dir=d / 'bilder')
+    job, files = B.plan(state, fitz, edge=EDGE, frame=FRAME, out_dir=d / 'bilder', alle_optionen=True, min_zoom=MIN_ZOOM,
+                        max_edge=MAX_EDGE)
     if not job:
         return None
     F = _fragen()

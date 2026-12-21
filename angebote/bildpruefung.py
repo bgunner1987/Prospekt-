@@ -67,10 +67,11 @@ def euro(cents):
     return f'{cents / 100:.2f}'.replace('.', ',') + ' €'
 
 
-def region(mark, others, page_w, page_h):
-    """Ausschnitt: markierter Kasten + nahe Kandidaten, gepolstert, mindestens 170 pt, innerhalb der Seite."""
+def region(mark, others, page_w, page_h, keep=()):
+    """Ausschnitt: markierter Kasten + nahe Kandidaten, gepolstert, mindestens 170 pt, innerhalb der Seite.
+    keep: Kästen, die immer hineingehören, egal wie weit weg (Rig ab 0.9.28: jede Antwortmöglichkeit der Frage)."""
     h = max(8.0, mark[3] - mark[1])
-    near = [b for b in others if _gap(b, mark) <= max(h * 4, 90)]
+    near = [b for b in others if _gap(b, mark) <= max(h * 4, 90)] + list(keep)
     x0, y0, x1, y1 = _union([mark] + near)
     pad = 14 + .08 * max(x1 - x0, y1 - y0)
     x0, y0, x1, y1 = x0 - pad, y0 - pad, x1 + pad, y1 + pad
@@ -83,13 +84,16 @@ def region(mark, others, page_w, page_h):
     return [max(0.0, x0), max(0.0, y0), min(page_w, x1), min(page_h, y1)]
 
 
-def crop(fitz, page, clip, mark, edge=None, frame=None):
+def crop(fitz, page, clip, mark, edge=None, frame=None, min_zoom=None, max_edge=None):
     """JPEG des Ausschnitts mit magentafarbenem Rahmen (schwarz umrandet) um 'mark'. Magenta kommt auf
     Preisschildern (rot, gelb, blau, grün) praktisch nicht vor; gezeichnet direkt in den Bildpunkten, ohne PIL.
-    edge/frame: längste Kante und Rahmenstärke (Standard: Jetson-Werte EDGE, FRAME; das Rig rechnet mit 896)."""
+    edge/frame: längste Kante und Rahmenstärke (Standard: Jetson-Werte EDGE, FRAME; das Rig rechnet mit 896).
+    min_zoom/max_edge: große Ausschnitte nicht unter min_zoom verkleinern, dafür bis max_edge Bildpunkte (Rig)."""
     edge, frame = edge or EDGE, frame or FRAME
     w, h = clip[2] - clip[0], clip[3] - clip[1]
     zoom = min(4.0, edge / max(w, h))
+    if min_zoom and zoom < min_zoom:
+        zoom = min(min_zoom, max(edge, max_edge or edge) / max(w, h))
     pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), clip=fitz.Rect(*clip), alpha=False)
     ox, oy = pix.x, pix.y  # Bildpunkte einer Ausschnittsgrafik beginnen bei (x, y), nicht bei (0, 0)
     out = 3 + frame + 2  # Rahmen ganz außerhalb des Textes: verdeckt keine Buchstaben
@@ -115,7 +119,8 @@ def promotable(row):
     return row['status'] != 'bestaetigt' and set(row['gruende']) <= LAYOUT_REASONS
 
 
-def plan(state, fitz, table=None, gegenpruefung=None, edge=None, frame=None, out_dir=None):
+def plan(state, fitz, table=None, gegenpruefung=None, edge=None, frame=None, out_dir=None, alle_optionen=False, min_zoom=None,
+         max_edge=None):
     """Erzeugt die Aufgaben für den Jetson. Liefert (plan, dateien) oder (None, {}), wenn nichts zu prüfen ist.
     plan['tasks'] geht an den Jetson; die Zuordnung Aufgabe -> Tabellenzeile bleibt auf dem Pi.
 
@@ -155,10 +160,11 @@ def plan(state, fitz, table=None, gegenpruefung=None, edge=None, frame=None, out
             second = _options(rotated, lambda x: x['text'])
             prices = _order(r.get('preis_kandidaten') or [{'cents': r['preis_cent'], 'box': r['preis_box'], 'eigen': True}], seed)
             by_price = _options(prices, lambda x: euro(x['cents']))
-            p_clip = region(r['preis_box'], [c['box'] for c in r['kandidaten']], pw, ph)
-            n_clip = region(r['text_box'], [c['box'] for c in prices], pw, ph)
-            p_img = crop(fitz, page, p_clip, r['preis_box'], edge=edge, frame=frame)
-            n_img = crop(fitz, page, n_clip, r['text_box'], edge=edge, frame=frame)
+            p_boxes, n_boxes = [c['box'] for c in r['kandidaten']], [c['box'] for c in prices]
+            p_clip = region(r['preis_box'], p_boxes, pw, ph, keep=p_boxes if alle_optionen else ())
+            n_clip = region(r['text_box'], n_boxes, pw, ph, keep=n_boxes if alle_optionen else ())
+            p_img = crop(fitz, page, p_clip, r['preis_box'], edge=edge, frame=frame, min_zoom=min_zoom, max_edge=max_edge)
+            n_img = crop(fitz, page, n_clip, r['text_box'], edge=edge, frame=frame, min_zoom=min_zoom, max_edge=max_edge)
             if out_dir:  # viele Zeilen (ganze Woche): Ausschnitte auf die Platte statt in den Arbeitsspeicher des Pi
                 Path(out_dir).mkdir(parents=True, exist_ok=True)
                 for name, raw in ((tid + '-p.jpg', p_img), (tid + '-n.jpg', n_img)):

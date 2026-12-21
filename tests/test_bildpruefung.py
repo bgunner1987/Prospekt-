@@ -150,6 +150,31 @@ class PruefplanUndAuswertung(unittest.TestCase):
             B.apply(self.state, {'antworten': []})
 
 
+@unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+class Ausschnitt(unittest.TestCase):
+    """0.9.28: Auf dem Rig steht jede Antwortmöglichkeit im Bild, große Ausschnitte bleiben lesbar."""
+
+    def test_keep_puts_far_options_into_the_crop(self):
+        mark = [100, 100, 140, 120]                       # 20 pt hoch: Reichweite 90 pt
+        near, far = [150, 100, 200, 120], [400, 300, 480, 330]
+        before = B.region(mark, [near, far], 1000, 1000)
+        self.assertLess(before[2], far[0])                # bisher fehlte die weit entfernte Beschreibung (REWE)
+        after = B.region(mark, [near, far], 1000, 1000, keep=[near, far])
+        self.assertTrue(after[0] <= mark[0] and after[1] <= mark[1] and after[2] >= far[2] and after[3] >= far[3])
+        self.assertEqual(B.region(mark, [near], 1000, 1000, keep=[near]), B.region(mark, [near], 1000, 1000))
+
+    def test_min_zoom_enlarges_only_large_crops(self):
+        doc = fitz.open()
+        page = doc.new_page(width=1000, height=1000)
+        width = lambda raw: fitz.Pixmap(raw).width  # noqa: E731
+        big, small, mark = [0, 0, 800, 400], [0, 0, 300, 200], [10, 10, 50, 30]
+        self.assertEqual(width(B.crop(fitz, page, big, mark, edge=896)), 896)
+        self.assertEqual(width(B.crop(fitz, page, big, mark, edge=896, min_zoom=2.0, max_edge=1344)), 1344)
+        self.assertEqual(width(B.crop(fitz, page, [0, 0, 600, 300], mark, edge=896, min_zoom=2.0, max_edge=1344)), 1200)
+        self.assertEqual(B.crop(fitz, page, small, mark, edge=896, min_zoom=2.0, max_edge=1344),
+                         B.crop(fitz, page, small, mark, edge=896))   # kleine Ausschnitte unverändert (Antworten bleiben gültig)
+
+
 class JetsonAnmeldung(unittest.TestCase):
     """Unbeaufsichtigter Start: Passwort nur aus der Umgebung, nie in Befehlszeile oder Datei."""
 
