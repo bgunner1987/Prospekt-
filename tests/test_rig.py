@@ -278,6 +278,56 @@ class Messung(unittest.TestCase):
         report = rig.evaluate(self.state)
         self.assertEqual(report['modelle']['qwen3.5:27b']['offene_zeilen_fertig'], report['offen'])
 
+    def test_unconfirmed_listing_names_model_and_rejecting_question(self):
+        # 0.9.27: rig/nicht_bestaetigt.txt – je richtiger, nicht bestätigter Zeile: welches Sonntagsmodell welche Frage ablehnt
+        from unittest.mock import patch
+        job = rig.plan(self.state, fitz, pages=self.pages, say=lambda t: None)
+        F = rig._fragen()
+        lookup = {(q['sha256'], F.question(q)): (t['id'], q) for t in job['tasks'] for q in t['fragen']}
+        index = job['index']
+        opened = [t for t in job['tasks'] if index[t['id']]['status'] != 'bestaetigt']
+        options = lambda t, qid: next(q for q in t['fragen'] if q['id'] == qid)['optionen']  # noqa: E731
+        p_bad = next(t['id'] for t in opened if len(options(t, 'p1')) > 1)
+        n_bad = next(t['id'] for t in opened if t['id'] != p_bad and len(options(t, 'n1')) > 1)
+        wrong = {'gemma4:31b': (p_bad, 'p1'), 'qwen3.5:27b': (n_bad, 'n1')}   # jedes Modell bestätigt eine der zwei Zeilen
+
+        def ask(url, model, system, user, image, fmt, num_predict, timeout, say, **kw):
+            tid, q = lookup[(rig._sha(image), user)]
+            if q['art'] == 'lesen':
+                content = {'antwort': index[tid]['kandidaten'][index[tid]['eigener_kandidat']]}
+            elif (tid, q['id']) == wrong[model]:
+                content = {'answer': next(o['key'] for o in q['optionen'] if o['key'] != q['erwartet'])}
+            elif model == 'qwen3.5:27b' and (tid, q['id']) == (p_bad, 'n1'):
+                content = {'answer': 'X'}                                   # „keiner passt“ lehnt sonntags nicht ab
+            else:
+                content = {'answer': q['erwartet']}
+            return {'message': {'content': json.dumps(content)}, 'total_duration': 1, 'load_duration': 0}
+        offers = {(None, 'TEST', 1): [{'name': i['artikel'], 'preis': i['preis_cent']} for i in index.values()]}  # alle richtig
+        with patch.object(rig, 'ask', ask), patch.object(rig, 'residency', lambda url, model: (1.0, 10**9)), \
+                patch.object(rig, 'ensure_model', lambda state, url, model, say: {'digest': 'sha256:' + 'cd' * 32}), \
+                patch.object(rig, '_reference_offers', lambda idx: offers):
+            for model in ('gemma4:31b', 'qwen3.5:27b'):
+                self.assertEqual(rig.measure_model(self.state, 'http://rig', model, job, lambda t: None)['zustand'], 'fertig')
+            report = rig.evaluate(self.state)
+        summary = report['nicht_bestaetigt']
+        self.assertEqual(set(summary['modelle']), {'qwen3.5:27b', 'gemma4:31b'})
+        self.assertEqual(set(summary['nicht_bestaetigt']), {p_bad, n_bad})
+        self.assertEqual(summary['abgelehnt_von'], {'nur gemma4:31b': 1, 'nur qwen3.5:27b': 1})
+        self.assertEqual(summary['fragen'], {'p1': {'zeilen': 1, 'qwen3.5:27b': 0, 'gemma4:31b': 1},
+                                             'n1': {'zeilen': 1, 'qwen3.5:27b': 1, 'gemma4:31b': 0}})
+        self.assertEqual((summary['falsch'], summary['falsch_bestaetigt']), (0, 0))
+        text = (self.state / 'rig' / 'nicht_bestaetigt.txt').read_text()
+        self.assertIn('Abgelehnt von: nur gemma4:31b 1 · nur qwen3.5:27b 1', text)
+        block = text.split(f'\n{p_bad} · ', 1)[1].split('\n\n', 1)[0]
+        q = next(q for q in next(t for t in job['tasks'] if t['id'] == p_bad)['fragen'] if q['id'] == 'p1')
+        chosen = next(o for o in q['optionen'] if o['key'] != q['erwartet'])
+        self.assertIn(f"p1 ✗ {chosen['key']} „{rig._short(chosen['text'], 45)}“ statt {q['erwartet']}", block)
+        self.assertRegex(block, r'qwen3\.5:27b +p1 ✓.* · n1 ✓ \(X\)')
+        n = next(q for q in next(t for t in job['tasks'] if t['id'] == n_bad)['fragen'] if q['id'] == 'n1')
+        other = next(o for o in n['optionen'] if o['key'] != n['erwartet'])
+        self.assertIn(f"n1 ✗ {other['key']} {other['text']} statt {n['erwartet']}", text)
+        self.assertIn('rig/nicht_bestaetigt.txt', (self.state / 'rig' / 'auswertung.txt').read_text())
+
     def test_full_disk_removes_only_measured_models_this_tool_pulled(self):
         d = rig.rig_dir(self.state)
         job = rig.plan(self.state, fitz, pages=self.pages, say=lambda t: None)

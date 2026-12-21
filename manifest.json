@@ -5,12 +5,12 @@
       "sha256": "210eccb0b0807a8aeeedb2d7657d3daa64980a240b1d92badd27a73fcc167ee5"
     },
     "CHANGELOG.md": {
-      "bytes": 79742,
-      "sha256": "84bb6289047946cad9bf68a3a0c687dd7889b5e5b81678e278dad7202b7ada2b"
+      "bytes": 81460,
+      "sha256": "42f2500327de7d2d5f645d65751d19827ad77477394008f5f0d99a7a05906e6d"
     },
     "README.md": {
-      "bytes": 31402,
-      "sha256": "2a2a2d939982674fe43f440095cc323f8f65aa46aabc89f7e6653648f0c2d90c"
+      "bytes": 31604,
+      "sha256": "e4bfee87d5a404d6bc80a3a2abe365ae612d29758fe0de5632b5c243c30c517a"
     },
     "REVIEW.md": {
       "bytes": 7374,
@@ -57,8 +57,8 @@
       "sha256": "ce6086fce0a7e72214e694aaf7fc4b7f6dd5c289d503c6579883190349d233da"
     },
     "angebote/rig.py": {
-      "bytes": 65739,
-      "sha256": "a08bd908bd6418fd7bc4b930646e62a3a026352427bfd3cd44dc828348da01ca"
+      "bytes": 72878,
+      "sha256": "e122547d6abe57d8edd2249dcd16d444d00f8e5da14854bd026a66afa0ecfeda"
     },
     "angebote/rigstrom.py": {
       "bytes": 10765,
@@ -442,7 +442,7 @@
     },
     "testplan.json": {
       "bytes": 11368,
-      "sha256": "5eabc1aa42f128a4f54c4b847df76722bce3098274c4b830aa4ffde0b734683d"
+      "sha256": "24ac1950ff8e949f7a195a49e0ee6f0f89d9086eb8044f1cb8eedc164f468db4"
     },
     "tests/fixtures/seed/baseline.json": {
       "bytes": 1405893,
@@ -541,8 +541,8 @@
       "sha256": "922556964801df4244181d2950061daba99d866f353912d2e9a7ed2daaf17598"
     },
     "tests/test_rig.py": {
-      "bytes": 44240,
-      "sha256": "5da8357aac5a64eff95f8a59b67f056e33dbee8a434dab6ed1b6be498033f52b"
+      "bytes": 48249,
+      "sha256": "cdf9adf24f860d07664e55d57ea65d7f64922eb5e9e3abfeff382c0803759959"
     },
     "tests/test_variants.py": {
       "bytes": 7710,
@@ -554,8 +554,8 @@
     },
     "util.py": {
       "bytes": 5395,
-      "sha256": "50a4149637457ecf72f72cd8b96d31aa419320e4ba9227a7a6801fa82c37a5fe"
+      "sha256": "438dd957729d54b5fc17f97b8d51049ffc3f573fd4516036aa080718d6c1a448"
     }
   },
-  "version": "0.9.26"
+  "version": "0.9.27"
 }

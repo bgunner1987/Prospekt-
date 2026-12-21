@@ -1,3 +1,22 @@
+# Angebotsfinder 0.9.26 → 0.9.27
+
+Ergebnis der Messung vom 21.12. (mit PNG-Ausweichweg aus 0.9.26 jetzt alle Modelle auf denselben 409 richtigen offenen
+Zeilen): gemma4:31b bestätigt allein 373, qwen3-vl:32b-instruct 368 (aber 1 der 5 falschen), qwen3.5:27b 363,
+qwen3.5:27b-q8_0 358. Sonntags prüft weiter das Paar gemma4:31b + qwen3.5:27b: 355 von 409 bestätigt, keine falsche
+(30.11.: 349). 54 richtige Zeilen bleiben unbestätigt; die schwächste Frage ist n1 (welcher Preis gehört zur
+Beschreibung, 86 % Treffer gegen 93–95 % bei den Preisfragen).
+
+* **Neu: `zustand/rig/nicht_bestaetigt.txt`.** Für jede richtige offene Zeile, die die Sonntagsmodelle nicht
+  bestätigen, die Antwort jedes Modells auf jede Frage: angenommen, oder welche andere Beschreibung bzw. welchen anderen
+  Preis es gewählt hat, dazu die freie Lesung (l1), Status und Gründe des Lesers, Bildnamen und Prospekt. Vorne die
+  Zählung: welches Modell ablehnt (nur eins oder beide), welche Frage, nach Händler, Status und Grund. Außerdem die
+  laut Referenz falschen Zeilen und ob das Paar sie bestätigt. Wird bei jedem Paketstart aus den gespeicherten Antworten
+  neu gerechnet; das Rig muss dafür nicht laufen. Grundlage, um die Bildausschnitte gezielt zu verbessern.
+* **Korrektur zu 0.9.26:** Ollama lehnt nicht jedes Bild ab, sondern nur rund 17 bestimmte Ausschnitte (2036 Fragen),
+  und zwar bei allen Modellen, auch bei qwen3-vl (Auswertung: „davon 17 ungültig“). Ein paar davon folgten direkt
+  aufeinander, deshalb brachen gemma4 und qwen3.5 nach fünf Ablehnungen in Folge ab. Ollama auf dem Rig hat sich nicht
+  geändert. Mit dem PNG-Ausweichweg haben gemma4 und qwen3.5 jetzt keine ungültige Antwort mehr.
+
 # Angebotsfinder 0.9.25 → 0.9.26
 
 Befund vom 21.12. (Ollama-Protokoll des Rigs): Ollama 0.40.19 lehnt für gemma4:31b und qwen3.5:27b jedes Bild ab:

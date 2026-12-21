@@ -752,13 +752,15 @@ def known_rig(state, env=None):
     return remember(found[0][0]) if found else None
 
 
-def check_models(state, env=None):
+def check_models(state, env=None, report=None):
     """Modelle für die Wochenprüfung. AF_RIG_PRUEFMODELLE legt sie fest; sonst die (bis zu zwei) besten fertig gemessenen
-    Modelle, deren Wochenregel auf den Referenzseiten höchstens 1 % falsch bestätigt; ohne Messung DEFAULT_CHECK."""
+    Modelle, deren Wochenregel auf den Referenzseiten höchstens 1 % falsch bestätigt; ohne Messung DEFAULT_CHECK.
+    report: die gerade gerechnete Auswertung (sonst rig/auswertung.json)."""
     env = os.environ if env is None else env
     if env.get('AF_RIG_PRUEFMODELLE'):
         return [m.strip() for m in env['AF_RIG_PRUEFMODELLE'].split(',') if m.strip()], 'festgelegt (AF_RIG_PRUEFMODELLE)'
-    report = _read(rig_dir(state) / 'auswertung.json', {}) or {}
+    if report is None:
+        report = _read(rig_dir(state) / 'auswertung.json', {}) or {}
     good = {}
     for model, r in (report.get('modelle') or {}).items():
         rule = (r.get('regeln') or {}).get('woche') or {}
@@ -979,6 +981,117 @@ def _own(q, answer, info):
 WEEK_RULE = ('p1', 'p2', 'n1/X')
 
 
+def _short(text, n):
+    text = re.sub(r'\s+', ' ', str(text or '')).strip()
+    return text if len(text) <= n else text[:n - 1] + '…'
+
+
+QUESTION_NAMES = {'p1': 'p1 (Preis -> Beschreibung)', 'p2': 'p2 (dieselbe Frage, Beschreibungen anders sortiert)',
+                  'n1': 'n1 (Beschreibung -> Preis)'}
+
+
+def _verdict(q, record, info):
+    """(lehnt ab?, Kurztext) einer gespeicherten Antwort nach der Wochenregel (wie rule_ok mit WEEK_RULE).
+    l1 (freies Lesen) entscheidet sonntags nicht mit und lehnt nie ab."""
+    observed = bool(record) and record.get('status') == 'observed'
+    answer = record.get('antwort') if observed else None
+    if q['art'] == 'lesen':
+        if not observed:
+            return False, f"{q['id']} ungültig"
+        p = pick(answer, info['kandidaten'])
+        mark = '?' if p is None else '✓' if p == info['eigener_kandidat'] else '✗'
+        return False, f"{q['id']} {mark} „{_short(answer, 45)}“"
+    if not observed:
+        return True, f"{q['id']} ✗ ungültig ({_short((record or {}).get('fehler') or 'keine Antwort', 50)})"
+    options = {o['key']: o['text'] for o in q['optionen']}
+    want = q['erwartet']
+    if answer == want:
+        return False, f"{q['id']} ✓"
+    if answer == 'X':
+        return (False, f"{q['id']} ✓ (X)") if q['art'] == 'name' else (True, f"{q['id']} ✗ X (keine passt) statt {want}")
+    if q['art'] == 'name':
+        return True, f"{q['id']} ✗ {answer} {options.get(answer, '?')} statt {want} {options.get(want, '?')}"
+    return True, f"{q['id']} ✗ {answer} „{_short(options.get(answer, '?'), 45)}“ statt {want}"
+
+
+def _unconfirmed(models, why, open_ids, index, tasks, facts, answered):
+    """0.9.27: Woran scheitern die richtigen offenen Zeilen in der Sonntagsprüfung? Je Zeile die Antworten der
+    Sonntagsmodelle auf jede Frage; vorne die Zählung nach Frage, Modell, Händler und Grund (rig/nicht_bestaetigt.txt)."""
+    width = max(len(m) for m in models)
+
+    def complete(tid):
+        return all((tid, q['id']) in answered[m] for m in models for q in tasks[tid]['fragen'])
+
+    def row(tid):
+        info = index[tid]
+        text = (info['artikel'] + ' ' + info['beschreibung']).strip()
+        out = [f"{tid} · {info['haendler']} S. {info['seite']} · {B.euro(info['preis_cent'])}"
+               + (f" (App {B.euro(info['app_preis_cent'])})" if info.get('app_preis_cent') else '')
+               + f" · „{_short(text, 70)}“ · {info['status']}"
+               + (f" ({', '.join(info['gruende'])})" if info.get('gruende') else '')]
+        rejected = {}
+        for m in models:
+            parts, bad = [], []
+            for q in tasks[tid]['fragen']:
+                blocked, part = _verdict(q, answered[m].get((tid, q['id'])), info)
+                parts.append(part)
+                if blocked:
+                    bad.append(q['id'])
+            rejected[m] = bad
+            out.append(f"  {m:{width}}  " + ' · '.join(parts))
+        n1 = next((q for q in tasks[tid]['fragen'] if q['id'] == 'n1'), None)
+        out.append(f"  Bilder {tid}-p.jpg, {tid}-n.jpg" + (f" (n {n1['sha256'][:10]})" if n1 else '') + f" · PDF {info['sha256'][:16]}")
+        return out, rejected
+
+    done = [tid for tid in open_ids if complete(tid)]
+    rows, wrong_rows, missed = [], [], []
+    by_question, by_who, by_store, by_status, by_reason = {}, {}, {}, {}, {}
+    right = wrong = wrong_confirmed = 0
+    for tid in done:
+        out, rejected = row(tid)
+        refused = [m for m in models if rejected[m]]
+        if not facts[tid][0]:
+            wrong += 1
+            wrong_confirmed += not refused
+            wrong_rows += out + ['  -> ' + ('BESTÄTIGT (falsch!)' if not refused else 'abgelehnt von ' + ', '.join(refused)), '']
+            continue
+        right += 1
+        if not refused:
+            continue
+        missed.append(tid)
+        rows += out + ['']
+        who = ('beide' if len(models) == 2 else 'alle') if len(refused) == len(models) > 1 else ' + '.join(refused)
+        who = 'nur ' + who if len(refused) == 1 and len(models) > 1 else who
+        by_who[who] = by_who.get(who, 0) + 1
+        for qid in sorted({qid for m in refused for qid in rejected[m]}):
+            entry = by_question.setdefault(qid, {'zeilen': 0, **{m: 0 for m in models}})
+            entry['zeilen'] += 1
+            for m in refused:
+                entry[m] += qid in rejected[m]
+        info = index[tid]
+        by_store[info['haendler'].upper()] = by_store.get(info['haendler'].upper(), 0) + 1
+        by_status[info['status']] = by_status.get(info['status'], 0) + 1
+        for g in info.get('gruende') or ['ohne Grund']:
+            by_reason[g] = by_reason.get(g, 0) + 1
+    count = lambda d: ' · '.join(f'{k} {v}' for k, v in sorted(d.items(), key=lambda kv: (-kv[1], kv[0]))) or '–'  # noqa: E731
+    lines = [f"Nicht bestätigte Zeilen der Sonntagsprüfung · {' + '.join(models)} ({why})",
+             f"Richtige offene Zeilen: {right} · bestätigt {right - len(missed)} · nicht bestätigt {len(missed)}"
+             + (f" · ohne vollständige Antworten (nicht gezählt): {len(open_ids) - len(done)}" if len(done) < len(open_ids) else ''),
+             f"Abgelehnt von: {count(by_who)}",
+             'Abgelehnte Fragen (eine Zeile kann mehrfach zählen):']
+    for qid in sorted(by_question, key=lambda k: -by_question[k]['zeilen']):
+        e = by_question[qid]
+        lines.append(f"  {QUESTION_NAMES.get(qid, qid)}: {e['zeilen']} Zeilen (" + ', '.join(f'{m} {e[m]}' for m in models) + ')')
+    lines += [f"Nach Händler: {count(by_store)}", f"Nach Status: {count(by_status)}", f"Nach Grund im Leser: {count(by_reason)}",
+              'Zeichen: ✓ angenommen · ✗ abgelehnt · (X) Preisfrage mit „keiner passt“ (zählt sonntags nicht als Ablehnung) · '
+              'l1 liest frei und entscheidet nicht mit (✓/✗ = passt zur eigenen Beschreibung, ? = unklar)', '',
+              f"Falsch zugeordnete offene Zeilen laut Referenz: {wrong} · davon bestätigt: {wrong_confirmed}", ''] + wrong_rows
+    lines += ['Nicht bestätigte richtige Zeilen:', ''] + rows
+    summary = {'modelle': list(models), 'richtig': right, 'nicht_bestaetigt': missed, 'nicht_bestaetigt_anzahl': len(missed),
+               'fragen': by_question, 'abgelehnt_von': by_who, 'haendler': by_store, 'falsch': wrong, 'falsch_bestaetigt': wrong_confirmed}
+    return lines, summary
+
+
 def evaluate(state):
     d = rig_dir(state)
     job = _read(d / 'plan.json')
@@ -1117,6 +1230,14 @@ def evaluate(state):
         r = report['modelle'][best[0]]['regeln']['woche']
         report['kurz'] = (f"Bestes Einzelmodell {best[0]}: {r['bestaetigt_richtig']} von {r['richtige_zeilen']} richtigen offenen Zeilen bestätigt, "
                           f"{r['bestaetigt_falsch']} falsch bestätigt.")
+    chosen, why = check_models(state, report=report)
+    chosen = [m for m in chosen if m in answered]
+    if chosen:
+        listing, report['nicht_bestaetigt'] = _unconfirmed(chosen, why, open_ids, index, tasks, facts, answered)
+        B._atomic(d / 'nicht_bestaetigt.txt', '\n'.join(listing) + '\n')
+        lines += ['', f"Sonntagsprüfung mit {' + '.join(chosen)}: {report['nicht_bestaetigt']['nicht_bestaetigt_anzahl']} von "
+                      f"{report['nicht_bestaetigt']['richtig']} richtigen offenen Zeilen nicht bestätigt; je Zeile die Antworten "
+                      f"in rig/nicht_bestaetigt.txt"]
     _write(d / 'auswertung.json', report)
     B._atomic(d / 'auswertung.txt', '\n'.join(lines) + '\n')
     return report

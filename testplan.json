@@ -1,5 +1,5 @@
 {
-  "algorithm_sha256": "b44d0a742bde523d2d79bb7db320cf881cc0e35ce4a919d1b2bd9caad0b73101",
+  "algorithm_sha256": "afa5ab386f5273cf7ef124b8cfc22a6e7d8650b88b7e53bdae87b559c8ae336b",
   "execution": {
     "overnight_authorized": true,
     "paperless_windows": [
@@ -18,7 +18,7 @@
     "angebote/messlauf.py": "82b58cecf8d5ff7908972456bae60d469de5fad039dc70adf6f355d3c45858ae",
     "angebote/pdfleser.py": "308df253d2775fcadfff020d0b5756af3b50b73a8fc8493fa2ff0143c3df3387",
     "angebote/preisverlauf.py": "ce6086fce0a7e72214e694aaf7fc4b7f6dd5c289d503c6579883190349d233da",
-    "angebote/rig.py": "a08bd908bd6418fd7bc4b930646e62a3a026352427bfd3cd44dc828348da01ca",
+    "angebote/rig.py": "e122547d6abe57d8edd2249dcd16d444d00f8e5da14854bd026a66afa0ecfeda",
     "angebote/rigstrom.py": "656fe07d001c186aaa193ef4c40e7af9de6dd8f271aed09d470f2896513bcf45",
     "angebote/wochentabelle.py": "1e0a6bf3b3923f3a951ed00c742e9d60c586d22474058e42c597e4840ccf33bd",
     "autonomy/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -95,10 +95,10 @@
     "tests/test_preisverlauf.py": "045edeb77dd078887e98b7dda1c0d5600f17b50272af554d5e7bba98f23f5040",
     "tests/test_quellen.py": "41144463703cd477c43e98c67ab4cc891c72dc72c8e1870714c1d8d42ffcd68b",
     "tests/test_retry.py": "922556964801df4244181d2950061daba99d866f353912d2e9a7ed2daaf17598",
-    "tests/test_rig.py": "5da8357aac5a64eff95f8a59b67f056e33dbee8a434dab6ed1b6be498033f52b",
+    "tests/test_rig.py": "cdf9adf24f860d07664e55d57ea65d7f64922eb5e9e3abfeff382c0803759959",
     "tests/test_variants.py": "5dc7ef495d171f4ea63274d41136d7d4d3ff1aaf505184810cbd62d18c88d31f",
     "tests/test_wochenlauf.py": "c9e7e1da1dd0bda55dfb3e46b9b1f53c12b60fb2adf8f248cd89cc795728a94a",
-    "util.py": "50a4149637457ecf72f72cd8b96d31aa419320e4ba9227a7a6801fa82c37a5fe"
+    "util.py": "438dd957729d54b5fc17f97b8d51049ffc3f573fd4516036aa080718d6c1a448"
   },
   "models": {
     "gemma4:e2b-it-qat": "07ea59a474013479c8b6b802bef095c40e964a1d776ba02f264c0e30e1aede0c",
