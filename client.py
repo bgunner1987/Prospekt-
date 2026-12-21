@@ -406,7 +406,8 @@ def rig_check_process():
         done.update(tabelle=summary,bildpruefung=b,zeit=time.time());atomic(STATE/'complete.json',done)
         check=summary.get('bitte_pruefen',0);gone=summary.get('ausgeblendet',summary['unsicher'])
         shown=summary['bestaetigt']+summary['wahrscheinlich']+check
-        text=(f"Angebotstabelle mit Bildprüfung auf dem Rig ({', '.join(b.get('modelle',[]))}): {shown} von {summary['artikel']} Artikeln angezeigt · "
+        rule={'gegenfrage_einer':'; Gegenfrage bei einem Modell','zwei_von_drei':'; zwei von drei Modellen'}.get(b.get('pruefregel'),'')
+        text=(f"Angebotstabelle mit Bildprüfung auf dem Rig ({', '.join(b.get('modelle',[]))}{rule}): {shown} von {summary['artikel']} Artikeln angezeigt · "
               f"{summary['bestaetigt']} bestätigt (davon {b['hochgestuft']} durch die Bildprüfung), {summary['wahrscheinlich']} wahrscheinlich, "
               f"{check} mit „bitte prüfen“, {gone} vermutlich falsch ausgeblendet."+tags)
         progress(text,state='complete');print(text,flush=True)

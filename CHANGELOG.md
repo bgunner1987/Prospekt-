@@ -1,3 +1,39 @@
+# Angebotsfinder 0.9.29 → 0.9.30
+
+Befund aus der Messung vom 21.12. (Ollama jetzt über CUDA): gemma4:31b bestätigt allein 386 der 409 richtigen offenen
+Zeilen auf den Referenzseiten, qwen3.5:27b 372. Das Paar, das sonntags prüft, bestätigt zusammen aber nur 364, weil
+jedes Modell jede Frage bestehen muss. Von den 45 nicht bestätigten Zeilen scheitern 16 nur an der Gegenfrage
+(Beschreibung → Preis) eines der beiden Modelle. Bei einer Zeile war die Ablehnung sogar falsch: PENNY 4,44 € (App
+3,99 €), beide Modelle nannten 3,99 €. Ob eine lockerere Regel sicher ist, ließ sich bisher nicht messen: Unter den
+offenen Referenzzeilen sind nur 5 falsch zugeordnet.
+
+* **Eigener App-Preis zählt in der Gegenfrage:** Nennt ein Modell zur Beschreibung den App-Preis der Zeile, ist das
+  kein fremder Preis mehr. Gilt sonntags und in der Messung. Die Fragen bleiben gleich, gespeicherte Antworten gelten.
+* **Gegenproben ohne Rig-Zeit:** Die Auswertung baut aus den vorhandenen Antworten künstlich falsche Zeilen. Dafür
+  verbindet sie die Beschreibung einer richtigen Zeile mit dem Preis einer Nachbarzeile derselben Seite, auf den
+  Referenzseiten 413 Stück. Zählt ein Modell eine solche Zeile als bestätigt, würde es auch eine echte
+  Fehlzuordnung durchlassen. Statt 5 echter Fehler gibt es damit über 400 Prüffälle.
+* **Sonntagsregeln nach Messung:** Die Auswertung rechnet für jedes Paar und jede Dreiergruppe fertig gemessener Modelle
+  aus verschiedenen Familien drei Regeln durch:
+  * „jedes Modell alle Fragen“ (bisher),
+  * „jedes Modell beide Preisfragen, Gegenfrage bei einem“,
+  * „zwei von drei Modellen alle Fragen“.
+
+  Sonntags gilt die Regel, die die meisten richtigen Zeilen bestätigt. Bedingungen: höchstens 1 % echte Fehler, und
+  von den Gegenproben höchstens 2 % bestätigt (95-%-Obergrenze), immer mit mindestens zwei Modellen. Ohne solche
+  Werte bleibt es beim bisherigen Paar mit strenger Regel. Steht die Wahl in `auswertung.txt`, ist sie mit „→“
+  markiert. `AF_RIG_PRUEFMODELLE` und `AF_RIG_PRUEFREGEL` legen Modelle und Regel von Hand fest.
+* **Sonntags fragt jedes Modell nur, was die Entscheidung noch ändern kann:** Bei „zwei von drei“ fragen die ersten
+  beiden Modelle alle Zeilen und das dritte nur die Zeilen, bei denen sie uneinig sind. Bei „Gegenfrage bei einem“
+  fragt das zweite Modell alle Zeilen, deren Preisfragen das erste bestanden hat.
+* `nicht_bestaetigt.txt` zählt nach der gewählten Regel. In `auswertung.txt` stehen fertig gemessene Paare jetzt bei
+  den Sonntagsregeln; unter „Paar“ erscheinen nur noch teilweise gemessene.
+* Rig (Hinweis, keine Programmänderung): Ollama 0.40 rechnet sonst über Vulkan, wenn der CUDA-Treiber beim Start noch
+  nicht bereit ist. Auf dem Rig brach das am 21.12. mit „vk::Queue::submit: ErrorDeviceLost“ ab und die Grafikkarte
+  blieb hängen. Die systemd-Ergänzung `/etc/systemd/system/ollama.service.d/zz-cuda.conf` behebt das: Sie lädt
+  `nvidia-uvm`, wartet auf `nvidia-smi` und setzt `OLLAMA_VULKAN=0`. Seitdem läuft Ollama auf allen vier Karten über
+  CUDA, und qwen3.5:27b braucht 2,9 s statt 4,0 s je Antwort.
+
 # Angebotsfinder 0.9.28 → 0.9.29
 
 Befund aus der Rig-Messung vom 21.12.: qwen3.5:27b brach nach 1520 von 2036 Antworten ab. Ollama meldete erst

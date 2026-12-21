@@ -85,7 +85,9 @@ Ausschnitte werden höchstens auf die doppelte PDF-Größe verkleinert und bis 1
 Prüfung der Wochentabelle einen Ausfall des Rigs (HTTP 5xx, llama-server abgestürzt, keine Antwort) nicht mehr als
 ungültige Antwort: Modell entladen, eine Minute warten, noch ein Versuch; fällt es wieder aus, hält die Prüfung an, und
 der nächste stündliche Wochenlauf fragt die übrigen Fragen (hat der Wochenlauf das Rig eingeschaltet, startet es dafür
-neu).
+neu). Ab 0.9.30 baut die Auswertung aus den vorhandenen Antworten Gegenproben: künstlich falsche Zeilen aus der
+Beschreibung einer richtigen Zeile und dem Preis einer Nachbarzeile, auf den Referenzseiten über 400. Damit rechnet sie
+die Sonntagsregeln durch („jedes Modell alle Fragen“, „Gegenfrage bei einem“, „zwei von drei Modellen“), siehe unten.
 
 Ab 0.9.21 schaltet die Messung das Rig selbst ein, wie der Wochenlauf: Ist es aus, meldet der Pi Bedarf, Home Assistant
 schaltet die Steckdose ein (mit Stromzyklus, falls es nicht hochkommt), und nach der Messung fährt der Pi es per SSH
@@ -103,8 +105,31 @@ wählt der Pi das Paar mit den meisten gemeinsamen Bestätigungen. Ab 0.9.23 nie
 
 Ab 0.9.5 prüft das Rig auch die Wochentabelle, sobald es erreichbar ist (statt des Jetson): nur wegen der Lage offene
 Zeilen werden bestätigt, wenn jedes Modell in beiden Reihenfolgen der Preisfrage die eigene Beschreibung wählt und die
-Gegenfrage keinen anderen Preis nennt. Die Modelle wählt der Pi nach der Messung (höchstens 1 % falsch bestätigt auf den
-Referenzseiten), bis dahin qwen3.5:27b. Während der Wochenprüfung pausiert die Messung.
+Gegenfrage keinen anderen Preis nennt (ab 0.9.30 zählt dabei der eigene App-Preis mit). Die Modelle wählt der Pi nach
+der Messung (höchstens 1 % falsch bestätigt auf den Referenzseiten), bis dahin qwen3.5:27b. Während der Wochenprüfung
+pausiert die Messung.
+
+Ab 0.9.30 wählt der Pi auch die Regel nach der Messung. Zur Wahl stehen „jedes Modell alle Fragen“, „jedes Modell
+beide Preisfragen, Gegenfrage bei einem“ und „zwei von drei Modellen alle Fragen“. Gewählt wird die Regel mit den
+meisten Bestätigungen, solange höchstens 1 % falsch bestätigt wird und höchstens 2 % der Gegenproben (95-%-Obergrenze).
+Es prüfen immer mindestens zwei Modelle verschiedener Familien. Die Wahl ist in `auswertung.txt` mit „→“ markiert.
+Später fragende Modelle fragen nur Zeilen, deren Ergebnis sie noch ändern können. Von Hand:
+`AF_RIG_PRUEFMODELLE=a,b[,c]` und `AF_RIG_PRUEFREGEL=streng|gegenfrage_einer|zwei_von_drei`.
+
+Rig unter Linux: Ollama 0.40 rechnet über Vulkan, wenn der CUDA-Treiber beim Start noch nicht bereit ist (am 21.12.
+Absturz mit „ErrorDeviceLost“, Grafikkarte hing). Abhilfe ist die systemd-Ergänzung
+`/etc/systemd/system/ollama.service.d/zz-cuda.conf`:
+
+```
+[Unit]
+After=systemd-modules-load.service
+[Service]
+ExecStartPre=-+/usr/sbin/modprobe nvidia-uvm
+ExecStartPre=-+/usr/bin/timeout 60 /usr/bin/nvidia-smi -L
+Environment="OLLAMA_VULKAN=0"
+```
+
+Prüfen: `journalctl -u ollama -b 0 | grep 'inference compute'` zeigt je Karte `library=CUDA`.
 
 Messen: `python3 pruefstand/csv_messung.py angebotstabelle.csv pruefstand/pdf_referenz_….json --fehler` zählt eine
 Pi-Tabelle gegen eine von Hand geprüfte Referenz, einschließlich richtiger und falscher Hochstufungen.

@@ -410,10 +410,12 @@ def plan(state, fitz, pages=None, say=print):
                     if len(texts) > 1 and not confirmed:
                         questions.append(choice('p2', texts[1:] + texts[:1]))
                     by_price = B._options(prices, lambda x: B.euro(x['cents']))
+                    app = B.app_keys(prices, offer.get('app_preis_cent'))
                     questions.append({'id': 'n1', 'art': 'name', 'bild': tid + '-n.jpg', 'sha256': _sha(n_img), 'runde': 0,
                                       'optionen': [{'key': o['key'], 'text': o['text']} for o in by_price],
                                       'erwartet': next(o['key'] for o in by_price if o['eigen']),
-                                      'preis': {B.LETTERS[i]: x['cents'] for i, x in enumerate(prices)}})
+                                      'preis': {B.LETTERS[i]: x['cents'] for i, x in enumerate(prices)},
+                                      **({'auch': app} if app else {})})
                     if not confirmed:
                         questions.append({'id': 'l1', 'art': 'lesen', 'bild': tid + '-p.jpg', 'sha256': _sha(p_img), 'runde': 0,
                                           'optionen': [], 'erwartet': None})
@@ -776,13 +778,28 @@ def known_rig(state, env=None):
     return remember(found[0][0]) if found else None
 
 
+MAX_COUNTER = .02    # 0.9.30: Gegenproben – höchstens 2 % (95-%-Obergrenze) der künstlich falschen Zeilen bestätigt
+MIN_COUNTER = 100    # so viele Gegenproben braucht eine Regel mindestens, um gewählt zu werden
+
+
 def check_models(state, env=None, report=None):
-    """Modelle für die Wochenprüfung. AF_RIG_PRUEFMODELLE legt sie fest; sonst die (bis zu zwei) besten fertig gemessenen
-    Modelle, deren Wochenregel auf den Referenzseiten höchstens 1 % falsch bestätigt; ohne Messung DEFAULT_CHECK.
+    """(Modelle, Begründung) für die Wochenprüfung; die Regel dazu liefert check_plan."""
+    models, _, why = check_plan(state, env, report)
+    return models, why
+
+
+def check_plan(state, env=None, report=None):
+    """(Modelle, Regel, Begründung) für die Wochenprüfung. AF_RIG_PRUEFMODELLE legt die Modelle fest (Regel: drei Modelle
+    zwei von drei, sonst streng; AF_RIG_PRUEFREGEL ändert sie). Sonst 0.9.30: unter den Sonntagsregeln der Auswertung
+    (Paare und Dreiergruppen fertig gemessener Modelle verschiedener Familien) die, die die meisten richtigen offenen
+    Zeilen bestätigt, solange sie höchstens 1 % falsch bestätigt und von den Gegenproben höchstens MAX_COUNTER
+    (95-%-Obergrenze). Ohne solche Werte wie bisher: das beste Paar mit strenger Regel; ohne Messung DEFAULT_CHECK.
     report: die gerade gerechnete Auswertung (sonst rig/auswertung.json)."""
     env = os.environ if env is None else env
     if env.get('AF_RIG_PRUEFMODELLE'):
-        return [m.strip() for m in env['AF_RIG_PRUEFMODELLE'].split(',') if m.strip()], 'festgelegt (AF_RIG_PRUEFMODELLE)'
+        models = [m.strip() for m in env['AF_RIG_PRUEFMODELLE'].split(',') if m.strip()]
+        rule = env.get('AF_RIG_PRUEFREGEL') or ('zwei_von_drei' if len(models) == 3 else 'streng')
+        return models, rule if rule in B.RULES else 'streng', 'festgelegt (AF_RIG_PRUEFMODELLE)'
     if report is None:
         report = _read(rig_dir(state) / 'auswertung.json', {}) or {}
     good = {}
@@ -795,6 +812,21 @@ def check_models(state, env=None, report=None):
     # 0.9.22: Sonntags müssen beide Modelle zustimmen – also zählt, welches Paar zusammen die meisten richtigen Zeilen
     # bestätigt (bisher: die zwei besten Einzelmodelle). Gleichstand: das Paar der besseren Einzelmodelle.
     # 0.9.23: nie zwei Fassungen desselben Modells (qwen3.5:27b + qwen3.5:27b-q8_0 irren gemeinsam)
+    options = []
+    for x in report.get('sonntagsregeln') or []:
+        ms, rule = x.get('modelle') or [], x.get('regel')
+        ok, bad = x.get('bestaetigt_richtig', 0), x.get('bestaetigt_falsch', 0)
+        if len(ms) < 2 or rule not in B.RULES or any(m not in good for m in ms) or len({family(m) for m in ms}) < len(ms):
+            continue
+        if not ok or bad / (ok + bad) > MAX_ERROR:
+            continue
+        if x.get('gegenproben', 0) < MIN_COUNTER or x.get('gegenproben_obergrenze_95', 1) > MAX_COUNTER:
+            continue
+        # Gleichstand: die einfachere Regel, weniger Modelle, bessere Einzelmodelle
+        options.append(((ok, -B.RULES.index(rule), -len(ms), sum(good[m] for m in ms)), sorted(ms, key=lambda m: -good[m]), rule))
+    if options:
+        best = max(options, key=lambda o: o[0])
+        return best[1], best[2], 'beste Regel nach Messung und Gegenproben auf den Referenzseiten'
     pairs = []
     for name, x in (report.get('paare') or {}).items():
         m1, _, m2 = name.partition(' + ')
@@ -802,14 +834,14 @@ def check_models(state, env=None, report=None):
         if m1 in good and m2 in good and family(m1) != family(m2) and ok and bad / (ok + bad) <= MAX_ERROR:
             pairs.append((ok / max(1, x.get('richtige_zeilen', 1)), good[m1] + good[m2], sorted((m1, m2), key=lambda m: -good[m])))
     if pairs:
-        return max(pairs)[2], 'bestes Paar nach Messung auf den Referenzseiten'
+        return max(pairs)[2], 'streng', 'bestes Paar nach Messung auf den Referenzseiten'
     if good:
         chosen = []
         for m in sorted(good, key=lambda m: -good[m]):
             if len(chosen) < 2 and all(family(m) != family(c) for c in chosen):
                 chosen.append(m)
-        return chosen, 'nach Messung auf den Referenzseiten'
-    return list(DEFAULT_CHECK), 'Standard (noch keine fertige Messung)'
+        return chosen, 'streng', 'nach Messung auf den Referenzseiten'
+    return list(DEFAULT_CHECK), 'streng', 'Standard (noch keine fertige Messung)'
 
 
 def family(model):
@@ -842,6 +874,21 @@ def _week_answer(F, q, model, url, say, asking):
             return {'status': 'invalid_reply', 'antwort': None, 'fehler': str(exc)[:200]}
 
 
+def _still_open(task, answers, models, mi, rule):
+    """Muss Modell Nummer mi diese Zeile fragen? Nur, wenn seine Antworten die Entscheidung noch ändern können.
+    streng: alle bisherigen Modelle haben bestanden. gegenfrage_einer: alle bisherigen haben beide Preisfragen bestanden.
+    zwei_von_drei: noch keine zwei Modelle bestanden, und die übrigen können es noch auf zwei bringen."""
+    if mi == 0:
+        return True
+    single = B.verdict(task, answers, models[:mi], regel=rule)['rig_einzeln']
+    if rule == 'gegenfrage_einer':
+        return all(p for p, _ in single.values())
+    if rule == 'zwei_von_drei':
+        passed = sum(1 for p, n in single.values() if p and n)
+        return passed < 2 and passed + len(models) - mi >= 2
+    return all(p and n for p, n in single.values())
+
+
 def weekly_check(state, fitz, env=None, say=print):
     """Bildprüfung der Wochentabelle auf dem Rig: Ausschnitte mit 896 Bildpunkten, Fragen wie auf dem Jetson, Entscheidung
     nach der Rig-Regel (bildpruefung.apply(regel='rig')). Antworten werden je Bild gespeichert, ein Neustart setzt fort.
@@ -851,7 +898,7 @@ def weekly_check(state, fitz, env=None, say=print):
     if not url:
         raise RigGone('Rig nicht erreichbar (Ollama auf Port 11434)')
     use_png(fitz)
-    models, why = check_models(state, env)
+    models, rule, why = check_plan(state, env)
     d = rig_dir(state) / 'woche'
     d.mkdir(exist_ok=True)
     for old in (d / 'bilder').glob('z*-*.jpg') if (d / 'bilder').is_dir() else []:
@@ -878,11 +925,13 @@ def weekly_check(state, fitz, env=None, say=print):
                         cache[a['key']] = a
                     except (ValueError, KeyError, TypeError, AttributeError):
                         continue
-            # Das zweite Modell fragt nur Zeilen, die das erste schon bestätigt hat (sonst ist keine Hochstufung möglich)
+            # Spätere Modelle fragen nur Zeilen, die sie noch bestätigen können (_still_open).
             # verdict() erwartet nur die Antworten DIESER Zeile (0.9.7 bekam alle: das zweite Modell fragte nur 9 von 30
             # Zeilen, die das erste bestätigt hatte – zufällig die, deren letzte Antworten passten)
-            mine = lambda t: [a for a in answers if a['aufgabe'] == t['id']]  # noqa: E731
-            todo = [(t, q) for t in job['tasks'] if mi == 0 or B.verdict(t, mine(t), models[:mi])['rig_ok'] for q in t['fragen']]
+            mine = {}
+            for a in answers:
+                mine.setdefault(a['aufgabe'], []).append(a)
+            todo = [(t, q) for t in job['tasks'] if _still_open(t, mine.get(t['id'], []), models, mi, rule) for q in t['fragen']]
             times = []
             with path.open('a', encoding='utf-8') as out:
                 for n, (t, q) in enumerate(todo):
@@ -906,7 +955,8 @@ def weekly_check(state, fitz, env=None, say=print):
                     pace = sorted(times)[len(times) // 2] if times else 0
                     say(f'Bildprüfung auf dem Rig · {model} ({mi + 1}/{len(models)}) · {n + 1}/{len(todo)} Fragen'
                         + (f' · {pace:.1f} s je Antwort' if pace else ''))
-        report = {'antworten': answers, 'rig': url, 'modelle': models, 'auswahl': why, 'sekunden': round(time.time() - started)}
+        report = {'antworten': answers, 'rig': url, 'modelle': models, 'pruefregel': rule, 'auswahl': why,
+                  'sekunden': round(time.time() - started)}
         _write(d / 'bericht.json', report)
         summary = B.apply(state, report, regel='rig')
         summary['bildpruefung'].update(rig=url, auswahl=why)
@@ -1020,7 +1070,7 @@ def _own(q, answer, info):
         return False
     if q['art'] == 'lesen':
         return pick(answer, info['kandidaten']) == info['eigener_kandidat']
-    return answer == q['erwartet']
+    return answer == q['erwartet'] or answer in (q.get('auch') or ())
 
 
 WEEK_RULE = ('p1', 'p2', 'n1/X')
@@ -1052,6 +1102,8 @@ def _verdict(q, record, info):
     want = q['erwartet']
     if answer == want:
         return False, f"{q['id']} ✓"
+    if answer in (q.get('auch') or ()):
+        return False, f"{q['id']} ✓ (App-Preis {options.get(answer, '?')})"
     if answer == 'X':
         return (False, f"{q['id']} ✓ (X)") if q['art'] == 'name' else (True, f"{q['id']} ✗ X (keine passt) statt {want}")
     if q['art'] == 'name':
@@ -1059,9 +1111,10 @@ def _verdict(q, record, info):
     return True, f"{q['id']} ✗ {answer} „{_short(options.get(answer, '?'), 45)}“ statt {want}"
 
 
-def _unconfirmed(models, why, open_ids, index, tasks, facts, answered):
+def _unconfirmed(models, why, open_ids, index, tasks, facts, answered, rule='streng'):
     """0.9.27: Woran scheitern die richtigen offenen Zeilen in der Sonntagsprüfung? Je Zeile die Antworten der
-    Sonntagsmodelle auf jede Frage; vorne die Zählung nach Frage, Modell, Händler und Grund (rig/nicht_bestaetigt.txt)."""
+    Sonntagsmodelle auf jede Frage; vorne die Zählung nach Frage, Modell, Händler und Grund (rig/nicht_bestaetigt.txt).
+    0.9.30: bestätigt ist eine Zeile nach der Sonntagsregel (rule), nicht mehr nur, wenn kein Modell ablehnt."""
     width = max(len(m) for m in models)
 
     def complete(tid):
@@ -1081,9 +1134,12 @@ def _unconfirmed(models, why, open_ids, index, tasks, facts, answered):
                 blocked, part = _verdict(q, answered[m].get((tid, q['id'])), info)
                 parts.append(part)
                 if blocked:
-                    bad.append(q['id'])
+                    bad.append(q)
             rejected[m] = bad
             out.append(f"  {m:{width}}  " + ' · '.join(parts))
+        passes = [(not any(q['art'] == 'preis' for q in rejected[m]), not any(q['art'] == 'name' for q in rejected[m])) for m in models]
+        rejected = {m: [q['id'] for q in bad] for m, bad in rejected.items()}
+        rejected[None] = B.rig_rule(passes, rule)
         n1 = next((q for q in tasks[tid]['fragen'] if q['id'] == 'n1'), None)
         out.append(f"  Bilder {tid}-p.jpg, {tid}-n.jpg" + (f" (n {n1['sha256'][:10]})" if n1 else '') + f" · PDF {info['sha256'][:16]}")
         return out, rejected
@@ -1094,14 +1150,15 @@ def _unconfirmed(models, why, open_ids, index, tasks, facts, answered):
     right = wrong = wrong_confirmed = 0
     for tid in done:
         out, rejected = row(tid)
+        confirmed = rejected.pop(None)
         refused = [m for m in models if rejected[m]]
         if not facts[tid][0]:
             wrong += 1
-            wrong_confirmed += not refused
-            wrong_rows += out + ['  -> ' + ('BESTÄTIGT (falsch!)' if not refused else 'abgelehnt von ' + ', '.join(refused)), '']
+            wrong_confirmed += confirmed
+            wrong_rows += out + ['  -> ' + ('BESTÄTIGT (falsch!)' if confirmed else 'abgelehnt von ' + ', '.join(refused)), '']
             continue
         right += 1
-        if not refused:
+        if confirmed:
             continue
         missed.append(tid)
         rows += out + ['']
@@ -1119,7 +1176,7 @@ def _unconfirmed(models, why, open_ids, index, tasks, facts, answered):
         for g in info.get('gruende') or ['ohne Grund']:
             by_reason[g] = by_reason.get(g, 0) + 1
     count = lambda d: ' · '.join(f'{k} {v}' for k, v in sorted(d.items(), key=lambda kv: (-kv[1], kv[0]))) or '–'  # noqa: E731
-    lines = [f"Nicht bestätigte Zeilen der Sonntagsprüfung · {' + '.join(models)} ({why})",
+    lines = [f"Nicht bestätigte Zeilen der Sonntagsprüfung · {' + '.join(models)} · Regel: {B.RULE_NAMES.get(rule, rule)} ({why})",
              f"Richtige offene Zeilen: {right} · bestätigt {right - len(missed)} · nicht bestätigt {len(missed)}"
              + (f" · ohne vollständige Antworten (nicht gezählt): {len(open_ids) - len(done)}" if len(done) < len(open_ids) else ''),
              f"Abgelehnt von: {count(by_who)}",
@@ -1132,9 +1189,40 @@ def _unconfirmed(models, why, open_ids, index, tasks, facts, answered):
               'l1 liest frei und entscheidet nicht mit (✓/✗ = passt zur eigenen Beschreibung, ? = unklar)', '',
               f"Falsch zugeordnete offene Zeilen laut Referenz: {wrong} · davon bestätigt: {wrong_confirmed}", ''] + wrong_rows
     lines += ['Nicht bestätigte richtige Zeilen:', ''] + rows
-    summary = {'modelle': list(models), 'richtig': right, 'nicht_bestaetigt': missed, 'nicht_bestaetigt_anzahl': len(missed),
+    summary = {'modelle': list(models), 'regel': rule, 'richtig': right, 'nicht_bestaetigt': missed, 'nicht_bestaetigt_anzahl': len(missed),
                'fragen': by_question, 'abgelehnt_von': by_who, 'haendler': by_store, 'falsch': wrong, 'falsch_bestaetigt': wrong_confirmed}
     return lines, summary
+
+
+def _counter_cases(open_ids, index, tasks, facts):
+    """0.9.30: Gegenproben. Unter den richtigen offenen Referenzzeilen sind nur fünf falsch zugeordnete – zu wenige, um
+    zu sehen, wie oft eine Regel Falsches durchlässt. Deshalb künstlich falsche Zeilen aus vorhandenen Antworten: T1
+    (Beschreibung D) und T2 (Preis N) sind richtig zugeordnete offene Zeilen derselben Seite; die Zeile „D kostet N“
+    ist falsch. Ihre Preisfragen sind die von T2 (Ausschnitt um N, D steht unter den Antworten), ihre Gegenfrage die
+    von T1 (Ausschnitt um D, N steht unter den Antworten). Ein Modell hätte sie bestätigt, wenn es bei T2 in beiden
+    Reihenfolgen D gewählt hat (p) und bei T1 N oder „keiner passt“ (n). Kostet keine Rig-Zeit."""
+    by_page = {}
+    for tid in open_ids:
+        if facts[tid][0]:
+            by_page.setdefault((index[tid]['sha256'], index[tid]['seite']), []).append(tid)
+    cases = []
+    for group in by_page.values():
+        for t1 in group:
+            i1 = index[t1]
+            text = i1['kandidaten'][i1['eigener_kandidat']]
+            names = [q for q in tasks[t1]['fragen'] if q['art'] == 'name']
+            for t2 in group:
+                i2 = index[t2]
+                if t2 == t1 or text == i2['kandidaten'][i2['eigener_kandidat']] \
+                        or i2['preis_cent'] in (i1['preis_cent'], i1.get('app_preis_cent')):
+                    continue  # gleiche Beschreibung oder gleicher Preis: die Zeile wäre nicht falsch
+                prices = [q for q in tasks[t2]['fragen'] if q['art'] == 'preis']
+                p = {q['id']: next((o['key'] for o in q['optionen'] if o['text'] == text), None) for q in prices}
+                wanted = {i2['preis_cent'], i2.get('app_preis_cent')} - {None}
+                n = {q['id']: [k for k, c in (q.get('preis') or {}).items() if c in wanted] for q in names}
+                if prices and names and all(p.values()) and all(n.values()):
+                    cases.append({'beschreibung_von': t1, 'preis_von': t2, 'p': p, 'n': {k: v + ['X'] for k, v in n.items()}})
+    return cases
 
 
 def evaluate(state):
@@ -1171,13 +1259,23 @@ def evaluate(state):
         a = answered[model].get((tid, qid))
         return None if not a or a.get('status') != 'observed' else a.get('antwort')
 
+    def passes(model, tid):
+        """(Preisfragen bestanden, Gegenfrage bestanden) wie in der Wochenprüfung (bildpruefung.verdict)."""
+        task = tasks[tid]
+        price = [q for q in task['fragen'] if q['art'] == 'preis']
+        name = [q for q in task['fragen'] if q['art'] == 'name']
+        return (bool(price) and all(answer_of(model, tid, q['id']) == q['erwartet'] for q in price),
+                all(answer_of(model, tid, q['id']) in {q['erwartet'], 'X', *(q.get('auch') or ())} for q in name))
+
+    def fake(model, case):
+        """Dasselbe für eine Gegenprobe (künstlich falsche Zeile, _counter_cases)."""
+        return (all(answer_of(model, case['preis_von'], qid) == key for qid, key in case['p'].items()),
+                all(answer_of(model, case['beschreibung_von'], qid) in keys for qid, keys in case['n'].items()))
+
     def rule_ok(model, tid, qids):
         task = tasks[tid]
         if qids == WEEK_RULE:  # wie die Wochenprüfung (bildpruefung.verdict 'rig_ok'): Gegenfrage darf "X" sagen
-            price = [q for q in task['fragen'] if q['art'] == 'preis']
-            name = [q for q in task['fragen'] if q['art'] == 'name']
-            return bool(price) and all(answer_of(model, tid, q['id']) == q['erwartet'] for q in price) \
-                and all(answer_of(model, tid, q['id']) in (q['erwartet'], 'X') for q in name)
+            return all(passes(model, tid))
         need = [q for q in task['fragen'] if q['id'] in qids]
         return bool(need) and all(_own(q, answer_of(model, tid, q['id']), index[tid]) for q in need)
 
@@ -1259,6 +1357,7 @@ def evaluate(state):
         if len(done_open) >= .9 * len(open_ids) and (best is None or (r['fehlerquote_obergrenze_95'], -r['bestaetigt_richtig']) < best[1]):
             best = (model, (r['fehlerquote_obergrenze_95'], -r['bestaetigt_richtig']))
     names = list(answered)
+    done_models = [m for m in names if sum(1 for tid in open_ids if complete(m, tid)) >= .9 * max(1, len(open_ids))]
     for i, m1 in enumerate(names):
         for m2 in names[i + 1:]:
             both = [tid for tid in open_ids if complete(m1, tid) and complete(m2, tid)]
@@ -1269,20 +1368,62 @@ def evaluate(state):
             right = sum(1 for tid in both if facts[tid][0])
             report['paare'][f'{m1} + {m2}'] = {'bestaetigt_richtig': ok, 'richtige_zeilen': right, 'bestaetigt_falsch': bad,
                                                'falsche_zeilen': len(both) - right, 'fehlerquote_obergrenze_95': round(upper_bound(bad, ok + bad), 4)}
-            lines.append(f"Paar {m1} + {m2}: bestätigt {ok} von {right} richtigen, fälschlich {bad} von {len(both) - right} falschen "
-                         f"(95-%-Obergrenze {100 * upper_bound(bad, ok + bad):.1f} %)")
+            if m1 not in done_models or m2 not in done_models:  # fertig gemessene Paare stehen unten bei den Sonntagsregeln
+                lines.append(f"Paar {m1} + {m2} (teilweise gemessen): bestätigt {ok} von {right} richtigen, fälschlich {bad} von "
+                             f"{len(both) - right} falschen (95-%-Obergrenze {100 * upper_bound(bad, ok + bad):.1f} %)")
     if best:
         r = report['modelle'][best[0]]['regeln']['woche']
         report['kurz'] = (f"Bestes Einzelmodell {best[0]}: {r['bestaetigt_richtig']} von {r['richtige_zeilen']} richtigen offenen Zeilen bestätigt, "
                           f"{r['bestaetigt_falsch']} falsch bestätigt.")
-    chosen, why = check_models(state, report=report)
+    # 0.9.30: Sonntagsregeln – jede Regel mit jedem Paar bzw. jeder Dreiergruppe fertig gemessener Modelle verschiedener
+    # Familien, gezählt an den richtigen und falschen offenen Zeilen und an den Gegenproben
+    cases = _counter_cases(open_ids, index, tasks, facts)
+    report['gegenproben'] = len(cases)
+    combos = [((m,), 'einzeln') for m in done_models]
+    for i, m1 in enumerate(done_models):
+        for j in range(i + 1, len(done_models)):
+            m2 = done_models[j]
+            if family(m1) == family(m2):
+                continue
+            combos += [((m1, m2), 'streng'), ((m1, m2), 'gegenfrage_einer')]
+            combos += [((m1, m2, m3), 'zwei_von_drei') for m3 in done_models[j + 1:] if family(m3) not in (family(m1), family(m2))]
+    table = []
+    for ms, rule in combos:
+        r = 'streng' if rule == 'einzeln' else rule
+        rows = [tid for tid in open_ids if all(complete(m, tid) for m in ms)]
+        hits = [tid for tid in rows if B.rig_rule([passes(m, tid) for m in ms], r)]
+        fakes = [c for c in cases if all(complete(m, c['preis_von']) and complete(m, c['beschreibung_von']) for m in ms)]
+        fake_ok = sum(1 for c in fakes if B.rig_rule([fake(m, c) for m in ms], r))
+        right = sum(1 for tid in rows if facts[tid][0])
+        table.append({'modelle': list(ms), 'regel': rule, 'bestaetigt_richtig': sum(1 for tid in hits if facts[tid][0]),
+                      'richtige_zeilen': right, 'bestaetigt_falsch': sum(1 for tid in hits if not facts[tid][0]),
+                      'falsche_zeilen': len(rows) - right, 'gegenproben': len(fakes), 'gegenproben_bestaetigt': fake_ok,
+                      'gegenproben_obergrenze_95': round(upper_bound(fake_ok, len(fakes)), 4)})
+    table.sort(key=lambda x: (-x['bestaetigt_richtig'], x['gegenproben_bestaetigt'], len(x['modelle'])))
+    report['sonntagsregeln'] = table
+    chosen, rule, why = check_plan(state, report=report)
     chosen = [m for m in chosen if m in answered]
+    if table:
+        lines += ['', f"Sonntagsregeln (fertig gemessene Modelle) · Gegenproben: {len(cases)} künstlich falsche Zeilen (Beschreibung einer "
+                      'richtigen Zeile mit dem Preis einer Nachbarzeile derselben Seite, aus den vorhandenen Antworten) · gewählt wird die '
+                      f"Regel mit den meisten Bestätigungen bei höchstens {100 * MAX_ERROR:.0f} % falsch und höchstens "
+                      f"{100 * MAX_COUNTER:.0f} % der Gegenproben (95-%-Obergrenze), immer mit mindestens zwei Modellen"]
+        for x in table:
+            mark = '→' if (sorted(x['modelle']), x['regel']) == (sorted(chosen), rule) else ' '
+            lines.append(f"{mark} {' + '.join(x['modelle'])} · {B.RULE_NAMES.get(x['regel'], x['regel'])}: {x['bestaetigt_richtig']} von "
+                         f"{x['richtige_zeilen']} richtigen bestätigt · falsch bestätigt: {x['bestaetigt_falsch']} von {x['falsche_zeilen']} echten, "
+                         f"{x['gegenproben_bestaetigt']} von {x['gegenproben']} Gegenproben "
+                         f"(95-%-Obergrenze {100 * x['gegenproben_obergrenze_95']:.1f} %)")
     if chosen:
-        listing, report['nicht_bestaetigt'] = _unconfirmed(chosen, why, open_ids, index, tasks, facts, answered)
+        listing, report['nicht_bestaetigt'] = _unconfirmed(chosen, why, open_ids, index, tasks, facts, answered, rule=rule)
         B._atomic(d / 'nicht_bestaetigt.txt', '\n'.join(listing) + '\n')
-        lines += ['', f"Sonntagsprüfung mit {' + '.join(chosen)}: {report['nicht_bestaetigt']['nicht_bestaetigt_anzahl']} von "
-                      f"{report['nicht_bestaetigt']['richtig']} richtigen offenen Zeilen nicht bestätigt; je Zeile die Antworten "
-                      f"in rig/nicht_bestaetigt.txt"]
+        u = report['nicht_bestaetigt']
+        report['sonntag'] = {'modelle': chosen, 'regel': rule, 'auswahl': why, 'bestaetigt_richtig': u['richtig'] - u['nicht_bestaetigt_anzahl'],
+                             'richtige_zeilen': u['richtig']}
+        lines += ['', f"Sonntagsprüfung mit {' + '.join(chosen)} ({B.RULE_NAMES.get(rule, rule)}): {u['nicht_bestaetigt_anzahl']} von "
+                      f"{u['richtig']} richtigen offenen Zeilen nicht bestätigt; je Zeile die Antworten in rig/nicht_bestaetigt.txt"]
+        report['kurz'] = (report.get('kurz', '') + f" Sonntag: {' + '.join(chosen)}, {B.RULE_NAMES.get(rule, rule)} – "
+                          f"{u['richtig'] - u['nicht_bestaetigt_anzahl']} von {u['richtig']} richtigen offenen Zeilen.").strip()
     _write(d / 'auswertung.json', report)
     B._atomic(d / 'auswertung.txt', '\n'.join(lines) + '\n')
     return report

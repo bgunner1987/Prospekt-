@@ -32,6 +32,24 @@ MAGENTA = (255, 0, 255)
 # Gründe, die nur die Lage betreffen; alle anderen (Grundpreis passt nicht, Rabatt passt nicht, …) kann ein Bild nicht klären
 LAYOUT_REASONS = {'zuordnung_knapp'}
 LETTERS = 'ABCDEFG'
+# 0.9.30: Regeln der Rig-Prüfung. Je Modell zählt, ob es beide Preisfragen mit der eigenen Beschreibung beantwortet
+# (p) und ob die Gegenfrage keinen anderen Preis nennt (n). Welche Regel sonntags gilt, entscheidet die Messung auf den
+# Referenzseiten samt Gegenproben (angebote/rig.py, check_plan).
+RULES = ('streng', 'gegenfrage_einer', 'zwei_von_drei')
+RULE_NAMES = {'streng': 'jedes Modell alle Fragen', 'gegenfrage_einer': 'jedes Modell beide Preisfragen, Gegenfrage bei einem',
+              'zwei_von_drei': 'zwei von drei Modellen alle Fragen', 'einzeln': 'ein Modell alle Fragen'}
+
+
+def rig_rule(passes, rule='streng'):
+    """passes: [(Preisfragen bestanden, Gegenfrage bestanden)] je Modell. True = Zeile bestätigt."""
+    passes = list(passes)
+    if not passes:
+        return False
+    if rule == 'gegenfrage_einer':
+        return all(p for p, _ in passes) and any(n for _, n in passes)
+    if rule == 'zwei_von_drei':
+        return sum(1 for p, n in passes if p and n) >= 2
+    return all(p and n for p, n in passes)
 
 
 def _read(path, default=None):
@@ -160,6 +178,7 @@ def plan(state, fitz, table=None, gegenpruefung=None, edge=None, frame=None, out
             second = _options(rotated, lambda x: x['text'])
             prices = _order(r.get('preis_kandidaten') or [{'cents': r['preis_cent'], 'box': r['preis_box'], 'eigen': True}], seed)
             by_price = _options(prices, lambda x: euro(x['cents']))
+            app = app_keys(prices, r.get('app_preis_cent'))
             p_boxes, n_boxes = [c['box'] for c in r['kandidaten']], [c['box'] for c in prices]
             p_clip = region(r['preis_box'], p_boxes, pw, ph, keep=p_boxes if alle_optionen else ())
             n_clip = region(r['text_box'], n_boxes, pw, ph, keep=n_boxes if alle_optionen else ())
@@ -182,7 +201,8 @@ def plan(state, fitz, table=None, gegenpruefung=None, edge=None, frame=None, out
                 questions.append({'id': 'p2', 'art': 'preis', 'bild': tid + '-p.jpg', 'sha256': _sha(p_img), 'runde': 1 if confirmed else 0,
                                   'optionen': [{'key': o['key'], 'text': o['text']} for o in second], 'erwartet': want(second)})
             questions.append({'id': 'n1', 'art': 'name', 'bild': tid + '-n.jpg', 'sha256': _sha(n_img), 'runde': 1,
-                              'optionen': [{'key': o['key'], 'text': o['text']} for o in by_price], 'erwartet': want(by_price)})
+                              'optionen': [{'key': o['key'], 'text': o['text']} for o in by_price], 'erwartet': want(by_price),
+                              **({'auch': app} if app else {})})
             # Zweite Runde: bei offenen Zeilen nur, wenn die erste Antwort beider Modelle passt (sonst ist keine Freigabe
             # möglich); bei bestätigten Zeilen nur, wenn ein Modell widerspricht (sonst genügt die erste Frage).
             weiter = 'uneinig' if confirmed else ('einig' if promotable(r) else 'nie')
@@ -205,8 +225,15 @@ def plan(state, fitz, table=None, gegenpruefung=None, edge=None, frame=None, out
     return job, files
 
 
-def verdict(task, answers, models):
-    """Antworten einer Zeile zusammenfassen. answers: [{'modell','frage','antwort','status'}]."""
+def app_keys(prices, app_cent):
+    """0.9.30: Antwortbuchstaben der Gegenfrage, die den eigenen App-Preis der Zeile nennen (PENNY 4,44, App 3,99:
+    wer zur Beschreibung 3,99 nennt, liegt richtig; bisher zählte das als anderer Preis)."""
+    return [LETTERS[i] for i, x in enumerate(prices) if app_cent and not x.get('eigen') and x['cents'] == app_cent]
+
+
+def verdict(task, answers, models, regel='streng'):
+    """Antworten einer Zeile zusammenfassen. answers: [{'modell','frage','antwort','status'}].
+    regel: Rig-Regel (RULES) für 'rig_ok'."""
     expected = {q['id']: q['erwartet'] for q in task['fragen']}
     rounds = {q['id']: q['runde'] for q in task['fragen']}
     by = {(a['modell'], a['frage']): a for a in answers if a.get('frage') in expected}
@@ -224,15 +251,20 @@ def verdict(task, answers, models):
     # keinen anderen Preis ("X – nicht erkennbar" ist erlaubt: auf Kaufland-Seiten steht die Beschreibung oft zwischen
     # zwei Preisen, der Ausschnitt um die Beschreibung entscheidet das nicht).
     name_q = [q for q in expected if q.startswith('n')]
-    rig_ok = bool(models) and bool(price_q) and all(ok(by.get((m, q))) and by[(m, q)]['antwort'] == expected[q] for m in models for q in price_q) \
-        and all(ok(by.get((m, q))) and by[(m, q)]['antwort'] in (expected[q], 'X') for m in models for q in name_q)
+    also = {q['id']: set(q.get('auch') or ()) for q in task['fragen']}
+
+    def passes(m):
+        return (bool(price_q) and all(ok(by.get((m, q))) and by[(m, q)]['antwort'] == expected[q] for q in price_q),
+                all(ok(by.get((m, q))) and by[(m, q)]['antwort'] in {expected[q], 'X'} | also[q] for q in name_q))
+    single = {m: passes(m) for m in models}
+    rig_ok = bool(models) and bool(price_q) and rig_rule(single.values(), regel)
     rig_against = any(ok(a) and a['antwort'] not in (expected[a['frage']], 'X') for a in against if a is not None)
     # Alle Modelle wählen in allen Reihenfolgen dieselbe andere Beschreibung (gleicher Optionstext)
     texts = {q['id']: {o['key']: o['text'] for o in q.get('optionen', [])} for q in task['fragen']}
     other = [texts[a['frage']].get(a['antwort']) if ok(a) and a['antwort'] not in (expected[a['frage']], 'X') else None for a in against]
     rig_other = bool(models) and len(against) >= 2 and all(other) and len(set(other)) == 1
     return {'einig': agree, 'widerspricht': disagree, 'ungueltig': invalid, 'rig_ok': rig_ok, 'rig_dagegen': rig_against,
-            'rig_anders': rig_other,
+            'rig_anders': rig_other, 'rig_einzeln': single,
             'erste_runde_einig': all_agree([q for q in expected if rounds[q] == 0]),
             'alle_einig': all_agree(list(expected)),
             'einstimmig_dagegen': len(price_q) >= 2 and bool(models) and all(ok(a) and a['antwort'] != expected[a['frage']] for a in against)}
@@ -263,6 +295,9 @@ def apply(state, report, regel='jetson'):
     if _sha((state / 'angebotstabelle.json').read_bytes()) != saved['tabelle_sha256']:
         raise ValueError('Angebotstabelle hat sich seit dem Bildprüfplan geändert')
     models = sorted({a['modell'] for a in report.get('antworten', []) if a.get('modell')})
+    if regel == 'rig' and report.get('modelle'):
+        models = list(report['modelle'])  # 0.9.30: auch ein Modell, das keine Zeile fragen musste, zählt bei der Regel mit
+    rule = report.get('pruefregel') or 'streng'
     tasks = {t['id']: t for t in saved['plan']['tasks']}
     by_task = {}
     for a in report.get('antworten', []):
@@ -275,7 +310,7 @@ def apply(state, report, regel='jetson'):
         if not answers:
             continue
         row = rows[info['zeile']]
-        v = verdict(task, answers, models)
+        v = verdict(task, answers, models, regel=rule)
         counts['geprueft'] += 1
         note = label(v)
         if regel == 'rig':
@@ -326,6 +361,6 @@ def apply(state, report, regel='jetson'):
     from .wochentabelle import tier
     summary['bitte_pruefen'] = sum(tier(r) == 'pruefen' for r in rows)
     summary['ausgeblendet'] = sum(tier(r) == 'nein' for r in rows)
-    summary['bildpruefung'] = dict(counts, modelle=models, regel=regel, zeit=time.time())
+    summary['bildpruefung'] = dict(counts, modelle=models, regel=regel, zeit=time.time(), **({'pruefregel': rule} if regel == 'rig' else {}))
     write_outputs(state, table)
     return summary

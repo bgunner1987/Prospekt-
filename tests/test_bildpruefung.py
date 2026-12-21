@@ -151,6 +151,43 @@ class PruefplanUndAuswertung(unittest.TestCase):
 
 
 @unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+class RigRegeln(unittest.TestCase):
+    """0.9.30: Regeln der Rig-Prüfung und der eigene App-Preis in der Gegenfrage."""
+
+    task = {'id': 'z0000', 'fragen': [{'id': 'p1', 'erwartet': 'A', 'runde': 0, 'optionen': []},
+                                      {'id': 'p2', 'erwartet': 'B', 'runde': 0, 'optionen': []},
+                                      {'id': 'n1', 'erwartet': 'C', 'runde': 1, 'auch': ['A'], 'optionen': []}]}
+
+    @staticmethod
+    def said(model, p1, p2, n1):
+        return [{'modell': model, 'frage': q, 'antwort': a, 'status': 'observed'} for q, a in (('p1', p1), ('p2', p2), ('n1', n1))]
+
+    def test_app_price_counts_as_own_price(self):
+        # PENNY 4,44 (App 3,99): wer zur Beschreibung 3,99 nennt, nennt keinen fremden Preis
+        prices = [{'cents': 444, 'eigen': True}, {'cents': 399, 'eigen': False}, {'cents': 199, 'eigen': False}]
+        self.assertEqual(B.app_keys(prices, 399), ['B'])
+        self.assertEqual(B.app_keys(prices, None), [])
+        self.assertEqual(B.app_keys(prices, 444), [])                 # der eigene Preis ist schon „erwartet“
+        self.assertTrue(B.verdict(self.task, self.said('a', 'A', 'B', 'A') + self.said('b', 'A', 'B', 'X'), ['a', 'b'])['rig_ok'])
+        self.assertFalse(B.verdict(self.task, self.said('a', 'A', 'B', 'B') + self.said('b', 'A', 'B', 'C'), ['a', 'b'])['rig_ok'])
+
+    def test_rules(self):
+        n_wrong = self.said('a', 'A', 'B', 'B') + self.said('b', 'A', 'B', 'C')     # a nennt einen fremden Preis
+        p_wrong = self.said('a', 'A', 'C', 'C') + self.said('b', 'A', 'B', 'C')     # a wählt in p2 eine fremde Beschreibung
+        self.assertFalse(B.verdict(self.task, n_wrong, ['a', 'b'])['rig_ok'])
+        self.assertTrue(B.verdict(self.task, n_wrong, ['a', 'b'], regel='gegenfrage_einer')['rig_ok'])
+        self.assertFalse(B.verdict(self.task, self.said('a', 'A', 'B', 'B') + self.said('b', 'A', 'B', 'B'), ['a', 'b'],
+                                   regel='gegenfrage_einer')['rig_ok'])
+        self.assertFalse(B.verdict(self.task, p_wrong, ['a', 'b'], regel='gegenfrage_einer')['rig_ok'])
+        self.assertFalse(B.verdict(self.task, p_wrong, ['a', 'b', 'c'], regel='zwei_von_drei')['rig_ok'])   # c hat nicht geantwortet
+        three = p_wrong + self.said('c', 'A', 'B', 'X')
+        self.assertTrue(B.verdict(self.task, three, ['a', 'b', 'c'], regel='zwei_von_drei')['rig_ok'])
+        self.assertEqual(B.verdict(self.task, three, ['a', 'b', 'c'])['rig_einzeln'],
+                         {'a': (False, True), 'b': (True, True), 'c': (True, True)})
+        self.assertFalse(B.rig_rule([]))
+        self.assertEqual([B.rig_rule([(True, True)], r) for r in B.RULES], [True, True, False])
+
+
 class Ausschnitt(unittest.TestCase):
     """0.9.28: Auf dem Rig steht jede Antwortmöglichkeit im Bild, große Ausschnitte bleiben lesbar."""
 

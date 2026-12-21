@@ -1,5 +1,5 @@
 {
-  "algorithm_sha256": "877d58ee01a77ada9233d82b880ea0bc4f577d880141cf463c1675b317cd147f",
+  "algorithm_sha256": "43527f48f6ee0814f775a7f885f9df3a16689bed7785d76b9ec76800096a17ff",
   "execution": {
     "overnight_authorized": true,
     "paperless_windows": [
@@ -11,14 +11,14 @@
   },
   "frozen_code_sha256": {
     "angebote/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "angebote/bildpruefung.py": "234df524b7f474dc9abae4891c53f761c395d63c17f6959385d9b3bdee55a129",
+    "angebote/bildpruefung.py": "842cb5fcc5b60657338ed8b86888dd61e9528bff089ba084e28c10f62de5ca0e",
     "angebote/einkauf/__init__.py": "6432ae1cacff07701516ef19cbb5e4fe88b6516a6e65c21031b3b8c24e11ab14",
     "angebote/einkauf/abgleich.py": "d4841f541b110f8bf014ee24abad8f11c5e64ef7fc498f08f1674305a90b7d99",
     "angebote/einkauf/angebotsdatei.py": "f81c6b06f974aa5f5f282b547d80a0bcda06c92dfadacdca885eee7893d87770",
     "angebote/messlauf.py": "82b58cecf8d5ff7908972456bae60d469de5fad039dc70adf6f355d3c45858ae",
     "angebote/pdfleser.py": "308df253d2775fcadfff020d0b5756af3b50b73a8fc8493fa2ff0143c3df3387",
     "angebote/preisverlauf.py": "ce6086fce0a7e72214e694aaf7fc4b7f6dd5c289d503c6579883190349d233da",
-    "angebote/rig.py": "560da1054cab34d6d0f48e5eb8b1810091e727eef4c189a2be80138235f87340",
+    "angebote/rig.py": "925a22137fc5f17c75a015c222edb5965b88a68003b54f1f3831a9db34b98843",
     "angebote/rigstrom.py": "656fe07d001c186aaa193ef4c40e7af9de6dd8f271aed09d470f2896513bcf45",
     "angebote/wochentabelle.py": "1e0a6bf3b3923f3a951ed00c742e9d60c586d22474058e42c597e4840ccf33bd",
     "autonomy/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -44,7 +44,7 @@
     "beschaffung/woche.py": "be854cf2bdbb6326bf35e9532fb06fb1978cb6ca5a5fa887736e97d6f7c233b2",
     "beschaffung/zeitplan.py": "f26197b71bb564454241bc1eaae7854636f4415580ab3d9c1ba5e3d01a30609d",
     "build.py": "0f7907dfa4337cbe51585418d53d1491fcef179adf5fdf8829b5135033d5321b",
-    "client.py": "0008aa7242ee05b55554015f0d800f3728b80d3a6a8fbfd4fb39728f84a92ea8",
+    "client.py": "060fb41f90c9abefa7d5dd2a620b327502ab281854f1f76e85ac67f9f4fe043c",
     "core/server.py": "d729e3a774340490c9d2292f4f4578117aa87b0ea57f1d5a8fb2c902e005860a",
     "datenbank.py": "5be53f97e1b0046a72ffbbee24d1fb2235612af6f46d17a5c567694e5d24f85e",
     "fresh.py": "b8ae0b89fd0dbec723757ea2cfeae58e7ccc9bd7913f56f66a89fb352781c841",
@@ -81,7 +81,7 @@
     "start.py": "1cf88e317b68b4b5c28f2d4ce6f8bfbd09842bc563a243869df275d035c0be44",
     "tests/test_060.py": "48c3a5228679c086885d13e6f16af9902f58103e3b11259ee29e41c8e93e7780",
     "tests/test_autonomy.py": "0183054f1c007cd79066c272a10417ae9675aa24689095569501143481514ede",
-    "tests/test_bildpruefung.py": "86a19468dbeb33c9253b4bacaad4a5e1ed560e93c37165c0cf296f97b385155c",
+    "tests/test_bildpruefung.py": "2f757d90aa64165a91b9e4cadc95acc3719c99140adcdbf51efae86340b83876",
     "tests/test_bootstrap.py": "b15b0f93127a1916355b7354fd6c50fa1f80e5e68d84d6e761714037e3b53bfe",
     "tests/test_delivery.py": "0ada9c464dc2abdb577484d43d758574430de3501d66f535dd91a5d444127e07",
     "tests/test_fresh.py": "4087671d5b4d4862a98a13d393aa4254df91f7601ecb0401be9fe1c1c5a9aa77",
@@ -95,10 +95,10 @@
     "tests/test_preisverlauf.py": "045edeb77dd078887e98b7dda1c0d5600f17b50272af554d5e7bba98f23f5040",
     "tests/test_quellen.py": "41144463703cd477c43e98c67ab4cc891c72dc72c8e1870714c1d8d42ffcd68b",
     "tests/test_retry.py": "922556964801df4244181d2950061daba99d866f353912d2e9a7ed2daaf17598",
-    "tests/test_rig.py": "171052f1fa8508e94175dbf927402d541f06451650d1169907dd817fc8477504",
+    "tests/test_rig.py": "716133f2c0b9a64660dbc5a35bf5fa4eb6762fd624ab59c079688a7c2666b861",
     "tests/test_variants.py": "5dc7ef495d171f4ea63274d41136d7d4d3ff1aaf505184810cbd62d18c88d31f",
     "tests/test_wochenlauf.py": "c9e7e1da1dd0bda55dfb3e46b9b1f53c12b60fb2adf8f248cd89cc795728a94a",
-    "util.py": "6e2b7275d417969d9324210aaf2305445f51abee2501aa812fbc7b0c66058654"
+    "util.py": "23e1e9a875460ec310c92ef396ba4586b047fdb8fd7b3b269e0d02719335ca50"
   },
   "models": {
     "gemma4:e2b-it-qat": "07ea59a474013479c8b6b802bef095c40e964a1d776ba02f264c0e30e1aede0c",

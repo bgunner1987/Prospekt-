@@ -338,6 +338,54 @@ class Messung(unittest.TestCase):
         self.assertIn(f"n1 ✗ {other['key']} {other['text']} statt {n['erwartet']}", text)
         self.assertIn('rig/nicht_bestaetigt.txt', (self.state / 'rig' / 'auswertung.txt').read_text())
 
+    def test_counter_cases_and_sunday_rules(self):
+        # 0.9.30: Gegenproben aus vorhandenen Antworten und jede Sonntagsregel mit jedem Paar / jeder Dreiergruppe
+        job = rig.plan(self.state, fitz, pages=self.pages, say=lambda t: None)
+        F = rig._fragen()
+        lookup = {(q['sha256'], F.question(q)): (t['id'], q) for t in job['tasks'] for q in t['fragen']}
+        index = job['index']
+        pan, pot = sorted((t for t in index if index[t]['status'] != 'bestaetigt'), key=lambda t: index[t]['preis_cent'])
+        own = lambda tid: index[tid]['kandidaten'][index[tid]['eigener_kandidat']]  # noqa: E731
+
+        def ask(url, model, system, user, image, fmt, num_predict, timeout, say, **kw):
+            tid, q = lookup[(rig._sha(image), user)]
+            answer = q['erwartet']
+            if q['art'] == 'lesen':
+                return {'message': {'content': json.dumps({'antwort': own(tid)})}, 'total_duration': 1, 'load_duration': 0}
+            if model == 'qwen3.5:27b' and (tid, q['id']) == (pan, 'n1'):   # nennt zur Pfanne den Preis des Topfs
+                answer = next(k for k, c in q['preis'].items() if c == index[pot]['preis_cent'])
+            if model == 'mistral-small3.2:24b':                               # sieht überall die Pfanne, Gegenfrage „keiner“
+                answer = 'X' if q['art'] == 'name' else next(o['key'] for o in q['optionen'] if o['text'] == own(pan))
+            return {'message': {'content': json.dumps({'answer': answer})}, 'total_duration': 1, 'load_duration': 0}
+        offers = {(None, 'TEST', 1): [{'name': i['artikel'], 'preis': i['preis_cent']} for i in index.values()]}  # alle richtig
+        models = ('gemma4:31b', 'qwen3.5:27b', 'mistral-small3.2:24b')
+        with patch.object(rig, 'ask', ask), patch.object(rig, 'residency', lambda url, model: (1.0, 10**9)), \
+                patch.object(rig, 'ensure_model', lambda state, url, model, say: {'digest': 'sha256:' + 'cd' * 32}), \
+                patch.object(rig, '_reference_offers', lambda idx: offers), patch.object(rig, 'MIN_COUNTER', 1), \
+                patch.object(rig, 'MAX_COUNTER', 1.0):
+            for model in models:
+                self.assertEqual(rig.measure_model(self.state, 'http://rig', model, job, lambda t: None)['zustand'], 'fertig')
+            report = rig.evaluate(self.state)
+        self.assertEqual(report['gegenproben'], 2)                            # Pfanne zum Topfpreis, Topf zum Pfannenpreis
+        got = {(tuple(x['modelle']), x['regel']): (x['bestaetigt_richtig'], x['gegenproben_bestaetigt']) for x in report['sonntagsregeln']}
+        g, q, m = models
+        self.assertEqual(got[((g,), 'einzeln')], (2, 0))
+        self.assertEqual(got[((m,), 'einzeln')], (1, 1))                      # mistral bestätigt „Pfanne zum Topfpreis“
+        self.assertEqual(got[((g, q), 'streng')], (1, 0))
+        self.assertEqual(got[((g, q), 'gegenfrage_einer')], (2, 0))
+        self.assertEqual(got[((g, m), 'streng')], (1, 0))
+        self.assertEqual(got[((g, q, m), 'zwei_von_drei')], (2, 0))
+        self.assertEqual(len(got), 3 + 3 * 2 + 1)
+        # Gleichstand bei 2 Bestätigungen: die einfachere Regel (gegenfrage_einer vor zwei_von_drei)
+        self.assertEqual((report['sonntag']['modelle'], report['sonntag']['regel']), ([g, q], 'gegenfrage_einer'))
+        self.assertEqual(report['nicht_bestaetigt']['nicht_bestaetigt_anzahl'], 0)
+        text = (self.state / 'rig' / 'auswertung.txt').read_text()
+        self.assertIn('Gegenproben: 2 künstlich falsche Zeilen', text)
+        self.assertIn(f'→ {g} + {q} · jedes Modell beide Preisfragen, Gegenfrage bei einem: 2 von 2 richtigen bestätigt', text)
+        self.assertIn(f'{m} · ein Modell alle Fragen: 1 von 2 richtigen bestätigt · falsch bestätigt: 0 von 0 echten, 1 von 2 Gegenproben', text)
+        self.assertNotIn('Paar ', text)                                       # fertige Paare nur noch bei den Sonntagsregeln
+        self.assertIn('Regel: jedes Modell beide Preisfragen, Gegenfrage bei einem', (self.state / 'rig' / 'nicht_bestaetigt.txt').read_text())
+
     def test_reference_crops_keep_every_answer_option(self):
         # 0.9.28: bei 19 der 54 nicht bestätigten Zeilen fehlte die richtige Beschreibung im Bild
         from unittest.mock import patch
@@ -468,6 +516,41 @@ class Wochenpruefung(unittest.TestCase):
 
     def test_unreachable_rig_raises(self):
         self.assertRaises(rig.RigGone, rig.weekly_check, self.state, fitz, env={'AF_RIG': 'http://127.0.0.1:1'}, say=lambda t: None)
+
+    def run_rule(self, env, wrong):
+        """Wochenprüfung mit Modellen, die alles richtig beantworten außer wrong[modell] = (Preis der Zeile, Frage).
+        Liefert {Modell: {Preis der Zeile, zu der es gefragt wurde}}."""
+        asked = {}
+
+        def ask(url, model, system, user, image, fmt, num_predict, timeout, say, **kw):
+            saved = json.loads((self.state / 'bildpruefung-plan.json').read_text())
+            tid, q = next((t['id'], q) for t in saved['plan']['tasks'] for q in t['fragen']
+                          if q['sha256'] == rig._sha(image) and rig._fragen().question(q) == user)
+            cents = saved['index'][tid]['preis_cent']
+            asked.setdefault(model, set()).add(cents)
+            answer = q['erwartet']
+            if wrong.get(model) == (cents, q['id']):
+                answer = next(o['key'] for o in q['optionen'] if o['key'] not in (q['erwartet'], *(q.get('auch') or ())))
+            return {'message': {'content': json.dumps({'answer': answer})}}
+        with patch.object(rig, 'ask', ask), \
+                patch.object(rig, 'ensure_model', lambda state, url, model, say: {'digest': 'sha256:' + 'cd' * 32}):
+            summary = rig.weekly_check(self.state, fitz, env=dict(env, AF_RIG=self.fake.url), say=lambda t: None)
+        return asked, summary
+
+    def test_two_of_three_asks_third_model_only_where_the_first_two_disagree(self):
+        asked, summary = self.run_rule({'AF_RIG_PRUEFMODELLE': 'gemma4:31b,qwen3.5:27b,mistral-small3.2:24b'},
+                                       {'qwen3.5:27b': (1999, 'p2')})
+        self.assertEqual(asked, {'gemma4:31b': {1999, 2499}, 'qwen3.5:27b': {1999, 2499}, 'mistral-small3.2:24b': {1999}})
+        self.assertEqual(summary['bildpruefung']['pruefregel'], 'zwei_von_drei')
+        rows = self.rows()
+        self.assertEqual((rows[1999]['status'], rows[2499]['status']), ('bestaetigt', 'bestaetigt'))
+
+    def test_answer_by_one_model_asks_second_model_where_first_passed_both_price_questions(self):
+        env = {'AF_RIG_PRUEFMODELLE': 'gemma4:31b,qwen3.5:27b', 'AF_RIG_PRUEFREGEL': 'gegenfrage_einer'}
+        asked, summary = self.run_rule(env, {'gemma4:31b': (1999, 'n1')})
+        self.assertEqual(asked, {'gemma4:31b': {1999, 2499}, 'qwen3.5:27b': {1999, 2499}})   # streng: qwen nur 2499
+        self.assertEqual(summary['bildpruefung']['pruefregel'], 'gegenfrage_einer')
+        self.assertEqual(self.rows()[1999]['status'], 'bestaetigt')
 
     def stored(self):
         path = rig.rig_dir(self.state) / 'woche' / 'qwen3.5_27b.jsonl'
@@ -824,6 +907,37 @@ class Vorrang(unittest.TestCase):
                 'qwen3.5:27b-q8_0': rule(390, 0), 'qwen3.5:27b': rule(389, 0), 'gemma4:31b': rule(300, 0)}}))
             self.assertEqual(rig.check_models(state, env={})[0], ['qwen3.5:27b-q8_0', 'gemma4:31b'])
             self.assertEqual(rig.family('qwen3.5:27b-q8_0'), rig.family('qwen3.5:27b'))
+
+    def test_check_plan_picks_rule_by_measurement_and_counter_tests(self):
+        rule = lambda ok: {'regeln': {'woche': {'bestaetigt_richtig': ok, 'bestaetigt_falsch': 0, 'richtige_zeilen': 409,  # noqa: E731
+                                                 'fehlerquote': 0}}, 'offene_zeilen_fertig': 414}
+        entry = lambda ms, r, ok, ub, n=405, bad=0: {'modelle': ms, 'regel': r, 'bestaetigt_richtig': ok, 'bestaetigt_falsch': bad,  # noqa: E731
+                                                     'richtige_zeilen': 409, 'gegenproben': n, 'gegenproben_obergrenze_95': ub}
+        g, q, v, q8 = 'gemma4:31b', 'qwen3.5:27b', 'qwen3-vl:32b-instruct', 'qwen3.5:27b-q8_0'
+        models = {g: rule(386), q: rule(372), v: rule(370), q8: rule(380)}
+        table = [entry([g, q], 'streng', 364, .0074), entry([q, g], 'gegenfrage_einer', 380, .012),
+                 entry([g, q, v], 'zwei_von_drei', 384, .025),       # zu viele Gegenproben bestätigt
+                 entry([g], 'einzeln', 386, .009),                    # nie ein Modell allein
+                 entry([g, q8], 'gegenfrage_einer', 385, .01, bad=0) | {'modelle': [q, q8]},  # dieselbe Familie
+                 entry([g, v], 'gegenfrage_einer', 383, .01, bad=5)]  # über 1 % echte Fehler
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            write = lambda t: (state / 'rig' / 'auswertung.json').write_text(json.dumps(  # noqa: E731
+                {'offen': 414, 'modelle': models, 'paare': {f'{g} + {q}': {'bestaetigt_richtig': 364, 'richtige_zeilen': 409}},
+                 'sonntagsregeln': t}))
+            rig.rig_dir(state)
+            write(table)
+            self.assertEqual(rig.check_plan(state, env={}), ([g, q], 'gegenfrage_einer', 'beste Regel nach Messung und Gegenproben auf den Referenzseiten'))
+            table[2]['gegenproben_obergrenze_95'] = .015
+            write(table)
+            self.assertEqual(rig.check_plan(state, env={})[:2], ([g, q, v], 'zwei_von_drei'))
+            self.assertEqual(rig.check_models(state, env={})[0], [g, q, v])
+            write([dict(x, gegenproben=80) for x in table])         # zu wenige Gegenproben: wie bisher das beste Paar, streng
+            self.assertEqual(rig.check_plan(state, env={})[:2], ([g, q], 'streng'))
+            self.assertEqual(rig.check_plan(state, env={'AF_RIG_PRUEFMODELLE': 'a:1,b:1,c:1'})[:2], (['a:1', 'b:1', 'c:1'], 'zwei_von_drei'))
+            self.assertEqual(rig.check_plan(state, env={'AF_RIG_PRUEFMODELLE': 'a:1,b:1', 'AF_RIG_PRUEFREGEL': 'gegenfrage_einer'})[1],
+                             'gegenfrage_einer')
+            self.assertEqual(rig.check_plan(state, env={'AF_RIG_PRUEFMODELLE': 'a:1,b:1', 'AF_RIG_PRUEFREGEL': 'quatsch'})[1], 'streng')
             self.assertNotEqual(rig.family('qwen3-vl:32b-instruct'), rig.family('qwen3.5:27b'))
 
 
