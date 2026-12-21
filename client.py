@@ -394,7 +394,7 @@ def rig_check_process():
         except Exception as exc:
             record={'status':'fehlgeschlagen','art':'rig','fehler':str(exc)[:1500],'zeit':time.time()}
             atomic(STATE/'bildpruefung-fehler.json',record)
-            progress('Angebotstabelle fertig, Bildprüfung auf dem Rig angehalten: '+str(exc)[:200]+'. Startblock erneut ausführen setzt fort.'
+            progress('Angebotstabelle fertig, Bildprüfung auf dem Rig angehalten: '+str(exc)[:200]+'. Der nächste Wochenlauf (sonntags stündlich) oder der Startblock setzt fort.'
                      +_rig_freigeben(say),state='complete');return
         tags=_suchbegriffe(rig,say)
         tags+=_rig_freigeben(say)

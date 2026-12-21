@@ -81,7 +81,11 @@ Regeln wie „p1, p2 und n1 bestätigen“ die Fehlerquote mit 95-%-Obergrenze. 
 `zustand/rig/nicht_bestaetigt.txt`: je richtiger offener Zeile, die die Sonntagsmodelle nicht bestätigen, welches
 Modell welche Frage ablehnt und was es stattdessen gewählt hat. Die Wochentabelle bleibt unverändert. Ab 0.9.28
 steht in den Rig-Ausschnitten jede Antwortmöglichkeit (alle Beschreibungen bzw. alle Preise der Frage); große
-Ausschnitte werden höchstens auf die doppelte PDF-Größe verkleinert und bis 1344 Bildpunkte lang.
+Ausschnitte werden höchstens auf die doppelte PDF-Größe verkleinert und bis 1344 Bildpunkte lang. Ab 0.9.29 speichert die
+Prüfung der Wochentabelle einen Ausfall des Rigs (HTTP 5xx, llama-server abgestürzt, keine Antwort) nicht mehr als
+ungültige Antwort: Modell entladen, eine Minute warten, noch ein Versuch; fällt es wieder aus, hält die Prüfung an, und
+der nächste stündliche Wochenlauf fragt die übrigen Fragen (hat der Wochenlauf das Rig eingeschaltet, startet es dafür
+neu).
 
 Ab 0.9.21 schaltet die Messung das Rig selbst ein, wie der Wochenlauf: Ist es aus, meldet der Pi Bedarf, Home Assistant
 schaltet die Steckdose ein (mit Stromzyklus, falls es nicht hochkommt), und nach der Messung fährt der Pi es per SSH

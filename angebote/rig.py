@@ -73,6 +73,22 @@ class RigGone(RuntimeError):
     """Rig seit längerer Zeit nicht erreichbar."""
 
 
+class RigCrash(ModelFailure):
+    """Wochenprüfung angehalten: das Modell ist auf dem Rig ausgefallen (llama-server beendet, HTTP 5xx, keine Antwort).
+    Liegt nicht an Bild oder Frage; nichts davon ist gespeichert, der nächste Wochenlauf fragt weiter."""
+
+
+WEEK_RETRY_PAUSE = 60  # Wochenprüfung: so lange nach einem Ausfall warten, bevor dieselbe Frage noch einmal gestellt wird
+
+
+def transient(fehler):
+    """Fehler am Rig statt an Bild oder Frage: HTTP-Fehler außer 400 (21.12.: „llama-server process has terminated:
+    error loading model: vk::Queue::s…“, danach „timed out waiting for llama-server to start“) oder dreimal keine Antwort.
+    HTTP 400 (Bild abgelehnt) und unlesbare Antworten hängen an der Frage und kämen beim nächsten Mal genauso."""
+    text = str(fehler or '')
+    return re.match(r'HTTP (?!400\b)\d{3}\b', text) is not None or text.startswith('Dreimal keine Antwort')
+
+
 def _read(path, default=None):
     try:
         return json.loads(Path(path).read_text())
@@ -801,6 +817,31 @@ def family(model):
     return model.split(':', 1)[0].split('/')[-1]
 
 
+def _week_answer(F, q, model, url, say, asking):
+    """Eine Frage der Wochenprüfung. Lehnt das Rig nur diese Anfrage ab (HTTP 400, Bild) oder ist die Antwort unlesbar,
+    gilt das als ungültige Antwort und wird gespeichert. Fällt das Modell auf dem Rig aus, wird nichts gespeichert:
+    Modell entladen, eine Pause, noch ein Versuch; fällt es wieder aus, RigCrash. Bis 0.9.28 wurde der Ausfall als
+    ungültige Antwort gespeichert, und nach einem Absturz am Sonntag blieben alle übrigen Fragen der Woche ungefragt."""
+    for attempt in (1, 2):
+        try:
+            reply = asking()
+        except ModelFailure as exc:
+            if not transient(exc):
+                return {'status': 'invalid_reply', 'antwort': None, 'fehler': str(exc)[:200]}
+            if attempt == 2 or str(exc).startswith('Dreimal'):  # nach dreimal keiner Antwort kein vierter Versuch
+                raise RigCrash(f'{model} auf dem Rig ausgefallen ({str(exc)[:160]}); bisherige Antworten sind gespeichert, '
+                               'der nächste Wochenlauf fragt weiter') from None
+            say(f'{model}: Ausfall auf dem Rig ({str(exc)[:100]}), Modell neu laden, neuer Versuch in {WEEK_RETRY_PAUSE} s')
+            unload(url, model)
+            time.sleep(WEEK_RETRY_PAUSE)
+            continue
+        content = (reply.get('message') or {}).get('content', '')
+        try:
+            return {'status': 'observed', 'antwort': F.parse(content, q)}
+        except (ValueError, TypeError, KeyError) as exc:
+            return {'status': 'invalid_reply', 'antwort': None, 'fehler': str(exc)[:200]}
+
+
 def weekly_check(state, fitz, env=None, say=print):
     """Bildprüfung der Wochentabelle auf dem Rig: Ausschnitte mit 896 Bildpunkten, Fragen wie auf dem Jetson, Entscheidung
     nach der Rig-Regel (bildpruefung.apply(regel='rig')). Antworten werden je Bild gespeichert, ein Neustart setzt fort.
@@ -832,8 +873,10 @@ def weekly_check(state, fitz, env=None, say=print):
                 for line in path.read_text(encoding='utf-8').splitlines():
                     try:
                         a = json.loads(line)
+                        if a.get('status') != 'observed' and transient(a.get('fehler')):
+                            continue  # bis 0.9.28 gespeicherter Ausfall des Rigs: neu fragen
                         cache[a['key']] = a
-                    except (ValueError, KeyError, TypeError):
+                    except (ValueError, KeyError, TypeError, AttributeError):
                         continue
             # Das zweite Modell fragt nur Zeilen, die das erste schon bestätigt hat (sonst ist keine Hochstufung möglich)
             # verdict() erwartet nur die Antworten DIESER Zeile (0.9.7 bekam alle: das zweite Modell fragte nur 9 von 30
@@ -849,18 +892,11 @@ def weekly_check(state, fitz, env=None, say=print):
                     record = cache.get(key)
                     if record is None:
                         t0 = time.monotonic()
-                        try:
-                            image = files[q['bild']]
-                            image = image.read_bytes() if isinstance(image, Path) else image
-                            reply = ask(url, model, system, user, image, F.schema(q), 80 if q['art'] in F.FREE else 24,
-                                        3600 if not times else 900, say)
-                            content = (reply.get('message') or {}).get('content', '')
-                            try:
-                                record = {'status': 'observed', 'antwort': F.parse(content, q)}
-                            except (ValueError, TypeError, KeyError) as exc:
-                                record = {'status': 'invalid_reply', 'antwort': None, 'fehler': str(exc)[:200]}
-                        except ModelFailure as exc:
-                            record = {'status': 'invalid_reply', 'antwort': None, 'fehler': str(exc)[:200]}
+                        image = files[q['bild']]
+                        image = image.read_bytes() if isinstance(image, Path) else image
+                        record = _week_answer(F, q, model, url, say, lambda: ask(
+                            url, model, system, user, image, F.schema(q), 80 if q['art'] in F.FREE else 24,
+                            3600 if not times else 900, say))
                         record.update(key=key, sekunden=round(time.monotonic() - t0, 1))
                         out.write(json.dumps(record, ensure_ascii=False) + '\n')
                         out.flush()

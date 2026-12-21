@@ -33,6 +33,8 @@ class FakeOllama:
         self.digest_fail = {}  # Modell -> so oft „digest mismatch“ beim Laden
         self.vram = 1.0  # Anteil im Grafikspeicher laut /api/ps
         self.reject_first = 0  # so viele Bildfragen mit HTTP 400 „Failed to load image“ ablehnen
+        self.crash = 0  # so viele Fragen mit HTTP 500 beantworten (llama-server abgestürzt, 21.12.)
+        self.unloads = []  # entladene Modelle (keep_alive 0)
         self.reject_jpeg = set()  # Modelle, die JPEG ablehnen und PNG lesen (Ollama 0.40, llama.cpp-Weg, 21.12.)
         self.formats = []  # Bildformat je angenommener Frage
         self.picker = None  # picker(chat-Anfrage) -> Antwort-Dict; sonst erste Option bzw. fester Text
@@ -87,10 +89,16 @@ class FakeOllama:
                     return self.reply(200, None, lines=[{'status': 'pulling manifest'}, {'status': 'pulling', 'total': 100, 'completed': 50},
                                                         {'status': 'success'}])
                 if self.path == '/api/generate':
+                    if data.get('keep_alive') == 0:
+                        outer.unloads.append(data['model'])
                     return self.reply(200, {'done': True})
                 if self.path == '/api/chat':
                     if data['model'] in outer.no_think and 'think' in data:
                         return self.reply(400, {'error': f'"{data["model"]}" does not support thinking'})
+                    if outer.crash:
+                        outer.crash -= 1
+                        return self.reply(500, {'error': 'llama-server process has terminated: error loading model: '
+                                                         'vk::Queue::submit: ErrorDeviceLost'})
                     if outer.reject_first:
                         outer.reject_first -= 1
                         return self.reply(400, {'error': 'Failed to load image or audio file'})
@@ -460,6 +468,78 @@ class Wochenpruefung(unittest.TestCase):
 
     def test_unreachable_rig_raises(self):
         self.assertRaises(rig.RigGone, rig.weekly_check, self.state, fitz, env={'AF_RIG': 'http://127.0.0.1:1'}, say=lambda t: None)
+
+    def stored(self):
+        path = rig.rig_dir(self.state) / 'woche' / 'qwen3.5_27b.jsonl'
+        return [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()] if path.is_file() else []
+
+    def test_single_crash_is_retried_and_not_stored(self):
+        # 0.9.29: llama-server stürzt einmal ab (21.12.: vk::Queue) -> Modell entladen, Pause, dieselbe Frage noch einmal
+        self.fake.crash = 1
+        said = []
+        with patch.object(rig, 'WEEK_RETRY_PAUSE', 0):
+            summary = rig.weekly_check(self.state, fitz, env={'AF_RIG': self.fake.url}, say=said.append)
+        self.assertIsNotNone(summary)
+        self.assertEqual(self.fake.unloads, ['qwen3.5:27b'])
+        self.assertTrue(any('Ausfall auf dem Rig' in t for t in said))
+        records = self.stored()
+        self.assertTrue(records)
+        self.assertTrue(all(r['status'] == 'observed' for r in records))
+        self.assertFalse(any('HTTP 500' in str(r.get('fehler')) for r in records))
+
+    def test_lasting_crash_stops_check_and_next_run_asks_the_rest(self):
+        # 0.9.29: bis 0.9.28 wurde jeder Ausfall als ungültige Antwort gespeichert – nach einem Absturz am Sonntag blieben
+        # alle übrigen Fragen der Woche ungefragt. Jetzt: anhalten, nichts davon speichern, der nächste Lauf fragt weiter.
+        plan = __import__('angebote.bildpruefung', fromlist=['plan'])
+        job, _ = plan.plan(self.state, fitz, edge=896, frame=6)
+        total = sum(len(t['fragen']) for t in job['tasks'])
+        self.assertGreater(total, 3)
+
+        calls = {'n': 0}
+        orig = rig.ask
+
+        def crash_after_two(*a, **k):
+            calls['n'] += 1
+            if calls['n'] > 2:
+                raise rig.ModelFailure('HTTP 500: {"error":"timed out waiting for llama-server to start - "}')
+            return orig(*a, **k)
+        with patch.object(rig, 'WEEK_RETRY_PAUSE', 0), patch.object(rig, 'ask', crash_after_two):
+            with self.assertRaises(rig.RigCrash) as caught:
+                rig.weekly_check(self.state, fitz, env={'AF_RIG': self.fake.url}, say=lambda t: None)
+        self.assertIn('nächste Wochenlauf', str(caught.exception))
+        self.assertIsInstance(caught.exception, rig.ModelFailure)
+        self.assertFalse(rig.priority_active(self.state))             # Vorrang auch nach dem Abbruch frei
+        self.assertEqual(calls['n'], 4)                               # zwei Antworten, dann Ausfall + ein neuer Versuch
+        self.assertEqual([r['status'] for r in self.stored()], ['observed', 'observed'])
+        asked = len(self.fake.chats)
+        summary = rig.weekly_check(self.state, fitz, env={'AF_RIG': self.fake.url}, say=lambda t: None)
+        self.assertIsNotNone(summary)
+        self.assertEqual(len(self.fake.chats) - asked, total - 2)     # nur die übrigen Fragen
+        self.assertEqual(len(self.stored()), total)
+
+    def test_image_rejection_is_stored_and_old_crash_records_are_asked_again(self):
+        # HTTP 400 hängt am Bild und bleibt gespeichert; ein bis 0.9.28 gespeicherter Ausfall wird neu gefragt
+        rig.weekly_check(self.state, fitz, env={'AF_RIG': self.fake.url}, say=lambda t: None)
+        records = self.stored()
+        records[0].update(status='invalid_reply', antwort=None, fehler='HTTP 500: {"error":"llama-server process has terminated"}')
+        records[1].update(status='invalid_reply', antwort=None, fehler='HTTP 400: {"error":"Failed to load image or audio file"}')
+        path = rig.rig_dir(self.state) / 'woche' / 'qwen3.5_27b.jsonl'
+        path.write_text(''.join(json.dumps(r) + '\n' for r in records), encoding='utf-8')
+        asked = len(self.fake.chats)
+        rig.weekly_check(self.state, fitz, env={'AF_RIG': self.fake.url}, say=lambda t: None)
+        self.assertEqual(len(self.fake.chats) - asked, 1)
+        latest = {r['key']: r for r in self.stored()}
+        self.assertEqual(latest[records[0]['key']]['status'], 'observed')
+        self.assertEqual(latest[records[1]['key']]['status'], 'invalid_reply')
+
+    def test_transient_errors(self):
+        for text in ('HTTP 500: {"error":"llama-server process has terminated: error loading model: vk::Queue::s"}',
+                     'HTTP 500: {"error":"timed out waiting for llama-server to start - "}', 'HTTP 502: Bad Gateway',
+                     'Dreimal keine Antwort innerhalb der Zeitgrenze'):
+            self.assertTrue(rig.transient(text), text)
+        for text in ('HTTP 400: {"error":"Failed to load image or audio file"}', 'Expecting value: line 1 column 1 (char 0)',
+                     'Anfrage abgelehnt', '', None):
+            self.assertFalse(rig.transient(text), text)
 
 
 class Suchbegriffe(unittest.TestCase):

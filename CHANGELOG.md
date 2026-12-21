@@ -1,3 +1,21 @@
+# Angebotsfinder 0.9.28 → 0.9.29
+
+Befund aus der Rig-Messung vom 21.12.: qwen3.5:27b brach nach 1520 von 2036 Antworten ab. Ollama meldete erst
+„llama-server process has terminated: error loading model: vk::Queue::s…“ und danach bei jedem Versuch „timed out
+waiting for llama-server to start“. Laut Ollama-Protokoll rechnet Ollama auf dem Rig über Vulkan
+(`library=Vulkan`), nicht über CUDA. In der Prüfung der Wochentabelle am Sonntag hätte derselbe Ausfall jede
+übrige Frage der Woche als „ungültige Antwort“ gespeichert. Die stündlichen Wiederholungen hätten diese gespeicherten
+Antworten übernommen und nichts mehr gefragt: Die Zeilen wären für die ganze Woche unbestätigt geblieben.
+
+* **Ausfall des Rigs ist keine Antwort mehr:** HTTP-Fehler außer 400 (llama-server abgestürzt, 5xx) und „dreimal keine
+  Antwort“ speichert die Wochenprüfung nicht. Sie entlädt das Modell, wartet eine Minute und stellt dieselbe Frage
+  noch einmal. Fällt das Modell wieder aus, hält sie an. Die bisherigen Antworten bleiben gespeichert, und der
+  nächste stündliche Wochenlauf fragt die übrigen. Hat der Wochenlauf das Rig eingeschaltet, fährt er es dazwischen
+  herunter und eine Stunde später wieder hoch. Ein Rig, das von Hand eingeschaltet wurde, bleibt an.
+* HTTP 400 („Failed to load image“, nach dem PNG-Versuch) und unlesbare Antworten hängen an Bild und Frage. Sie
+  werden weiter als ungültig gespeichert.
+* Bis 0.9.28 gespeicherte Ausfälle in der Wochenprüfung werden beim nächsten Lauf neu gefragt.
+
 # Angebotsfinder 0.9.27 → 0.9.28
 
 Befund aus `rig/nicht_bestaetigt.txt` (21.12.) und den Ausschnitten der Referenzseiten: Bei 24 der 54 richtigen
