@@ -89,6 +89,17 @@ neu). Ab 0.9.30 baut die Auswertung aus den vorhandenen Antworten Gegenproben: k
 Beschreibung einer richtigen Zeile und dem Preis einer Nachbarzeile, auf den Referenzseiten über 400. Damit rechnet sie
 die Sonntagsregeln durch („jedes Modell alle Fragen“, „Gegenfrage bei einem“, „zwei von drei Modellen“), siehe unten.
 
+Seitenblick (ab 0.9.32, nur Messung): Startblock mit `AF_RIG_MESSUNG=1 AF_RIG_SEITENBLICK=1` davor. Statt kleiner
+Ausschnitte bekommt das Rig die ganze Referenzseite (1600 Bildpunkte lang). Jeder große Preis aus der Textebene hat einen
+magentafarbenen Rahmen mit Nummer („#7“), jede Beschreibung einen blauen Rahmen mit Buchstaben. Das Modell nennt je
+Nummer den Buchstaben, S (durchgestrichen/alter Preis) oder X (keine passt). Preise und Texte kommen weiter exakt aus der
+PDF, das Modell ordnet nur zu und kann so auch eine andere Beschreibung vorschlagen, statt nur abzulehnen. Standardmodelle
+sind qwen3-vl:32b-instruct und gemma4:31b (`AF_RIG_MODELLE` ändert das), Kontext 8192. Ergebnis:
+`zustand/rig/seitenblick/auswertung.txt`, oben die Kurzfassung je Modell und für beide zusammen: bestätigte richtige und
+falsche offene Zeilen, richtige und falsche Korrekturen, Fehlerquote aller gebildeten Paare und wie viele der von der
+Sonntagsregel nicht bestätigten Zeilen der Seitenblick bestätigt. Darunter folgt je Seite jede Abweichung vom Leser. Die
+Bildprüfungs-Messung und die Wochentabelle bleiben unberührt.
+
 Ab 0.9.21 schaltet die Messung das Rig selbst ein, wie der Wochenlauf: Ist es aus, meldet der Pi Bedarf, Home Assistant
 schaltet die Steckdose ein (mit Stromzyklus, falls es nicht hochkommt), und nach der Messung fährt der Pi es per SSH
 herunter. Hat jemand das Rig von Hand eingeschaltet, bleibt es an. `AF_RIG_STROM=0` schaltet das ab. Läuft gleichzeitig

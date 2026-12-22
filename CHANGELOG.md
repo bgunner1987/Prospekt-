@@ -1,3 +1,21 @@
+# Angebotsfinder 0.9.31 → 0.9.32
+
+Seitenblick als Messung. Die Bildprüfung fragt je Zeile an einem kleinen Ausschnitt, ob Preis und Beschreibung
+zusammengehören. Damit kann das Rig eine falsche Zuordnung ablehnen, aber nicht die richtige finden (REWE KW52 S. 30:
+„0 von 3 bestätigen“, die Zeilen blieben „bitte prüfen“). Neu ist eine Messung mit der ganzen Seite.
+
+* **Ganze Seite mit Nummern und Buchstaben:** Jeder große Preis der Textebene bekommt einen magentafarbenen Rahmen mit
+  Nummer, auch durchgestrichene. Jede Beschreibung (eigene, benachbarte und solche ohne Preis) bekommt einen blauen
+  Rahmen mit Buchstaben. Das Modell antwortet je Nummer mit Buchstabe, S oder X; Ollama erzwingt das Antwortformat.
+* **Auswertung gegen die Referenzseiten** (`zustand/rig/seitenblick/auswertung.txt`): Bestätigungen und Korrekturen
+  getrennt nach richtigen und falschen offenen Zeilen des Lesers, die durch die Rechenprobe bestätigten Zeilen als
+  Kontrolle, Fehlerquote aller Paare mit 95-%-Obergrenze, beide Modelle zusammen und der Vergleich mit der
+  Sonntagsregel. Dazu je Seite jede Abweichung vom Leser.
+* Start: `AF_RIG_MESSUNG=1 AF_RIG_SEITENBLICK=1` im Startblock. Die Seitenbilder entstehen einmal auf dem Pi (rund
+  70 MB). Antworten werden gespeichert, und nach einer Unterbrechung geht es weiter. Das Rig wird wie bei der Messung ein-
+  und ausgeschaltet.
+* Nur Messung: Die Wochentabelle und die Sonntagsprüfung ändern sich nicht.
+
 # Angebotsfinder 0.9.30 → 0.9.31
 
 Befund aus der Wochentabelle KW52, REWE S. 30. Bei 5 von 11 Angeboten war die Zuordnung falsch, darunter „Billiger

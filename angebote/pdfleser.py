@@ -1481,8 +1481,9 @@ def offers_from(page, prior):
     return offers, lonely
 
 
-def read_document(doc, page_numbers, retailer=''):
-    """Liest ausgewählte Seiten eines Prospekts; die Lage-Verteilung wird über alle Seiten gelernt."""
+def read_document(doc, page_numbers, retailer='', preisfelder=False):
+    """Liest ausgewählte Seiten eines Prospekts; die Lage-Verteilung wird über alle Seiten gelernt.
+    preisfelder (0.9.32, Seitenblick): je Seite zusätzlich alle großen Preise mit Lage, auch durchgestrichene."""
     notes = app_footnotes(doc)
     pages = [read_page(doc[n - 1], retailer, n, notes) for n in page_numbers]
     prior = learn_prior(pages)
@@ -1493,5 +1494,8 @@ def read_document(doc, page_numbers, retailer=''):
                        'beschreibungen_ohne_preis': [{'text': b['text'][:160], 'box': b['box'],
                                                       'mit_menge': bool(quantities(b['text']) or unit_prices(b['text']))} for b in lonely],
                        'grundschrift': page['body']})
+        if preisfelder:
+            result[-1]['preisfelder'] = [{'cents': p['cents'], 'box': [round(v, 1) for v in p['box']], 'gestrichen': bool(p['struck'])}
+                                         for p in page['prices']]
     return {'version': VERSION, 'haendler': retailer, 'lage_verteilung': {str(k): round(v, 3) for k, v in (prior or {}).items()},
             'seiten': result}

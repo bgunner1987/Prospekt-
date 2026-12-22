@@ -39,11 +39,26 @@ SYSTEM = {
               'umrahmt. Lies den gedruckten Produktnamen, der zu diesem Preis gehört (die Artikelbeschreibung in derselben '
               'Kachel, meist direkt neben, über oder unter dem Preis, nicht die eines Nachbarprodukts). Gib Marke und '
               'Produktname genau so wieder, wie sie gedruckt sind, höchstens 12 Wörter. Nur JSON: {"antwort": "..."}'),
+    # 0.9.32 Seitenblick (Messung): die ganze Seite, jeder große Preis nummeriert, jede Beschreibung mit Buchstaben
+    'seite': ('You check a full page of a German supermarket flyer. Every large price on the page has a thick MAGENTA '
+              'frame with a magenta tag "#n" (n = its number). Product descriptions have a thin BLUE frame with a blue '
+              'letter tag. For every numbered price decide which product description it belongs to: the description in '
+              'the same box or tile, usually directly beside, above or below the price, not a neighbouring product. '
+              'Answer S if the numbered price is crossed out, an old or "instead of" price (statt, UVP) or otherwise not '
+              'the selling price. Answer X if the price belongs to none of the lettered descriptions (the product is only '
+              'shown in the picture, or the price is a unit price) or if you cannot tell. Several prices can belong to the '
+              'same description (for example an app price and the normal price). Slogans, headlines and legal small print '
+              'are not product descriptions. Return JSON only, one entry per price number: {"1": "<letter, S or X>", ...}'),
 }
 FREE = ('foto', 'lesen')
+PAGE = ('seite',)
 
 
 def question(q):
+    if q.get('art') in PAGE:
+        return ('Prices:\n' + '\n'.join(f"#{p['nr']}: {p['text']}" for p in q['preise'])
+                + '\nDescriptions:\n' + '\n'.join(f"{o['key']}: {o['text']}" for o in q['optionen'])
+                + '\nFor every price number give the letter of its description, S or X.')
     if q.get('art') in FREE:
         return 'Was zeigt das Foto?' if q['art'] == 'foto' else 'Welcher Produktname gehört zum magenta umrahmten Preis?'
     head = 'Which description belongs to the price in the magenta frame?' if q['art'] == 'preis' else \
@@ -53,6 +68,10 @@ def question(q):
 
 
 def schema(q):
+    if q.get('art') in PAGE:
+        allowed = [o['key'] for o in q['optionen']] + ['S', 'X']
+        return {'type': 'object', 'properties': {p['nr']: {'type': 'string', 'enum': allowed} for p in q['preise']},
+                'required': [p['nr'] for p in q['preise']], 'additionalProperties': False}
     if q.get('art') in FREE:
         return {'type': 'object', 'properties': {'antwort': {'type': 'string', 'maxLength': 160}}, 'required': ['antwort'],
                 'additionalProperties': False}
@@ -62,6 +81,11 @@ def schema(q):
 
 def parse(raw, q):
     value = decode_reply(raw)
+    if q.get('art') in PAGE:
+        allowed = {o['key'] for o in q['optionen']} | {'S', 'X'}
+        if set(value) != {p['nr'] for p in q['preise']} or any(v not in allowed for v in value.values()):
+            raise ValueError('Ungültige Seitenantwort')
+        return {k: value[k] for k in (p['nr'] for p in q['preise'])}
     if q.get('art') in FREE:
         text = value.get('antwort')
         if set(value) != {'antwort'} or not isinstance(text, str) or not text.strip() or len(text) > 300:

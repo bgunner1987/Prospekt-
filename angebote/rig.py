@@ -269,7 +269,7 @@ def _image_rejected(code, text):
     return code == 400 and re.search(r'load image|decode buffer|image/audio', text, re.I) is not None
 
 
-def chat(url, model, system, user, image, fmt, num_predict, timeout):
+def chat(url, model, system, user, image, fmt, num_predict, timeout, num_ctx=4096):
     import base64
 
     def encoded(data):
@@ -278,7 +278,7 @@ def chat(url, model, system, user, image, fmt, num_predict, timeout):
     body = {'model': model, 'stream': False, 'think': False, 'keep_alive': '30m', 'format': fmt,
             'messages': [{'role': 'system', 'content': system},
                          {'role': 'user', 'content': user, 'images': encoded(_png(image) if png else image)}],
-            'options': {'num_ctx': 4096, 'num_predict': num_predict, 'temperature': 0, 'top_p': .9, 'seed': 7}}
+            'options': {'num_ctx': num_ctx, 'num_predict': num_predict, 'temperature': 0, 'top_p': .9, 'seed': 7}}
     for _ in range(3):
         try:
             return call(url, '/api/chat', body, timeout=timeout)
@@ -300,12 +300,12 @@ def chat(url, model, system, user, image, fmt, num_predict, timeout):
     raise ModelFailure('Anfrage abgelehnt')
 
 
-def ask(url, model, system, user, image, fmt, num_predict, timeout, say, pause=60, give_up=7200):
+def ask(url, model, system, user, image, fmt, num_predict, timeout, say, pause=60, give_up=7200, num_ctx=4096):
     """Eine Frage; wartet bei fehlender Verbindung (Rig startet neu, WLAN, …) bis zu zwei Stunden."""
     waited = timeouts = 0
     while True:
         try:
-            return chat(url, model, system, user, image, fmt, num_predict, timeout)
+            return chat(url, model, system, user, image, fmt, num_predict, timeout, num_ctx=num_ctx)
         except (socket.timeout, TimeoutError):
             timeouts += 1
             if timeouts >= 3:
@@ -584,12 +584,15 @@ def _invalid_note(answers):
             + (f"; Bilder {', '.join(images)}" if images else '') + ')')
 
 
-def measure_model(state, url, model, job, say, evaluate_every=100, retry=False):
+def measure_model(state, url, model, job, say, evaluate_every=100, retry=False, base=None, on_evaluate=None, too_slow=TOO_SLOW,
+                  unit='Fragen'):
     """Stellt alle Fragen an ein Modell. Liefert die Kennzahlen (Grafikspeicher, Sekunden je Antwort, Zustand).
     retry (0.9.21, Modell ausdrücklich in AF_RIG_MODELLE): ein abgebrochenes Modell neu versuchen und ungültige
-    gespeicherte Antworten neu fragen (z. B. qwen3-vl:32b nach „out of memory“ mit drei Karten, jetzt mit vier)."""
+    gespeicherte Antworten neu fragen (z. B. qwen3-vl:32b nach „out of memory“ mit drei Karten, jetzt mit vier).
+    base/on_evaluate/too_slow/unit (0.9.32): eigener Ordner, eigene Auswertung und Grenzen für den Seitenblick."""
     F = _fragen()
-    d = rig_dir(state)
+    d = base or rig_dir(state)
+    on_evaluate = on_evaluate or (lambda: evaluate(state))
     states = _read(d / 'modelle.json', {}) or {}
     info = states.get(model, {})
     if info.get('zustand') in ('fertig', 'abgebrochen') and info.get('plan') == job['kennung']:
@@ -633,7 +636,8 @@ def measure_model(state, url, model, job, say, evaluate_every=100, retry=False):
             started = time.monotonic()
             record = {'key': key, 'aufgabe': t['id'], 'frage': q['id'], 'modell': model, 'digest': digest, 'bild': q['bild']}
             try:
-                reply = ask(url, model, system, user, image, F.schema(q), 80 if q['art'] in F.FREE else 24, 3600 if first else 900, say)
+                reply = ask(url, model, system, user, image, F.schema(q), q.get('max_tokens') or (80 if q['art'] in F.FREE else 24),
+                            3600 if first else q.get('zeitgrenze') or 900, say, num_ctx=q.get('kontext') or 4096)
                 failures = 0
             except ModelFailure as exc:
                 failures += 1
@@ -676,20 +680,20 @@ def measure_model(state, url, model, job, say, evaluate_every=100, retry=False):
             if len(recent) >= 20 and len(recent) % 10 == 0 and _broken(recent[-40:]):
                 info.update(zustand='abgebrochen', grund=_broken(recent[-40:]))
                 break
-            if len(times) == 10 and info['sekunden_je_antwort'] > TOO_SLOW:
+            if len(times) == 10 and info['sekunden_je_antwort'] > too_slow:
                 info.update(zustand='abgebrochen', grund=f"zu langsam ({info['sekunden_je_antwort']:.0f} s je Antwort; "
                                                           f"Anteil im Grafikspeicher {info.get('im_grafikspeicher')})")
                 break
             if time.monotonic() - last_say > 10:
                 last_say = time.monotonic()
                 pace = info.get('sekunden_je_antwort') or round(seconds)
-                status(state, 'messen', f'{model}: {n + 1} von {total} Fragen beantwortet · {pace} s je Antwort · '
+                status(state, 'messen', f'{model}: {n + 1} von {total} {unit} beantwortet · {pace} s je Antwort · '
                                         f'noch etwa {(total - n - 1) * pace / 3600:.1f} h für dieses Modell',
                        modell=model, fortschritt={'done': n + 1, 'total': total})
             if new % evaluate_every == 0:
                 states[model] = info
                 _write(d / 'modelle.json', states)
-                evaluate(state)
+                on_evaluate()
     if info['zustand'] == 'laeuft':
         info['zustand'] = 'fertig'
     info['antworten'] = sum(1 for a in plan_answers(d, model, job, digest=digest).values() if a.get('status') == 'observed')
@@ -724,6 +728,9 @@ def main(state, load_fitz, env=None):
     status(state, 'gefunden', f'Rig gefunden: {url} (Ollama {version})', rig=url, ollama=version, gefunden=found)
     fitz = load_fitz()
     use_png(fitz)
+    if env.get('AF_RIG_SEITENBLICK') == '1':
+        from . import seitenblick
+        return seitenblick.run(state, url, fitz, env)
     job = plan(state, fitz, say=lambda text: status(state, 'vorbereiten', text))
     if not job['tasks']:
         status(state, 'fehler', 'Keine der Referenzseiten liegt im Prospektarchiv des Pi.')

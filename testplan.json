@@ -1,5 +1,5 @@
 {
-  "algorithm_sha256": "75478d6b333a9ad5d79af0c6a9e0fd066d0f4d02b6799163a51ce39755b4a551",
+  "algorithm_sha256": "876aa0404c501ceb250aa9f3cb4ea74a00e5c3f9739584b50583eda8ab7f026e",
   "execution": {
     "overnight_authorized": true,
     "paperless_windows": [
@@ -16,10 +16,11 @@
     "angebote/einkauf/abgleich.py": "d4841f541b110f8bf014ee24abad8f11c5e64ef7fc498f08f1674305a90b7d99",
     "angebote/einkauf/angebotsdatei.py": "f81c6b06f974aa5f5f282b547d80a0bcda06c92dfadacdca885eee7893d87770",
     "angebote/messlauf.py": "82b58cecf8d5ff7908972456bae60d469de5fad039dc70adf6f355d3c45858ae",
-    "angebote/pdfleser.py": "6f915d65acd305568b671a7767884faeb4ae5fb0ce0aa519e6e1f5cc8465d28a",
+    "angebote/pdfleser.py": "8d13e95d2f29d296495343831204d13c5175b76a85f1e19894850c9c7573beb3",
     "angebote/preisverlauf.py": "ce6086fce0a7e72214e694aaf7fc4b7f6dd5c289d503c6579883190349d233da",
-    "angebote/rig.py": "925a22137fc5f17c75a015c222edb5965b88a68003b54f1f3831a9db34b98843",
+    "angebote/rig.py": "8dd0c53c523d05f01e5a51867c0651146a59308fbf6a07092ce1c1680357132a",
     "angebote/rigstrom.py": "656fe07d001c186aaa193ef4c40e7af9de6dd8f271aed09d470f2896513bcf45",
+    "angebote/seitenblick.py": "d5881579fd986565c47ae7a5c4205008c6cfc9a64cd786a77fd145103c18a65d",
     "angebote/wochentabelle.py": "1e0a6bf3b3923f3a951ed00c742e9d60c586d22474058e42c597e4840ccf33bd",
     "autonomy/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "autonomy/activity.py": "7bec98096977776144e36090e2caacfb37f28cf50eac125269066c8a3734ea0e",
@@ -53,7 +54,7 @@
     "jetson/export.py": "754be70e6bb1f3663e51035cc9fae263c988b906240bc2a6def3770111f2f863",
     "jetson/focus_logic_0463.py": "b84ddd9aac2bd355de719636b32f3ae436d24f5c91e6e5d86cfed369641620f8",
     "jetson/focus_request.py": "6676e52027362addd46aa335a43ef8fba5a2d2403d292fa2db8b5a9319208346",
-    "jetson/fragen.py": "69ac3dc5031593df78d1a37b89a9f6ea3c2cc0ef9662d6d4831da58a8d93b3aa",
+    "jetson/fragen.py": "a1f449b3c5d852d316687480f2414b7b88efa531e4e62fefa1fa109ab78bc14c",
     "jetson/handoff.py": "726a086c4246119ce029a133d858b34ebf2be232e3fb63a4bb344960a9f7d747",
     "jetson/install.py": "19b2decd53a049ca93af2e76d71006652d02323f62e12c98d5284e4f97ddd790",
     "jetson/night.py": "b0091da1a0278ededc4a54b68af5a6ee1d48187a8171923f23d56cb51c988415",
@@ -96,9 +97,10 @@
     "tests/test_quellen.py": "41144463703cd477c43e98c67ab4cc891c72dc72c8e1870714c1d8d42ffcd68b",
     "tests/test_retry.py": "922556964801df4244181d2950061daba99d866f353912d2e9a7ed2daaf17598",
     "tests/test_rig.py": "716133f2c0b9a64660dbc5a35bf5fa4eb6762fd624ab59c079688a7c2666b861",
+    "tests/test_seitenblick.py": "921f5957f711503ac73dc5594ccddc9d97c39e0e86e7198d85aa9e196323d5dc",
     "tests/test_variants.py": "5dc7ef495d171f4ea63274d41136d7d4d3ff1aaf505184810cbd62d18c88d31f",
     "tests/test_wochenlauf.py": "c9e7e1da1dd0bda55dfb3e46b9b1f53c12b60fb2adf8f248cd89cc795728a94a",
-    "util.py": "c693ee83668cb48ec8cde86e39da5719554290f8978408535871143e4a679908"
+    "util.py": "8512317b4cfbd7389ac639f28a5d86627bbe36e876f5a75bbd82736d24d97df0"
   },
   "models": {
     "gemma4:e2b-it-qat": "07ea59a474013479c8b6b802bef095c40e964a1d776ba02f264c0e30e1aede0c",
