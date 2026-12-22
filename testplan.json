@@ -1,5 +1,5 @@
 {
-  "algorithm_sha256": "43527f48f6ee0814f775a7f885f9df3a16689bed7785d76b9ec76800096a17ff",
+  "algorithm_sha256": "75478d6b333a9ad5d79af0c6a9e0fd066d0f4d02b6799163a51ce39755b4a551",
   "execution": {
     "overnight_authorized": true,
     "paperless_windows": [
@@ -16,7 +16,7 @@
     "angebote/einkauf/abgleich.py": "d4841f541b110f8bf014ee24abad8f11c5e64ef7fc498f08f1674305a90b7d99",
     "angebote/einkauf/angebotsdatei.py": "f81c6b06f974aa5f5f282b547d80a0bcda06c92dfadacdca885eee7893d87770",
     "angebote/messlauf.py": "82b58cecf8d5ff7908972456bae60d469de5fad039dc70adf6f355d3c45858ae",
-    "angebote/pdfleser.py": "308df253d2775fcadfff020d0b5756af3b50b73a8fc8493fa2ff0143c3df3387",
+    "angebote/pdfleser.py": "6f915d65acd305568b671a7767884faeb4ae5fb0ce0aa519e6e1f5cc8465d28a",
     "angebote/preisverlauf.py": "ce6086fce0a7e72214e694aaf7fc4b7f6dd5c289d503c6579883190349d233da",
     "angebote/rig.py": "925a22137fc5f17c75a015c222edb5965b88a68003b54f1f3831a9db34b98843",
     "angebote/rigstrom.py": "656fe07d001c186aaa193ef4c40e7af9de6dd8f271aed09d470f2896513bcf45",
@@ -91,14 +91,14 @@
     "tests/test_live.py": "a815dba5ac7ff708aabaded4eae0dabf8d07683203874ab05908a5b81f050bcf",
     "tests/test_multimodal.py": "eac7dd28ca4862ea81075e9152ed494f9ab87d73e1fcd662ae667628381f9674",
     "tests/test_night.py": "7c3f12138c4d096782c846019590b606cfb7dbcc183b26f54b9414f4a93bf722",
-    "tests/test_pdfleser.py": "fb772061e81080d9039fbe47a2d716016681b0e07e586d4ce76e0e471e486997",
+    "tests/test_pdfleser.py": "b3245cbf3b57883b144c5f603b16dd26d31e9165d46ed242a6b8b8b88f5d5fb1",
     "tests/test_preisverlauf.py": "045edeb77dd078887e98b7dda1c0d5600f17b50272af554d5e7bba98f23f5040",
     "tests/test_quellen.py": "41144463703cd477c43e98c67ab4cc891c72dc72c8e1870714c1d8d42ffcd68b",
     "tests/test_retry.py": "922556964801df4244181d2950061daba99d866f353912d2e9a7ed2daaf17598",
     "tests/test_rig.py": "716133f2c0b9a64660dbc5a35bf5fa4eb6762fd624ab59c079688a7c2666b861",
     "tests/test_variants.py": "5dc7ef495d171f4ea63274d41136d7d4d3ff1aaf505184810cbd62d18c88d31f",
     "tests/test_wochenlauf.py": "c9e7e1da1dd0bda55dfb3e46b9b1f53c12b60fb2adf8f248cd89cc795728a94a",
-    "util.py": "23e1e9a875460ec310c92ef396ba4586b047fdb8fd7b3b269e0d02719335ca50"
+    "util.py": "c693ee83668cb48ec8cde86e39da5719554290f8978408535871143e4a679908"
   },
   "models": {
     "gemma4:e2b-it-qat": "07ea59a474013479c8b6b802bef095c40e964a1d776ba02f264c0e30e1aede0c",

@@ -1,3 +1,24 @@
+# Angebotsfinder 0.9.30 → 0.9.31
+
+Befund aus der Wochentabelle KW52, REWE S. 30. Bei 5 von 11 Angeboten war die Zuordnung falsch, darunter „Billiger
+wird’s nicht!“ für 7,99 und das Impressum („REWE Markt GmbH, Domstr. 20 …“) für 7,99. Die Ursache steht im PDF:
+REWE streicht den alten Preis mit einer **schrägen** roten Linie durch. Der Leser kannte nur waagerechte Linien. Deshalb
+galten die alten Preise „7.99“ (über Aktion 5,99) und „8.99“ (über Aktion 7,99) als eigene Angebote, und die Preise
+der Seite rutschten um eine Stelle weiter: Die Wandleuchte bekam 8,99, die Karaffen 7,99, das Partyspiel 17,99 und das
+Impressum 7,99. Die Bildprüfung hatte richtig widersprochen; die Zeilen standen aber als „bitte prüfen“ in der Tabelle.
+
+* **Schräg durchgestrichene Preise sind Streichpreise:** Eine dünne schräge Linie, die den Betrag in der Breite deckt
+  und durch seine Mitte läuft, gilt als Durchstreichung. Auf REWE S. 30 stimmen damit alle 11 Angebote, mit den
+  Streichpreisen dazu.
+* **Impressum und Vertragstexte sind keine Beschreibung:** „Namen und Anschrift“, „Partnermärkte“, „zertifiziert
+  durch DE-ÖKO-…“, „Vertragspartner“, „Preisverzeichnis“, „Sitz der Gesellschaft“ und Firmenname mit Postleitzahl und Ort
+  gelten wie das übrige Kleingedruckte als rechtlicher Text. Dadurch stimmt auch Lidl KW50 S. 69 (Fotokalender 15,99
+  statt „Entdecke weitere Fotoprodukte …“).
+* Alle von Hand geprüften Referenzseiten ergeben dasselbe wie mit 0.9.30. In neun Prospekten (rund 22 000 Angebote)
+  ändern sich nur REWE S. 30, Lidl S. 69 und Lidl S. 37. Auf Lidl S. 37 bleibt die Zuordnung falsch, denn der Artikel
+  „Starter Paket“ steht nur im Bild; die 1,99 bekommt dort einen anderen Satz aus dem Kleingedruckten.
+* Die geprüfte Woche bleibt beim Paketwechsel stehen. Die Änderung wirkt ab dem nächsten Wochenlauf (Sonntag).
+
 # Angebotsfinder 0.9.29 → 0.9.30
 
 Befund aus der Messung vom 21.12. (Ollama jetzt über CUDA): gemma4:31b bestätigt allein 386 der 409 richtigen offenen

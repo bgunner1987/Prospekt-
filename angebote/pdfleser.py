@@ -42,7 +42,12 @@ LEGAL = re.compile(r'haushaltsüblich|irrtum|druckfehler|vorrat reicht|abbildung
                    r'gleichzeitig niedrigster|niedrigster (gesamt)?preis|registrierte|nutzungsbedingungen|'
                    r'ohne deko|zzgl\. versandkosten|versandkostenpauschale|kreditaufnahme|sollzins|finanzierung|'
                    r'filialangebote|produktsiegeln|aktionsware|letzter preis|zum drucktermin|einschränkungen|'
-                   r'^\W*aktionsartikel stehen nur in begrenzter anzahl|©|alle rechte vorbehalten', re.I)
+                   r'^\W*aktionsartikel stehen nur in begrenzter anzahl|©|alle rechte vorbehalten|'
+                   # 0.9.31: Impressum (REWE KW52 S. 30: „REWE Markt GmbH, Domstr. 20 in 50668 Köln, Namen und Anschrift
+                   # der Partnermärkte …“ bekam einen Preis)
+                   r'namen und anschrift|partnermärkte|zertifiziert durch|\bde-öko-\d|öko-kontrollstelle|vertragspartner|preisverzeichnis|'
+                   r'sitz der gesellschaft|'
+                   r'\b(gmbh|ag|kg|se)\b[^.]{0,60}\b\d{5}\s+[a-zäöüß]', re.I)
 
 
 def _cents(m):
@@ -137,7 +142,10 @@ def join_lines(lines):
 
 
 def strike_segments(page):
-    """Waagerechte dünne Linien/Rechtecke (Durchstreichungen)."""
+    """Dünne Linien/Rechtecke, die einen Preis durchstreichen können: waagerecht (x0, x1, y) und – seit 0.9.31 –
+    schräg (x0, x1, y_mitte, x_a, y_a, x_b, y_b). REWE streicht den alten Preis mit einer schrägen roten Linie durch
+    (KW52 S. 30: „7.99“ über „Aktion 5.99“); bisher galt er als eigenes Angebot, und die Zuordnungen der Seite
+    verschoben sich (Wandleuchte 8,99 statt 7,99, Karaffen-Preis beim Partyspiel, 7,99 beim Impressum)."""
     segs = []
     try:
         drawings = page.get_drawings()
@@ -149,6 +157,9 @@ def strike_segments(page):
                 p, q = item[1], item[2]
                 if abs(p.y - q.y) < 1.2 and abs(p.x - q.x) > 4:
                     segs.append((min(p.x, q.x), max(p.x, q.x), (p.y + q.y) / 2))
+                elif d.get('type') == 's' and abs(p.x - q.x) > 8 and 1.2 <= abs(p.y - q.y) <= abs(p.x - q.x) \
+                        and (d.get('width') or 1) <= 4:
+                    segs.append((min(p.x, q.x), max(p.x, q.x), (p.y + q.y) / 2, p.x, p.y, q.x, q.y))
             elif item[0] == 're':
                 r = item[1]
                 if 0 < r.height < 2.2 and r.width > 4:
@@ -200,8 +211,19 @@ def label_boxes(page):
 
 def is_struck(box, segs):
     h, w = box[3] - box[1], box[2] - box[0]
-    for x0, x1, y in segs:
-        if box[1] + h * .3 <= y <= box[3] - h * .25 and min(x1, box[2]) - max(x0, box[0]) >= w * .6 and (x1 - x0) <= w * 1.6:
+    for seg in segs:
+        x0, x1, y = seg[:3]
+        if len(seg) == 3:
+            if box[1] + h * .3 <= y <= box[3] - h * .25 and min(x1, box[2]) - max(x0, box[0]) >= w * .6 and (x1 - x0) <= w * 1.6:
+                return True
+            continue
+        # schräg: deckt den Betrag in der Breite, schneidet die Mitte des Betrags, nicht viel länger oder höher als er
+        xa, ya, xb, yb = seg[3:]
+        cx = (box[0] + box[2]) / 2
+        if not (x0 <= cx <= x1) or min(x1, box[2]) - max(x0, box[0]) < w * .8 or x1 - x0 > w * 2.2 or abs(yb - ya) > h * 1.3:
+            continue
+        yc = ya + (cx - xa) * (yb - ya) / (xb - xa)
+        if box[1] + h * .25 <= yc <= box[3] - h * .2:
             return True
     return False
 

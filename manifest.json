@@ -5,8 +5,8 @@
       "sha256": "210eccb0b0807a8aeeedb2d7657d3daa64980a240b1d92badd27a73fcc167ee5"
     },
     "CHANGELOG.md": {
-      "bytes": 87742,
-      "sha256": "d991df8167ba72e5ce1955a6a5b7aed4df6d20358696b49dec2fd1c1ad553060"
+      "bytes": 89659,
+      "sha256": "f6b80023be9cdd01e3aaa025bb930038e4d2b54418bacd95fc891777c8a7bd3c"
     },
     "README.md": {
       "bytes": 33856,
@@ -49,8 +49,8 @@
       "sha256": "82b58cecf8d5ff7908972456bae60d469de5fad039dc70adf6f355d3c45858ae"
     },
     "angebote/pdfleser.py": {
-      "bytes": 79771,
-      "sha256": "308df253d2775fcadfff020d0b5756af3b50b73a8fc8493fa2ff0143c3df3387"
+      "bytes": 81435,
+      "sha256": "6f915d65acd305568b671a7767884faeb4ae5fb0ce0aa519e6e1f5cc8465d28a"
     },
     "angebote/preisverlauf.py": {
       "bytes": 15250,
@@ -442,7 +442,7 @@
     },
     "testplan.json": {
       "bytes": 11368,
-      "sha256": "d2c0c9160df6171a5b87d5eadd1ca1ff818388ec795fd0e3ea8eef613882838a"
+      "sha256": "aba13628a75c3cc0efa4f7a3260b8bcacee3e732a5f47e0ef665b7d4e0d177c3"
     },
     "tests/fixtures/seed/baseline.json": {
       "bytes": 1405893,
@@ -525,8 +525,8 @@
       "sha256": "7c3f12138c4d096782c846019590b606cfb7dbcc183b26f54b9414f4a93bf722"
     },
     "tests/test_pdfleser.py": {
-      "bytes": 33130,
-      "sha256": "fb772061e81080d9039fbe47a2d716016681b0e07e586d4ce76e0e471e486997"
+      "bytes": 35308,
+      "sha256": "b3245cbf3b57883b144c5f603b16dd26d31e9165d46ed242a6b8b8b88f5d5fb1"
     },
     "tests/test_preisverlauf.py": {
       "bytes": 10317,
@@ -554,8 +554,8 @@
     },
     "util.py": {
       "bytes": 5395,
-      "sha256": "23e1e9a875460ec310c92ef396ba4586b047fdb8fd7b3b269e0d02719335ca50"
+      "sha256": "c693ee83668cb48ec8cde86e39da5719554290f8978408535871143e4a679908"
     }
   },
-  "version": "0.9.30"
+  "version": "0.9.31"
 }

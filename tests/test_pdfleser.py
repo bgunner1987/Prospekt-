@@ -190,6 +190,35 @@ class FundeAusDerPiTabelle(unittest.TestCase):
         (o,) = offers(page_with(items))
         self.assertEqual((o['preis_cent'], o['streichpreis_cent']), (229, 479))
 
+    def test_diagonal_strike_marks_old_price(self):
+        # 0.9.31, REWE KW52 S. 30: alter Preis „8.99“ schräg rot durchgestrichen über „Aktion 7.99“. Bisher galten beide als
+        # Angebote; die Leuchte bekam 8,99, und die 7,99 wanderte zu den Karaffen daneben.
+        def page(strike):
+            doc = page_with([(30, 100, 'Hedura Akku-Wandleuchte', 9, True), (30, 112, 'je St.', 8, False),
+                             (150, 60, '8.99', 25, True), (140, 110, 'Aktion', 13, True), (140, 160, '7.99', 41, True),
+                             (330, 100, 'sodastream Glas-Karaffen', 9, True), (330, 112, 'je Pckg.', 8, False),
+                             (450, 160, '17.99', 41, True)])
+            if strike:
+                doc[0].draw_line((142, 62), (210, 40), color=(.8, .08, .09), width=1.5)
+            return doc
+        self.assertEqual(sorted(o['preis_cent'] for o in offers(page(False))), [799, 899, 1799])   # ohne Linie: zwei Preise
+        got = {o['name'].split()[0]: (o['preis_cent'], o.get('streichpreis_cent')) for o in offers(page(True))}
+        self.assertEqual(got, {'Hedura': (799, 899), 'sodastream': (1799, None)})
+
+    def test_diagonal_line_beside_a_price_is_no_strike(self):
+        segs = [(100, 160, 50, 100, 60, 160, 40)]                    # schräge Linie oberhalb des Betrags
+        self.assertFalse(L.is_struck([110, 55, 150, 80], segs))
+        self.assertTrue(L.is_struck([110, 40, 150, 62], segs))
+        self.assertFalse(L.is_struck([110, 40, 130, 62], [(40, 300, 51, 40, 60, 300, 40)]))   # viel länger als der Betrag
+
+    def test_imprint_is_no_description(self):
+        for text in ('REWE Markt GmbH, Domstr. 20 in 50668 Köln, Namen und Anschrift der Partnermärkte findest du unter',
+                     'Unser Unternehmen ist Bio-zertifiziert durch DE-ÖKO-006.',
+                     'Vertragspartner: Vodafone GmbH („Vodafone“; Ferdinand-Braun-Platz 1, 40549 Düsseldorf'):
+            self.assertTrue(L.LEGAL.search(text), text)
+        for text in ('Tupperware Gefrierdosen-Set 2x ca. 400 ml je Set', 'Kerrygold Original Irische Butter 250 g'):
+            self.assertFalse(L.LEGAL.search(text), text)
+
     def test_multibuy_hint_is_no_item(self):
         doc = page_with([(30, 100, 'BÄCKERKRÖNUNG Karottenkrüstchen', 9, True), (30, 112, 'je 3 Stück', 8, False),
                          (30, 124, 'Einzelpreis', 8, False), (30, 136, 'je Stück 0.49', 8, False),
