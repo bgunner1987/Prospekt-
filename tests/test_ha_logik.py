@@ -515,3 +515,52 @@ class Wunschabgleich(unittest.TestCase):
         aktionen, _, ueb = self.plan(["M&M's"], raw, einkauf={'a': {'uid': 'a', 'summary': "M&M's Peanut"}})
         self.assertEqual([a for a in aktionen if a.art == 'hinzufuegen'], [])
         self.assertTrue(ueb[0]['doppelt'])
+
+
+class Gemeldet2212(unittest.TestCase):
+    """22.12.: „201. Rucola, 50 g › *Popp“ und Milch-Treffer, in denen „Milch“ nur vorkommt (Zutat, Marke, Geschmack)."""
+
+    def treffer(self, wunsch, raw):
+        from custom_components.angebote_wunschliste import abgleich
+        wb = abgleich.Woerterbuch.laden()
+        alle, _ = logik.angebote_lesen(raw, HEUTE)
+        suche = abgleich.suche_bauen(wunsch, wb)
+        return {t.angebot.artikel for t in abgleich.treffer_finden(suche, alle, wb, {}) if t.staerke >= 2}
+
+    def test_rucola_is_not_every_salad_the_rig_tagged(self):
+        raw = tabelle_mit_begriffen(('EDEKA', 'Popp Feinkostsalat', 'versch. Sorten, 150 g', '1,29', 'Salat|Feinkostsalat'),
+                                    ('ALDI_NORD', 'Rucola', '125-g-Schale', '0,69', 'Salat|Rucola'),
+                                    ('REWE', 'Frischkäsezubereitung mit Rucola, Knoblauch und Walnuss', 'je 100 g', '1,49',
+                                     'Frischkäse'))
+        self.assertEqual(self.treffer('Rucola, 50 g', raw), {'Rucola'})
+        self.assertIn('Popp Feinkostsalat', self.treffer('Salat', raw))  # der Oberbegriff findet ihn weiter
+
+    def test_milk_only_where_the_product_is_milk(self):
+        keine_milch = ['Baldauf Wildblume deutscher Schnittkäse aus Heumilch', 'HEMME MILCH Fruchtjoghurt',
+                       'SALZBURGMILCH Österr. Hartkäse', 'VISS Scheuermilch', 'Milka Weihnachtsmann mit Alpenmilch',
+                       'Milka Tender Milch', 'Lindt Lindor Milch', 'Ritter Sport Alpenmilch',
+                       'Dominosteine Vollmilch oder Zartbitter', 'MISTER CHOC Milch Freunde',
+                       'REWE Beste Wahl Weihnachtsmänner Edelvollmilch', 'MÜLLER Müller-milch Versch. Sorten',
+                       'ZOOROYAL Junior Pastete Reich an Kalb, mit Milch']
+        milch = ['LANDLIEBE Haltbare Landmilch', 'Weihenstephan Milch versch. Sorten', 'MILBONA Haltbare Vollmilch',
+                 'ARLA Haltbare Bio-Weidemilch', 'BÄRENMARKE Haltbare Milch 3,5% oder 1,5% Fett',
+                 'Schwarzwaldmilch Protein H-Milch']
+        raw = tabelle(*[('KAUFLAND', a, '1,99', 'bestaetigt') for a in keine_milch + milch])
+        self.assertEqual(self.treffer('Milch', raw), set(milch))
+
+    def test_ingredient_rule_keeps_whole_products(self):
+        raw = tabelle(('LIDL', 'AXE 3 in 1 Duschgel', '2,99', 'bestaetigt'),
+                      ('LIDL', 'Trollinger mit Lemberger QbA, Rotwein, halbtrocken', '3,99', 'bestaetigt'),
+                      ('PENNY', 'COCA-COLA oder FANTA Erfrischungsgetränk', '0,99', 'bestaetigt'),
+                      ('KAUFLAND', 'KERRYGOLD Orig. irischer Cheddar', '2,49', 'bestaetigt'),
+                      ('PENNY', 'MILKA Weihnachtsmann Alpenmilch', '1,29', 'bestaetigt'),
+                      ('LIDL', 'MILKA Kekse/Küchlein', '1,99', 'bestaetigt'),
+                      ('EDEKA', 'Kräutertopf, aus Deutschland, versch. Sorten, z. B. Basilikum', '1,49', 'bestaetigt'),
+                      ('PENNY', 'Frische Pizzabratwurst Vom Schwein, gewürzt, mit Käse', '3,49', 'bestaetigt'))
+        self.assertEqual(self.treffer('Duschgel', raw), {'AXE 3 in 1 Duschgel'})
+        self.assertIn('Trollinger mit Lemberger QbA, Rotwein, halbtrocken', self.treffer('Wein', raw))
+        self.assertIn('COCA-COLA oder FANTA Erfrischungsgetränk', self.treffer('Cola', raw))
+        self.assertEqual(self.treffer('Käse', raw), {'KERRYGOLD Orig. irischer Cheddar'})   # nicht die Bratwurst „mit Käse“
+        self.assertIn('MILKA Weihnachtsmann Alpenmilch', self.treffer('Schokolade', raw))
+        self.assertIn('MILKA Kekse/Küchlein', self.treffer('Kekse', raw))
+        self.assertIn('Kräutertopf, aus Deutschland, versch. Sorten, z. B. Basilikum', self.treffer('Basilikum', raw))

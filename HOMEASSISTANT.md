@@ -50,6 +50,13 @@ Butter / *Kerrygold Penny 1,66 · Weihbauer Rewe 1,99
   Artikel Einkaufsbegriffe (CSV-Spalte „Suchbegriffe“). Damit findet „Butter“ auch „Kerrygold Original“ (aber nicht
   „Kerrygold Extra“, das ist Streichfett) und „Schokolinsen“ auch „M&M'S Peanut“. Ein spezieller Wunsch wie „M&M's“
   sucht weiterhin nur diesen Artikel. Ohne die Spalte (ältere Tabelle, Rig aus) gilt nur das eingebaute Wörterbuch.
+* **Nur wo das Produkt steht** (ab 0.13.1): Ein Wort zählt nicht, wenn es im Angebot nur eine Zutat, eine Marke oder
+  einen Geschmack nennt. „Milch“ findet keinen „Schnittkäse aus Heumilch“, keinen „HEMME MILCH Fruchtjoghurt“ und
+  keine „Milka Weihnachtsmann Alpenmilch“, wohl aber „Landliebe Landmilch“ oder „Weihenstephan Milch“. „Rucola“
+  findet keine „Frischkäsezubereitung mit Rucola“. Unterarten wie „Rucola“ oder „Spaghetti“ übernehmen den
+  Oberbegriff vom Rig nicht mehr: „Rucola“ findet keinen Feinkostsalat, nur weil das Rig ihn als „Salat“ eingeordnet
+  hat. „Salat“ findet ihn weiter. Die Zutat endet am nächsten Komma bzw. „oder“, also bleibt „Trollinger mit
+  Lemberger, Rotwein“ ein Wein und „AXE 3 in 1 Duschgel“ ein Duschgel.
 * **Produktwelten:** Süßwaren, Tierfutter, Spirituosen und Körperpflege passen nur, wenn der Wunsch oder Eintrag selbst
   dazugehört. „Eier“ findet keine Schoko-Eier, „Lachs“ kein Katzenfutter mit Lachs, „Kartoffeln“ keine
   Marzipankartoffeln; „Schokoeier“, „Kekse“ (auch Schokokekse) und Marken wie „Milka“ finden ihre Artikel weiter.

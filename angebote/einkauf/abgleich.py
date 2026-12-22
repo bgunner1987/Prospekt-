@@ -413,9 +413,66 @@ class Treffer:
     ki_kurz: str | None = None
 
 
+# Wörter nach diesen Präpositionen nennen eine Zutat oder Beigabe, nicht das Produkt: „Schnittkäse aus Heumilch“,
+# „Weihnachtsmann mit Alpenmilch“, „Frischkäsezubereitung mit Rucola“, „Thunfisch in Öl“. Bis zum nächsten Komma,
+# „oder“ bzw. „bzw.“ („Trollinger mit Lemberger, Rotwein“; „Kräutertopf, aus Deutschland, z. B. Basilikum“).
+ZUTAT_PRAEPOSITIONEN = {'mit', 'aus', 'auf', 'in', 'im', 'an', 'nach'}
+_ZUTAT_ENDE = {'oder', 'bzw', ',', ';', '/'}
+_TOKEN = re.compile(r'[a-z0-9]+(?:[-&+][a-z0-9]+)*|[,;/]')
+
+
+def _inhaltswort(w):
+    """Wort, das ein Produkt nennen kann (keine Menge, kein Behälter, kein Füllwort): „Schale mit Erdbeeren“ bleibt
+    ganz Produkt, weil vor „mit“ nur der Behälter steht."""
+    return len(re.sub(r'[^a-z]', '', w)) >= 3 and w not in BEHAELTER and w not in FUELLWOERTER
+
+
+def _ohne_zutaten(text):
+    """Text ohne die Wörter nach „mit/aus/in …“ – nur wenn davor schon ein Produktwort steht („3 in 1 Duschgel“ und
+    „Schale mit Erdbeeren“ bleiben ganz)."""
+    woerter, zutat, inhalt, vorher = [], False, False, ''
+    for w in _TOKEN.findall(norm(text)):
+        if w in _ZUTAT_ENDE:
+            zutat = False
+        elif w in ZUTAT_PRAEPOSITIONEN and inhalt and not vorher.isdigit():
+            zutat = True
+        elif not zutat:
+            woerter.append(w)
+            inhalt = inhalt or _inhaltswort(w)
+        vorher = w
+    return ' '.join(woerter)
+
+
+def _marke_vorn(artikel):
+    """(Markenwörter, Hauptwörter dahinter) – führende Wörter in Großbuchstaben („HEMME MILCH Fruchtjoghurt“,
+    „SALZBURGMILCH Österr. Hartkäse“), wenn bis zum ersten „oder“ noch groß geschriebene Hauptwörter folgen; sonst
+    (set(), []). Klein geschriebene Wörter („flüssig“) zählen nicht."""
+    teile = (artikel or '').split()
+    i = 0
+    while i < len(teile):
+        buchstaben = re.sub(r'[^A-Za-zÄÖÜäöüß]', '', teile[i])
+        if len(buchstaben) < 2 or buchstaben != buchstaben.upper():
+            break
+        i += 1
+    if not i:
+        return set(), []
+    hauptwoerter = []
+    for teil in teile[i:]:
+        if norm(teil).strip('.,;') in ('oder', 'bzw') or '/' in teil:
+            break
+        buchstaben = re.sub(r'[^A-Za-zÄÖÜäöüß]', '', teil)
+        if len(buchstaben) >= 3 and buchstaben[0].isupper() and buchstaben != buchstaben.upper():
+            hauptwoerter.append(teil)
+    if not hauptwoerter:
+        return set(), []
+    nomen = [w for w, k in zerlegen(_ohne_zutaten(' '.join(hauptwoerter))) if k]
+    return {w for w, _ in zerlegen(' '.join(teile[:i]))}, nomen
+
+
 class _Text:
     """Vorbereiteter Angebotstext (je Angebot einmal)."""
-    __slots__ = ('name_woerter', 'name_alle', 'name_flach', 'alle_woerter', 'alle_flach')
+    __slots__ = ('name_woerter', 'name_alle', 'name_flach', 'alle_woerter', 'alle_flach', 'produkt_woerter',
+                 'produkt_flach', 'marke', 'nach_marke', 'bindestrich')
 
     def __init__(self, a):
         name = a.artikel + ' ' + (a.variante or '')
@@ -426,6 +483,15 @@ class _Text:
         zb = zerlegen(a.beschreibung or '')
         self.alle_woerter = self.name_alle + [w for w, _ in zb]
         self.alle_flach = self.name_flach + ' ' + flach(a.beschreibung or '')
+        produkt = _ohne_zutaten(name)
+        self.produkt_woerter = [w for w, k in zerlegen(produkt) if k]
+        self.produkt_flach = flach(produkt)
+        self.marke, self.nach_marke = _marke_vorn(a.artikel)
+        self.bindestrich = {}  # Grundwort -> ganze Bindestrich-Wörter („milch“ -> [„muellermilch“] bei „Müller-milch“)
+        for w in _WORT.findall(norm(name)):
+            teile = [x for x in re.split(r'[-&+]', w) if x]
+            if len(teile) > 1:
+                self.bindestrich.setdefault(teile[-1], []).append(''.join(teile))
 
 
 def _text(a, cache):
@@ -492,7 +558,10 @@ def _extra_passt(extra, woerter):
 # Sonst findet „Eier“ Schoko-Eier, „Lachs“ Katzenfutter mit Lachs, „Milch“ Kakaomilch, „Nüsse“ Schoko-Nüsse.
 WELTEN = {
     'Süßwaren': ('schoko', 'nougat', 'marzipan', 'praline', 'fruchtgummi', 'gummibaer', 'weingummi', 'lakritz',
-                 'bonbon', 'karamell', 'krokant', 'kakao', 'dragee', 'konfekt', 'ueberraschung', 'zuckerguss', 'smarties'),
+                 'bonbon', 'karamell', 'krokant', 'kakao', 'dragee', 'konfekt', 'ueberraschung', 'zuckerguss', 'smarties',
+                 # „Milch“ fand Weihnachtsmänner, Dominosteine „Vollmilch oder Zartbitter“, Lidl FAVORINA, MISTER CHOC
+                 'favorina', '=choc', 'zartbitter', 'lebkuchen', 'dominostein', 'baumkuchen', 'spekulatius',
+                 '=weihnachtsmann', '=weihnachtsmaenner', 'osterhase', 'adventskalender'),
     'Tierfutter': ('hunde', 'katzen', 'tierfutter', 'vogelfutter', 'nagerfutter', 'leckerli'),
     'Spirituosen': ('likoer', 'schnaps', 'wodka', 'whisky', 'weinbrand', 'korn'),
     'Körperpflege': ('duschgel', 'shampoo', 'bodylotion', 'badezusatz', 'handseife', 'deo', 'haarspuelung', '=spuelung',
@@ -600,6 +669,79 @@ def andere_produktart(suche, t, wb):
     return bool(arten) and not (arten & eigene)
 
 
+def _begriff_im_wort(wb, w):
+    """Bekannter Begriff eines Worts, auch als Grundwort („Fruchtjoghurt“ -> Joghurt, „Hartkäse“ -> Käse)."""
+    if wb.ignoriert(w):
+        return None
+    hit = wb.nachschlagen(w)
+    if hit:
+        return hit[0].name
+    komp = _kompositum_lookup(wb, w)
+    return komp[1].name if komp else None
+
+
+def _marke_oder_unterart(wort, wb):
+    hit = wb.nachschlagen(wort)
+    return wort in MARKEN or bool(hit and hit[1] == 'unterart')
+
+
+def _nennt_produkt(suche, t, wort, wb):
+    """Steht der Treffer dort im Namen, wo das Produkt steht? Nicht, wenn er nur in einer Zutat steht („Schnittkäse aus
+    Heumilch“, „Frischkäsezubereitung mit Rucola“) oder – bei allgemeinen Begriffen wie Milch – nur in der Marke vorn,
+    hinter der ein anderes Produkt folgt („HEMME MILCH Fruchtjoghurt“, „SALZBURGMILCH Österr. Hartkäse“). Gesuchte
+    Marken („Milka“) passen weiter überall."""
+    if _ist_marke(suche):
+        return True
+    if wort in t.name_woerter:
+        if wort not in t.produkt_woerter:
+            return False
+    elif wort not in t.produkt_flach:  # Wortgruppe oder zwei Wörter („kinder Schokolade“)
+        return False
+    if suche.art in ('wort', 'kompositum') and wort in t.marke and wort not in t.nach_marke \
+            and not _marke_oder_unterart(wort, wb):  # „MILKA Erdbeer“ bleibt Schokolade
+        andere = {_begriff_im_wort(wb, w) for w in t.nach_marke} - {None, suche.begriff}
+        if andere:
+            return False
+    ganze = t.bindestrich.get(wort)
+    if ganze and t.name_woerter.count(wort) <= len(ganze) and all(_gesperrt(suche, wb, g) for g in ganze):
+        return False  # „Müller-milch“: das ganze Wort ist ausgeschlossen (*müllermilch), dann auch sein Grundwort
+    if suche.begriff and _fremde_marke_davor(suche, t, wort, wb):
+        return False
+    return True
+
+
+def _fremde_marke_davor(suche, t, wort, wb):
+    """Steht vor dem Treffer die Marke eines Begriffs aus einer Produktwelt, die die Suche nicht kennt? „Lindt Lindor
+    Milch“, „Ritter Sport Alpenmilch“, „Milka Tender Milch“ sind Süßwaren, keine Milch. „Kerrygold Cheddar“ (Marke
+    von Butter) bleibt Käse, „Milka Kekse“ bleiben Kekse."""
+    woerter = t.produkt_woerter
+    if wort not in woerter:
+        return False
+    davor = woerter[:woerter.index(wort)]
+    for i, w in enumerate(davor):
+        if w not in MARKEN and (i + 1 >= len(davor) or w + davor[i + 1] not in MARKEN):
+            continue
+        hit = wb.nachschlagen(w)  # (Begriff, Art, Wort)
+        begriff = hit[0] if hit else None
+        if begriff is None:  # Marke aus zwei Wörtern („Ritter Sport“): (Wortgruppe, Begriff, Art)
+            gruppe = wb.gruppe_im_text(' '.join(davor[i:i + 2]))
+            begriff = gruppe[1] if gruppe else None
+        if begriff is None or begriff.name == suche.begriff:
+            continue
+        if _begriff_welten(begriff) - _erlaubte_welten(suche, wb):
+            return True
+    return False
+
+
+@functools.lru_cache(maxsize=None)
+def _welten_von(name, woerter):
+    return frozenset(welten(woerter))
+
+
+def _begriff_welten(b):
+    return _welten_von(b.name, tuple(flach(x) for x in [b.name] + list(b.woerter) + list(b.unterarten)))
+
+
 def angebot_pruefen(suche, angebot, wb, cache, einordnung=None):
     """Treffer oder None. einordnung: Jetson-Oberbegriffe dieses Angebots (Liste) oder None."""
     if not suche.terme:
@@ -608,6 +750,8 @@ def angebot_pruefen(suche, angebot, wb, cache, einordnung=None):
     if any(m.text_passt(t.name_flach) for m in suche.nicht):
         return None
     g, wort = _bester_treffer(suche.terme, t.name_woerter, t.name_flach, suche, wb)
+    if g and not _nennt_produkt(suche, t, wort, wb):
+        g, wort = 0, None  # zählt höchstens wie ein Treffer in der Beschreibung
     staerke, quelle = (2, 'text') if g else (0, 'text')
     if not g and suche.modifikatoren:
         # "Hackfleisch vom Rind" für "Rinderhack": Grundbegriff + Bestimmungswort im Namen
@@ -623,7 +767,10 @@ def angebot_pruefen(suche, angebot, wb, cache, einordnung=None):
     if staerke < 2 and einordnung:
         # Oberbegriffe des Angebots (Jetson oder Suchbegriffe vom Rig): „Kerrygold Original“ -> Butter. Zählen wie ein
         # Treffer im Artikelnamen, auch wenn das Wort sonst nur in der Beschreibung steht.
-        ziel = {stamm(flach(x)) for x in suche.ki_begriffe + suche.terme if x and ' ' not in x}
+        # Unterarten nur über sich selbst: „Rucola“ ist nicht jeder Salat (Popp Feinkostsalat mit Suchbegriff Salat),
+        # „Spaghetti“ nicht jede Nudel
+        quellen = suche.terme if suche.art == 'unterart' else suche.ki_begriffe + suche.terme
+        ziel = {stamm(flach(x)) for x in quellen if x and ' ' not in x}
         passend = [e for e in einordnung if stamm(flach(e)) in ziel]
         if passend and _einordnung_glaubhaft(suche, t, einordnung, passend[0], wb):
             g, wort, staerke, quelle = 2, flach(passend[0]), 2, 'einordnung'
