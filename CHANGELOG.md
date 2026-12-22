@@ -1,3 +1,30 @@
+# Angebotsfinder 0.9.32 → 0.9.33
+
+Seitenblick in der Sonntagsprüfung. Ergebnis der Messung vom 22.12. auf 146 Referenzseiten: Mit beiden Modellen
+(qwen3-vl:32b-instruct, gemma4:31b) bestätigt der Seitenblick zusammen mit der Sonntagsregel 405 statt 388 von 409
+richtigen offenen Zeilen. qwen3-vl braucht 10,6 s je Seite, gemma4 83 s. Zwei der sieben falschen offenen Zeilen
+bestätigten beide Modelle, die anderen fünf beantworteten sie mit der richtigen Beschreibung. Nach den Seitenbildern
+sind die zwei bestätigten „ab“-Preise, deren Beschreibung selbst einen anderen Preis nennt (PENNY „ab 1.99“ neben
+„Weihnachtsbaum-Deko … je Stück/Set 2.99“, „ab 6.99“ neben „Kleiderständer … je Stück 14.99“). Solche Zeilen gibt die
+Sonntagsprüfung gar nicht ans Rig. Die Auswertung listet die falschen Zeilen jetzt einzeln auf, damit das am Pi
+nachprüfbar ist.
+
+* **Seitenblick nach der Bildprüfung:** Seiten, auf denen nach der Bildprüfung noch Zeilen nur wegen der Lage offen
+  sind, gehen als ganze Seite ans Rig, genau wie in der Messung. Eine Zeile wird bestätigt, wenn beide Modelle zu ihrem
+  Preis die eigene Beschreibung nennen. Erst fragt das schnellere Modell; das zweite sieht nur die Seiten, auf denen
+  das erste etwas bestätigt hat. Nicht für Zeilen, bei denen die Bildprüfung einhellig einen anderen Artikel sieht.
+* **Eingeschaltet nur nach Messung:** Die Seitenblick-Auswertung rechnet bei jedem Paketstart nach, ob das Modellpaar
+  auf den Referenzseiten zusammen mit der Sonntagsregel eine falsche Zeile zusätzlich bestätigen würde, und zählt
+  Gegenproben (Beschreibung einer Zeile mit dem Preis der nächsten). Eingeschaltet wird nur ohne zusätzliche falsche
+  Bestätigung und mit höchstens 2 % bestätigten Gegenproben (95-%-Obergrenze). Neu in `auswertung.txt`: der Abschnitt
+  „Seitenblick in der Sonntagsprüfung“ und die falschen offenen Zeilen einzeln. Startblock: `AF_RIG_SEITENBLICK_WOCHE=0`
+  schaltet ab, `=1` ein.
+* **Rig-Auswertung:** speichert je offene Zeile das Urteil der Sonntagsregel und ob alle Modelle dieselbe andere
+  Beschreibung sehen. Die Seitenblick-Regel braucht das.
+* Antworten bleiben gespeichert (`zustand/rig/woche/seitenblick-<Modell>.jsonl`). Fällt das Rig aus, setzt der nächste
+  Wochenlauf fort. Jeder andere Fehler lässt die Tabelle so, wie die Bildprüfung sie geschrieben hat.
+* Die Meldung nach der Sonntagsprüfung nennt die Zahl der Zeilen, die der Seitenblick bestätigt hat.
+
 # Angebotsfinder 0.9.31 → 0.9.32
 
 Seitenblick als Messung. Die Bildprüfung fragt je Zeile an einem kleinen Ausschnitt, ob Preis und Beschreibung

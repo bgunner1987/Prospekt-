@@ -1118,6 +1118,25 @@ def _verdict(q, record, info):
     return True, f"{q['id']} ✗ {answer} „{_short(options.get(answer, '?'), 45)}“ statt {want}"
 
 
+def _row_verdicts(models, rule, open_ids, tasks, complete, passes, answer_of):
+    """0.9.33: je offene Zeile [bestätigt nach der Sonntagsregel, alle Modelle wählen in allen Preisfragen dieselbe andere
+    Beschreibung] – so entscheidet die Wochenprüfung (bildpruefung.verdict 'rig_ok' und 'rig_anders'). Grundlage der
+    Seitenblick-Regel (angebote/seitenblick.py)."""
+    out = {}
+    for tid in open_ids:
+        if not all(complete(m, tid) for m in models):
+            continue
+        picks = []
+        for m in models:
+            for q in tasks[tid]['fragen']:
+                if q['art'] == 'preis':
+                    a = answer_of(m, tid, q['id'])
+                    picks.append(None if a in (None, 'X', q['erwartet']) else (q.get('kandidat') or {}).get(a))
+        other = len(picks) >= 2 and all(p is not None for p in picks) and len(set(picks)) == 1
+        out[tid] = [bool(B.rig_rule([passes(m, tid) for m in models], rule)), other]
+    return out
+
+
 def _unconfirmed(models, why, open_ids, index, tasks, facts, answered, rule='streng'):
     """0.9.27: Woran scheitern die richtigen offenen Zeilen in der Sonntagsprüfung? Je Zeile die Antworten der
     Sonntagsmodelle auf jede Frage; vorne die Zählung nach Frage, Modell, Händler und Grund (rig/nicht_bestaetigt.txt).
@@ -1426,7 +1445,7 @@ def evaluate(state):
         B._atomic(d / 'nicht_bestaetigt.txt', '\n'.join(listing) + '\n')
         u = report['nicht_bestaetigt']
         report['sonntag'] = {'modelle': chosen, 'regel': rule, 'auswahl': why, 'bestaetigt_richtig': u['richtig'] - u['nicht_bestaetigt_anzahl'],
-                             'richtige_zeilen': u['richtig']}
+                             'richtige_zeilen': u['richtig'], 'zeilen': _row_verdicts(chosen, rule, open_ids, tasks, complete, passes, answer_of)}
         lines += ['', f"Sonntagsprüfung mit {' + '.join(chosen)} ({B.RULE_NAMES.get(rule, rule)}): {u['nicht_bestaetigt_anzahl']} von "
                       f"{u['richtig']} richtigen offenen Zeilen nicht bestätigt; je Zeile die Antworten in rig/nicht_bestaetigt.txt"]
         report['kurz'] = (report.get('kurz', '') + f" Sonntag: {' + '.join(chosen)}, {B.RULE_NAMES.get(rule, rule)} – "

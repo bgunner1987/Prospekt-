@@ -390,7 +390,9 @@ def rig_check_process():
             progress(text,stage='rig')
             rigstrom.verlaengern(STATE)  # Anforderung bleibt gültig, solange das Rig arbeitet
         try:
-            summary=rig.weekly_check(STATE,_fitz(ROOT,STATE,lambda text,**k:say(str(text))),say=say)
+            fitz=_fitz(ROOT,STATE,lambda text,**k:say(str(text)))
+            summary=rig.weekly_check(STATE,fitz,say=say)
+            if summary is not None:summary=_seitenblick_woche(summary,fitz,say)
         except Exception as exc:
             record={'status':'fehlgeschlagen','art':'rig','fehler':str(exc)[:1500],'zeit':time.time()}
             atomic(STATE/'bildpruefung-fehler.json',record)
@@ -407,10 +409,27 @@ def rig_check_process():
         check=summary.get('bitte_pruefen',0);gone=summary.get('ausgeblendet',summary['unsicher'])
         shown=summary['bestaetigt']+summary['wahrscheinlich']+check
         rule={'gegenfrage_einer':'; Gegenfrage bei einem Modell','zwei_von_drei':'; zwei von drei Modellen'}.get(b.get('pruefregel'),'')
+        sb=b.get('seitenblick') or {}
+        page=(f", {sb.get('gesamt',0)} durch den Seitenblick ({' + '.join(sb.get('modelle',[]))}, {sb.get('seiten',0)} Seiten)" if sb else '')
         text=(f"Angebotstabelle mit Bildprüfung auf dem Rig ({', '.join(b.get('modelle',[]))}{rule}): {shown} von {summary['artikel']} Artikeln angezeigt · "
-              f"{summary['bestaetigt']} bestätigt (davon {b['hochgestuft']} durch die Bildprüfung), {summary['wahrscheinlich']} wahrscheinlich, "
+              f"{summary['bestaetigt']} bestätigt (davon {b['hochgestuft']} durch die Bildprüfung{page}), {summary['wahrscheinlich']} wahrscheinlich, "
               f"{check} mit „bitte prüfen“, {gone} vermutlich falsch ausgeblendet."+tags)
         progress(text,state='complete');print(text,flush=True)
+
+
+def _seitenblick_woche(summary,fitz,say):
+    """0.9.33: Seitenblick nach der Bildprüfung (angebote/seitenblick.weekly), wenn die Messung ihn freigegeben hat.
+    Fällt das Rig aus, setzt der nächste Wochenlauf fort (wie bei der Bildprüfung); jeder andere Fehler lässt die Tabelle
+    so, wie die Bildprüfung sie geschrieben hat."""
+    from angebote import rig,seitenblick
+    try:
+        return seitenblick.weekly(STATE,fitz,say=say) or summary
+    except (rig.RigGone,rig.RigCrash):
+        raise
+    except Exception as exc:
+        say('Seitenblick übersprungen: '+str(exc)[:200])
+        atomic(STATE/'seitenblick-fehler.json',{'fehler':str(exc)[:1500],'zeit':time.time()})
+        return summary
 
 
 def _suchbegriffe(rig,say):
@@ -551,6 +570,20 @@ def refresh_rig_evaluation():
         return None
 
 
+def refresh_page_evaluation():
+    """0.9.33: Seitenblick-Auswertung (zustand/rig/seitenblick/auswertung.*) bei jedem Paketstart neu rechnen – nach der
+    Rig-Auswertung, deren Urteil je Zeile sie braucht. Sie entscheidet, ob der Seitenblick sonntags mitprüft."""
+    if not (STATE/'rig'/'seitenblick'/'plan.json').is_file():return None
+    try:
+        from angebote import seitenblick
+        result=seitenblick.evaluate(STATE)
+        if result and result.get('kurz'):print('SEITENBLICK-AUSWERTUNG ERNEUERT: '+result['kurz'],flush=True)
+        return result
+    except Exception as exc:
+        print('Seitenblick-Auswertung nicht erneuert: '+str(exc)[:200],flush=True)
+        return None
+
+
 def start_rig():
     if os.environ.get('AF_RIG_MESSUNG')!='1':return
     from autonomy.activity import process_identity
@@ -660,6 +693,7 @@ def main():
     print('\nANGEBOTSFINDER '+RELEASE+' · Paket '+code[:8]+' · AUTOMATISCHE SELBSTPRÜFUNG',flush=True)
     print('FORTSCHRITT UND ERGEBNIS: '+url,flush=True)
     refresh_rig_evaluation()
+    refresh_page_evaluation()
     try:start_rig()
     except Exception as exc:print('Rig-Messung nicht gestartet: '+str(exc)[:200],flush=True)
     try:

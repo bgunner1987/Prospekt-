@@ -379,6 +379,8 @@ class Messung(unittest.TestCase):
         # Gleichstand bei 2 Bestätigungen: die einfachere Regel (gegenfrage_einer vor zwei_von_drei)
         self.assertEqual((report['sonntag']['modelle'], report['sonntag']['regel']), ([g, q], 'gegenfrage_einer'))
         self.assertEqual(report['nicht_bestaetigt']['nicht_bestaetigt_anzahl'], 0)
+        # 0.9.33: Urteil je offene Zeile für die Seitenblick-Regel [bestätigt, alle sehen dieselbe andere Beschreibung]
+        self.assertEqual(report['sonntag']['zeilen'], {pan: [True, False], pot: [True, False]})
         text = (self.state / 'rig' / 'auswertung.txt').read_text()
         self.assertIn('Gegenproben: 2 künstlich falsche Zeilen', text)
         self.assertIn(f'→ {g} + {q} · jedes Modell beide Preisfragen, Gegenfrage bei einem: 2 von 2 richtigen bestätigt', text)
@@ -1001,6 +1003,28 @@ class Einbindung(unittest.TestCase):
                 ev.assert_called_once_with(state)
                 with unittest.mock.patch.object(rig, 'evaluate', side_effect=ValueError('kaputt')):
                     self.assertIsNone(client.refresh_rig_evaluation())             # hält den Start nicht auf
+
+    def test_page_view_follows_the_rig_evaluation_and_never_stops_the_week(self):
+        # 0.9.33: Seitenblick-Auswertung nach der Rig-Auswertung (braucht deren Urteil je Zeile); sonntags nach der Bildprüfung
+        import unittest.mock
+        import client
+        from angebote import seitenblick
+        main = (ROOT / 'client.py').read_text()
+        main = main[main.index('def main():'):]
+        self.assertLess(main.index('refresh_rig_evaluation()'), main.index('refresh_page_evaluation()'))
+        self.assertLess(main.index('refresh_page_evaluation()'), main.index('start_rig()'))
+        summary = {'bestaetigt': 1}
+        with tempfile.TemporaryDirectory() as tmp, unittest.mock.patch.object(client, 'STATE', Path(tmp)):
+            self.assertIsNone(client.refresh_page_evaluation())                   # nie gemessen: nichts
+            with unittest.mock.patch.object(seitenblick, 'weekly', return_value=None):
+                self.assertIs(client._seitenblick_woche(summary, None, lambda t: None), summary)
+            with unittest.mock.patch.object(seitenblick, 'weekly', side_effect=KeyError('kaputt')):
+                said = []
+                self.assertIs(client._seitenblick_woche(summary, None, said.append), summary)   # Tabelle der Bildprüfung bleibt
+                self.assertIn('Seitenblick übersprungen', said[0])
+                self.assertTrue((Path(tmp) / 'seitenblick-fehler.json').is_file())
+            with unittest.mock.patch.object(seitenblick, 'weekly', side_effect=rig.RigCrash('weg')):
+                self.assertRaises(rig.RigCrash, client._seitenblick_woche, summary, None, lambda t: None)   # nächster Lauf setzt fort
 
 
 if __name__ == '__main__':

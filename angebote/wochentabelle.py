@@ -162,7 +162,8 @@ def to_csv(table):
 
 CHECKS = {'rechenprobe': 'Menge × Grundpreis = Preis', 'eindeutige_lage': 'eindeutige Lage', 'rabatt_passt': 'Rabatt passt',
           'preis_und_name_in_einer_zeile': 'Preis und Name in einer Zeile', 'ab_preis_gleich_guenstigster_variante': 'ab-Preis = günstigste Variante',
-          'preis_im_variantentext': 'Preis im Variantentext', 'bildpruefung': 'Bildprüfung: Qwen und Gemma einig'}
+          'preis_im_variantentext': 'Preis im Variantentext', 'bildpruefung': 'Bildprüfung: Qwen und Gemma einig',
+          'seitenblick': 'Seitenblick: ganze Seite, beide Modelle einig'}
 REASONS = {'zuordnung_knapp': 'Zuordnung nicht eindeutig', 'rechenprobe_widerspricht': 'Grundpreis passt nicht',
            'rabatt_passt_nicht': 'Rabatt passt nicht', 'streichpreis_nicht_hoeher': 'Streichpreis nicht höher',
            'keine_beschreibung': 'keine Beschreibung gefunden', 'normalpreis_fehlt': 'nur App-/Kartenpreis gelesen',

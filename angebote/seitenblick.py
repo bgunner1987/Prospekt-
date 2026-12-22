@@ -17,8 +17,10 @@ Ergebnis: STATE/rig/seitenblick/auswertung.txt (Kurzfassung oben) und auswertung
 unberührt, bis eine Messung zeigt, dass der Seitenblick sicher genug ist.
 """
 import json
+import os
 import re
 import time
+from pathlib import Path
 
 from . import bildpruefung as B
 from . import rig as R
@@ -79,6 +81,8 @@ def items(page_result, page_h=842):
     prices, texts, rows = [], [], []
 
     def price_of(box, cents, struck=False):
+        if cents is None or not box:
+            return None  # nur App-/Kartenpreis gelesen: keine Nummer
         for p in prices:
             if p['cents'] == cents and (_iou(p['box'], box) > .4 or _center_in(box, p['box']) or _center_in(p['box'], box)):
                 return p
@@ -96,7 +100,7 @@ def items(page_result, page_h=842):
     for f in page_result.get('preisfelder', []):
         price_of(f['box'], f['cents'], f.get('gestrichen', False))
     for o in page_result['angebote']:
-        if not o.get('preis_box') or not o.get('text_box'):
+        if not o.get('preis_box') or not o.get('text_box') or o.get('preis_cent') is None:
             continue
         p = price_of(o['preis_box'], o['preis_cent'])
         p['gestrichen'] = False
@@ -151,6 +155,14 @@ def _ident():
     return R._sha((R.ROOT / 'angebote' / 'seitenblick.py').read_bytes())
 
 
+def _page_question(name, img, prices, texts):
+    """Die Frage zu einem Seitenbild – in der Messung und sonntags dieselbe (gleiche Antwort-Schlüssel)."""
+    return {'id': 'g1', 'art': 'seite', 'bild': name, 'sha256': R._sha(img), 'runde': 0,
+            'preise': [{'nr': p['nr'], 'text': B.euro(p['cents'])} for p in prices],
+            'optionen': [{'key': t['code'], 'text': _clean(t['text'])} for t in texts], 'erwartet': None,
+            'max_tokens': 12 * len(prices) + 60, 'kontext': NUM_CTX, 'zeitgrenze': 1800}
+
+
 def plan(state, fitz, pages=None, say=print):
     """Aufgaben (eine je Referenzseite) und Seitenbilder: STATE/rig/seitenblick/plan.json, …/bilder/."""
     from .messlauf import find_pdf
@@ -194,11 +206,7 @@ def plan(state, fitz, pages=None, say=print):
                     continue
                 (images / (tid + '.jpg')).write_bytes(img)
                 names.append(tid + '.jpg')
-                q = {'id': 'g1', 'art': 'seite', 'bild': tid + '.jpg', 'sha256': R._sha(img), 'runde': 0,
-                     'preise': [{'nr': p['nr'], 'text': B.euro(p['cents'])} for p in prices],
-                     'optionen': [{'key': t['code'], 'text': _clean(t['text'])} for t in texts], 'erwartet': None,
-                     'max_tokens': 12 * len(prices) + 60, 'kontext': NUM_CTX, 'zeitgrenze': 1800}
-                tasks.append({'id': tid, 'weiter': 'nie', 'fragen': [q]})
+                tasks.append({'id': tid, 'weiter': 'nie', 'fragen': [_page_question(tid + '.jpg', img, prices, texts)]})
                 index[tid] = {
                     'referenz': ref.get('referenz'), 'haendler': ref['haendler'], 'seite': ref['seite'], 'sha256': sha,
                     'preise': [{'nr': p['nr'], 'cents': p['cents'], 'gestrichen': p['gestrichen']} for p in prices],
@@ -250,8 +258,10 @@ def _row_key(info):
 
 
 def _sunday(state):
-    """Richtige offene Zeilen der letzten Bildprüfungs-Messung nach der Sonntagsregel: {Schlüssel: 'bestaetigt'|'nicht'},
-    dazu Modelle, Regel und Zählung (richtig, bestätigt, falsch bestätigt). Leer, wenn es keine Messung gibt."""
+    """Offene Zeilen der letzten Bildprüfungs-Messung (Ausschnitte) mit dem Urteil der Sonntagsregel:
+    {Schlüssel: {'richtig', 'ok', 'anders'}}, dazu Modelle, Regel und Zählung. Leer, wenn es keine Messung gibt.
+    ok: die Sonntagsregel bestätigt die Zeile. anders: alle Sonntagsmodelle wählen in beiden Preisfragen dieselbe andere
+    Beschreibung (die Wochenprüfung blendet die Zeile dann aus). Auswertungen vor 0.9.33 kennen nur die richtigen Zeilen."""
     d = R.rig_dir(state)
     report = R._read(d / 'auswertung.json', {}) or {}
     job = R._read(d / 'plan.json', {}) or {}
@@ -260,17 +270,152 @@ def _sunday(state):
     if not u or not job.get('index'):
         return {}, {}
     missed = set(u.get('nicht_bestaetigt') or [])
+    verdicts = sunday.pop('zeilen', None)
     refs = R._reference_offers(job['index'])
     out = {}
     for tid, info in job['index'].items():
         if info.get('status') == 'bestaetigt':
             continue
         offers = refs.get((info.get('referenz'), info['haendler'], info['seite']), [])
-        if R.is_collective(info, offers) or not R.truth(info, offers)[0]:
+        if R.is_collective(info, offers):
             continue
-        out[_row_key(info)] = 'nicht' if tid in missed else 'bestaetigt'
-    sunday.update(richtig=u.get('richtig'), nicht=len(missed), falsch=u.get('falsch'), falsch_bestaetigt=u.get('falsch_bestaetigt') or 0)
+        right = bool(R.truth(info, offers)[0])
+        if verdicts is not None:
+            if tid not in verdicts:
+                continue
+            ok, other = verdicts[tid]
+        elif right:
+            ok, other = tid not in missed, False
+        else:
+            continue
+        out[_row_key(info)] = {'richtig': right, 'ok': bool(ok), 'anders': bool(other)}
+    sunday.update(richtig=u.get('richtig'), nicht=len(missed), falsch=u.get('falsch'), falsch_bestaetigt=u.get('falsch_bestaetigt') or 0,
+                  je_zeile=verdicts is not None)
     return out, sunday
+
+
+def _promotable(row):
+    """Wie bildpruefung.promotable: offen nur wegen der Lage (sonst ändert auch ein Bild den Status nicht)."""
+    return row['status'] != 'bestaetigt' and set(row.get('gruende') or []) <= B.LAYOUT_REASONS
+
+
+def _week_rows(rows):
+    """Zeilen, die die Wochenprüfung dem Seitenblick gibt: offen nur wegen der Lage, und die Bildprüfung sieht nicht
+    einhellig einen anderen Artikel. Zeilen, deren Beschreibung selbst einen anderen Preis nennt („ab“-Preis passt nicht
+    zu den Varianten), gehören nicht dazu: auf den Referenzseiten waren das die beiden Zeilen, die der Seitenblick
+    fälschlich bestätigt hat (PENNY „ab 1.99“ neben „Weihnachtsbaum-Deko … 2.99“)."""
+    return [x for x in rows if x['open'] and _promotable(x['row']) and not (x['sonntag'] or {}).get('anders')]
+
+
+def _counter_cases(rows_w):
+    """Gegenproben: je richtige Zeile A die nächste Zeile B derselben Seite (Reihenfolge der Preisnummern), deren Preis
+    nicht zu A gehört – eine künstlich falsche Zeile „Beschreibung von A, Preis von B“: (Seite, Buchstabe A, Nummer B)."""
+    cases = []
+    for x in rows_w:
+        if not x['ok']:
+            continue
+        a, info = x['row'], x['info']
+        text = info['texte'].get(a['code'], '')
+        others = [r for r in info['zeilen'] if r['nr'] != a['nr'] and x['judge'](text, r['preis_cent']) in ('falsch', 'fremd')]
+        if others:
+            b = min(others, key=lambda r: (abs(int(r['nr']) - int(a['nr'])), int(r['nr'])))
+            cases.append((x['tid'], a['code'], b['nr']))
+    return cases
+
+
+def _week_choice(rows, finished, page_answer, states, sunday):
+    """0.9.33: Darf der Seitenblick sonntags Zeilen bestätigen, die die Bildprüfung offen lässt? Je Paar fertig gemessener
+    Modelle verschiedener Familien: bestätigt ist eine Zeile, wenn die Sonntagsregel sie bestätigt oder beide Modelle im
+    Seitenblick die eigene Beschreibung nennen. Eingeschaltet wird das beste Paar (meiste zusätzlich bestätigte richtige
+    Zeilen), wenn es auf den Referenzseiten keine falsche Zeile zusätzlich bestätigt und von den Gegenproben höchstens
+    MAX_COUNTER (95-%-Obergrenze). Liefert (Textzeilen, Vorgabe für die Woche)."""
+    rows_w = _week_rows(rows)
+    cases = _counter_cases(rows_w)
+    pairs = [(m1, m2) for i, m1 in enumerate(finished) for m2 in finished[i + 1:] if R.family(m1) != R.family(m2)]
+    speed = lambda m: states.get(m, {}).get('sekunden_je_antwort') or 1e9  # noqa: E731
+    options = []
+    for pair in pairs:
+        ms = sorted(pair, key=speed)  # das schnellere Modell zuerst: das zweite sieht nur Seiten, auf denen das erste bestätigt
+
+        def said(tid, nr, ms=ms):
+            return [(page_answer(m, tid) or {}).get(nr) for m in ms]
+        done = [x for x in rows_w if all(page_answer(m, x['tid']) for m in ms)]
+        sb = lambda x: all(a == x['row']['code'] for a in said(x['tid'], x['row']['nr']))  # noqa: E731
+        mc = lambda x: bool((x['sonntag'] or {}).get('ok'))  # noqa: E731
+        groups = {}
+        for name, take in (('mit', lambda x: x['sonntag'] is not None), ('ohne', lambda x: x['sonntag'] is None)):
+            g = [x for x in done if take(x)]
+            groups[name] = {'richtig': sum(1 for x in g if x['ok']), 'falsch': sum(1 for x in g if not x['ok']),
+                            'regel_richtig': sum(1 for x in g if x['ok'] and mc(x)), 'regel_falsch': sum(1 for x in g if not x['ok'] and mc(x)),
+                            'richtig_bestaetigt': sum(1 for x in g if x['ok'] and (mc(x) or sb(x))),
+                            'falsch_bestaetigt': sum(1 for x in g if not x['ok'] and (mc(x) or sb(x)))}
+        fakes = [c for c in cases if all(page_answer(m, c[0]) for m in ms)]
+        fake_ok = sum(1 for tid, code, nr in fakes if all(a == code for a in said(tid, nr)))
+        upper = R.upper_bound(fake_ok, len(fakes))
+        added = sum(g['richtig_bestaetigt'] - g['regel_richtig'] for g in groups.values())
+        added_wrong = sum(g['falsch_bestaetigt'] - g['regel_falsch'] for g in groups.values())
+        if not sunday.get('je_zeile'):
+            why = 'keine Bildprüfungs-Messung mit Urteil je Zeile zum Vergleich'
+        elif added_wrong:
+            why = f'bestätigt {added_wrong} falsche Zeile(n) zusätzlich'
+        elif len(fakes) < R.MIN_COUNTER:
+            why = f'nur {len(fakes)} Gegenproben (mindestens {R.MIN_COUNTER})'
+        elif upper > R.MAX_COUNTER:
+            why = f'Gegenproben: 95-%-Obergrenze {100 * upper:.1f} % über {100 * R.MAX_COUNTER:.0f} %'
+        elif added <= 0:
+            why = 'bestätigt keine Zeile zusätzlich'
+        else:
+            why = ''
+        options.append({'modelle': ms, 'gruppen': groups, 'gegenproben': len(fakes), 'gegenproben_bestaetigt': fake_ok,
+                        'gegenproben_obergrenze_95': round(upper, 4), 'zusaetzlich_richtig': added, 'zusaetzlich_falsch': added_wrong,
+                        'geeignet': not why, 'grund': why})
+    good = [o for o in options if o['geeignet']]
+    best = max(good, key=lambda o: (o['zusaetzlich_richtig'], -o['gegenproben_bestaetigt'])) if good else None
+    lines = ['Seitenblick in der Sonntagsprüfung (Wochentabelle): Zeilen, die die Bildprüfung offen lässt, bestätigt der Seitenblick, '
+             'wenn beide Modelle die eigene Beschreibung nennen – nur Zeilen, die allein wegen der Lage offen sind, und nicht, wenn '
+             'die Bildprüfung einhellig einen anderen Artikel sieht. Eingeschaltet wird er nur, wenn er auf den Referenzseiten keine '
+             f'falsche Zeile zusätzlich bestätigt und höchstens {100 * R.MAX_COUNTER:.0f} % der Gegenproben (95-%-Obergrenze).']
+    if not options:
+        lines.append('  Noch keine zwei fertig gemessenen Modelle verschiedener Familien.')
+    for o in options:
+        g, h = o['gruppen']['mit'], o['gruppen']['ohne']
+        lines += [f"{'→' if o is best else ' '} {' + '.join(o['modelle'])} · " + ('eingeschaltet' if o is best else
+                                                                                   ('geeignet' if o['geeignet'] else 'nicht geeignet: ' + o['grund'])),
+                  f"  Zeilen mit Bildprüfung: richtige bestätigt {g['richtig_bestaetigt']} von {g['richtig']} (Sonntagsregel allein "
+                  f"{g['regel_richtig']}) · falsche bestätigt {g['falsch_bestaetigt']} von {g['falsch']} (allein {g['regel_falsch']})",
+                  f"  Zeilen ohne Bildprüfung (keine zweite Beschreibung in der Nähe u. ä.): richtige bestätigt {h['richtig_bestaetigt']} "
+                  f"von {h['richtig']} · falsche bestätigt {h['falsch_bestaetigt']} von {h['falsch']}",
+                  f"  Gegenproben (Beschreibung einer Zeile mit dem Preis der nächsten Zeile): {o['gegenproben_bestaetigt']} von "
+                  f"{o['gegenproben']} bestätigt (95-%-Obergrenze {100 * o['gegenproben_obergrenze_95']:.1f} %)"]
+    if best:
+        week = {'aktiv': True, 'modelle': best['modelle'], 'zusaetzlich_richtig': best['zusaetzlich_richtig'],
+                'grund': f"nach Messung: {best['zusaetzlich_richtig']} richtige Zeilen mehr bestätigt, keine falsche zusätzlich"}
+    else:
+        week = {'aktiv': False, 'modelle': [], 'grund': (options[0]['grund'] if len(options) == 1 else
+                                                         'kein Modellpaar geeignet' if options else 'noch keine zwei fertig gemessenen Modelle')}
+    return lines, dict(week, optionen=options)
+
+
+def _wrong_rows(rows, models, page_answer):
+    """Die falschen offenen Zeilen des Lesers einzeln: was der Seitenblick und die Sonntagsregel dazu sagen."""
+    out = []
+    week = {id(x) for x in _week_rows(rows)}
+    for x in rows:
+        if not x['open'] or x['ok']:
+            continue
+        r, info = x['row'], x['info']
+        sun = x['sonntag']
+        mc = '–' if sun is None else ('bestätigt' if sun['ok'] else 'anderer Artikel' if sun['anders'] else 'nicht bestätigt')
+
+        def show(v):
+            if v in (None, 'S', 'X'):
+                return v or '?'
+            return f"{v} {'✓' if x['judge'](info['texte'].get(v, ''), r['preis_cent']) == 'richtig' else '✗'}"
+        out.append(f"  {x['tid']} · {info['haendler']} S. {info['seite']} · #{r['nr']} {B.euro(r['preis_cent'])} → {r['code']} "
+                   f"„{_clean(r['artikel'], 40)}“" + (f" ({', '.join(r['gruende'])})" if r.get('gruende') else '')
+                   + ('' if id(x) in week else ' · nicht für den Seitenblick') + f" · Sonntagsregel: {mc}"
+                   + ''.join(f" · {m.split(':')[0]}: {show((page_answer(m, x['tid']) or {}).get(r['nr']))}" for m in models))
+    return (['Falsche offene Zeilen des Lesers (laut Referenz; ✓ = Seitenblick nennt die richtige Beschreibung):'] + out) if out else []
 
 
 def evaluate(state):
@@ -339,7 +484,7 @@ def evaluate(state):
                 out['r_s'] += a == 'S'
                 out['r_x'] += a == 'X'
                 out['r_uneinig'] += a == '?'
-                if x['sonntag'] == 'nicht':
+                if x['sonntag'] and not x['sonntag']['ok']:
                     out['sun_nicht'] += 1
                     out['sun_nicht_ja'] += same
             else:
@@ -434,6 +579,11 @@ def evaluate(state):
         lines += [f"Sonntagsregel zum Vergleich ({' + '.join(sunday.get('modelle', []))}, "
                   f"{B.RULE_NAMES.get(sunday.get('regel'), sunday.get('regel'))}): {sunday['richtig'] - sunday['nicht']} von "
                   f"{sunday['richtig']} richtigen offenen Zeilen bestätigt (Ausschnitte, nur ja/nein je Zeile).", '']
+    week_lines, report['woche'] = _week_choice(rows, finished, page_answer, states, sunday)
+    lines += week_lines + ['']
+    wrong = _wrong_rows(rows, models, page_answer)
+    if wrong:
+        lines += wrong + ['']
 
     # Abweichungen je Seite (für die Durchsicht)
     detail = ['Abweichungen vom Leser je Seite (✓ = laut Referenz richtig, ✗ = falsch, – = kein Referenzartikel)', '']
@@ -466,6 +616,10 @@ def evaluate(state):
         s = best[1]['zeilen']
         report['kurz'] = (f"Seitenblick, bestes Modell {best[0]}: {s['r_ja']} von {s['r']} richtigen offenen Zeilen bestätigt, "
                           f"{s['f_ja']} von {s['f']} falschen bestätigt, {s['f_korr']} richtig korrigiert.")
+    w = report['woche']
+    report['kurz'] = (report.get('kurz', '') + (f" Sonntags mit {' + '.join(w['modelle'])}: {w['zusaetzlich_richtig']} richtige Zeilen mehr "
+                                                 'bestätigt, keine falsche zusätzlich.' if w['aktiv'] else
+                                                 f" Sonntags aus: {w['grund']}.")).strip()
     R._write(d / 'auswertung.json', report)
     return report
 
@@ -505,3 +659,184 @@ def run(state, url, fitz, env):
     R.status(state, 'fertig', 'Seitenblick-Messung fertig. ' + result.get('kurz', '') +
              ' Bitte rig/seitenblick/auswertung.txt schicken.')
     return True
+
+
+# ---------------------------------------------------------------- Sonntagsprüfung der Wochentabelle (0.9.33)
+
+WEEK_MARKS = {'bildpruefung_widerspricht'}   # nur ein Modell der Bildprüfung sah eine andere Beschreibung: zählt nicht
+
+
+def weekly_setting(state, env=None):
+    """(Modelle, Begründung) für den Seitenblick in der Sonntagsprüfung; ohne Modelle bleibt er aus.
+    AF_RIG_SEITENBLICK_WOCHE=0 schaltet ihn ab, =1 ein (Modelle: AF_RIG_SEITENBLICK_MODELLE oder MODELS); sonst entscheidet
+    die Seitenblick-Messung (rig/seitenblick/auswertung.json, 'woche')."""
+    env = os.environ if env is None else env
+    flag = (env.get('AF_RIG_SEITENBLICK_WOCHE') or '').strip()
+    if flag == '0':
+        return [], 'abgeschaltet (AF_RIG_SEITENBLICK_WOCHE=0)'
+    if flag == '1':
+        models = [m.strip() for m in (env.get('AF_RIG_SEITENBLICK_MODELLE') or ','.join(MODELS)).split(',') if m.strip()]
+        return models, 'eingeschaltet (AF_RIG_SEITENBLICK_WOCHE=1)'
+    week = (R._read(R.rig_dir(state) / 'seitenblick' / 'auswertung.json', {}) or {}).get('woche') or {}
+    if week.get('aktiv') and week.get('modelle'):
+        return list(week['modelle']), week.get('grund') or 'nach Messung'
+    return [], week.get('grund') or 'noch keine Seitenblick-Messung'
+
+
+def candidate(row):
+    """Zeile der Wochentabelle, die der Seitenblick bestätigen darf: nach der Bildprüfung noch offen, nur wegen der Lage
+    (wie bildpruefung.promotable; ein einzelnes Modell der Bildprüfung, das widersprach, zählt nicht), kein einhelliger
+    anderer Artikel in der Bildprüfung, keine Variante, Preis und Beschreibung mit Lage auf der Seite."""
+    reasons = set(row.get('gruende') or [])
+    return bool(row.get('status') != 'bestaetigt' and not row.get('variante') and row.get('preis_box') and row.get('text_box')
+                and row.get('pdf_path') and 'bildpruefung_anderer_artikel' not in reasons and reasons - WEEK_MARKS <= B.LAYOUT_REASONS)
+
+
+def _close(a, b, tol=1.0):
+    return bool(a) and bool(b) and len(a) == len(b) == 4 and all(abs(x - y) <= tol for x, y in zip(a, b))
+
+
+def _match(row, page_rows):
+    """Dieselbe Zeile in der Leseausgabe der Seite (gleicher Preis, gleiche Lage von Preis und Beschreibung)."""
+    return next((r for r in page_rows if r['o']['preis_cent'] == row['preis_cent'] and _close(r['o']['preis_box'], row['preis_box'])
+                 and _close(r['o']['text_box'], row['text_box'])), None)
+
+
+def _cache(path):
+    out = {}
+    if path.is_file():
+        for line in path.read_text(encoding='utf-8').splitlines():
+            try:
+                a = json.loads(line)
+                if a.get('status') != 'observed' and R.transient(a.get('fehler')):
+                    continue  # Ausfall des Rigs: neu fragen
+                out[a['key']] = a
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue
+    return out
+
+
+def weekly(state, fitz, env=None, say=print):
+    """Seitenblick in der Sonntagsprüfung (nach rig.weekly_check). Die Seiten, auf denen nach der Bildprüfung noch Zeilen
+    offen sind (candidate), gehen als ganze Seite ans Rig, wie in der Messung. Bestätigt wird eine Zeile, wenn alle
+    Modelle zu ihrem Preis die eigene Beschreibung nennen; das zweite Modell sieht nur Seiten, auf denen das erste etwas
+    bestätigt hat. Antworten bleiben gespeichert (rig/woche/seitenblick-<Modell>.jsonl), ein neuer Lauf setzt fort.
+    Liefert die neue Zusammenfassung der Tabelle, oder None, wenn der Seitenblick aus ist oder nichts zu prüfen hat."""
+    from .pdfleser import read_document
+    from .wochentabelle import tier, write_outputs
+    env = os.environ if env is None else env
+    models, why = weekly_setting(state, env)
+    if not models:
+        say('Seitenblick sonntags aus: ' + why)
+        return None
+    state = Path(state)
+    table = R._read(state / 'angebotstabelle.json')
+    rows = (table or {}).get('angebote') or []
+    pages = {}
+    for i, r in enumerate(rows):
+        if candidate(r):
+            pages.setdefault((r['pdf_path'], r['seite'], r['haendler']), []).append(i)
+    if not pages:
+        return None
+    url = R.known_rig(state, env)
+    if not url:
+        raise R.RigGone('Rig nicht erreichbar (Ollama auf Port 11434)')
+    R.use_png(fitz)
+    d = R.rig_dir(state) / 'woche'
+    images = d / 'seiten'
+    images.mkdir(parents=True, exist_ok=True)
+    for old in images.glob('w*.jpg'):
+        old.unlink()
+    jobs = []
+    for n, ((path, no, store), idx) in enumerate(sorted(pages.items(), key=lambda kv: (str(kv[0][0]), kv[0][1]))):
+        say(f'Seitenblick: Seitenbilder vorbereiten ({n + 1}/{len(pages)})')
+        try:
+            with fitz.open(path) as doc, fitz.open(path) as canvas:
+                result = read_document(doc, [no], store, preisfelder=True)['seiten'][0]
+                prices, texts, page_rows = items(result, doc[no - 1].rect.height)
+                if not prices or not texts or len(prices) > MAX_PRICES:
+                    continue
+                found = {}
+                for i in idx:
+                    hit = _match(rows[i], page_rows)
+                    if hit:
+                        found[i] = (hit['t']['code'], hit['p']['nr'])
+                if not found:
+                    continue
+                img = render(fitz, canvas[no - 1], prices, texts)
+            name = f'w{len(jobs):03d}.jpg'
+            q = _page_question(name, img, prices, texts)
+        except Exception as exc:  # noqa: BLE001 – eine Seite, die sich nicht lesen oder bemalen lässt, hält nichts auf
+            say(f'Seitenblick: {store} S. {no} übersprungen ({type(exc).__name__}: {str(exc)[:80]})')
+            continue
+        (images / name).write_bytes(img)
+        jobs.append({'q': q, 'bild': images / name, 'zeilen': found})
+    if not jobs:
+        return None
+    F = R._fragen()
+    system = F.SYSTEM['seite']
+    said = [{} for _ in jobs]
+    todo = list(range(len(jobs)))
+    started = time.time()
+    R.claim_priority(state)
+    try:
+        for mi, model in enumerate(models):
+            if not todo:
+                break
+            meta = R.ensure_model(state, url, model, say)
+            digest = meta.get('digest', '')
+            path = d / ('seitenblick-' + re.sub(r'[^A-Za-z0-9._-]', '_', model) + '.jsonl')
+            cache, times = _cache(path), []
+            try:
+                with path.open('a', encoding='utf-8') as out:
+                    for n, k in enumerate(todo):
+                        R.claim_priority(state)
+                        q = jobs[k]['q']
+                        user = F.question(q)
+                        key = R._sha(json.dumps([R.KEY_VERSION, 'seitenblick', digest, q['sha256'], system, user], sort_keys=True).encode())
+                        record = cache.get(key)
+                        if record is None:
+                            t0 = time.monotonic()
+                            image = jobs[k]['bild'].read_bytes()
+                            record = R._week_answer(F, q, model, url, say, lambda: R.ask(
+                                url, model, system, user, image, F.schema(q), q['max_tokens'], 3600 if not times else q['zeitgrenze'],
+                                say, num_ctx=NUM_CTX))
+                            record.update(key=key, sekunden=round(time.monotonic() - t0, 1))
+                            out.write(json.dumps(record, ensure_ascii=False) + '\n')
+                            out.flush()
+                            times.append(record['sekunden'])
+                        said[k][model] = record.get('antwort') if record.get('status') == 'observed' else None
+                        pace = sorted(times)[len(times) // 2] if times else 0
+                        say(f'Seitenblick auf dem Rig · {model} ({mi + 1}/{len(models)}) · {n + 1}/{len(todo)} Seiten'
+                            + (f' · {pace:.0f} s je Seite' if pace else ''))
+            finally:
+                R.unload(url, model)
+            todo = [k for k in todo if any((said[k].get(model) or {}).get(nr) == code for code, nr in jobs[k]['zeilen'].values())]
+    finally:
+        R.release_priority(state)
+    short = ' und '.join(m.split(':')[0] for m in models)
+    confirmed = 0
+    for k, job in enumerate(jobs):
+        for i, (code, nr) in job['zeilen'].items():
+            if all((said[k].get(m) or {}).get(nr) == code for m in models):
+                r = rows[i]
+                r['status'] = 'bestaetigt'
+                r['gruende'] = []
+                r['pruefungen'] = [c for c in r['pruefungen'] if c != 'seitenblick'] + ['seitenblick']
+                r['bildpruefung'] = ((r['bildpruefung'] + ' · ') if r.get('bildpruefung') else '') + f'Seitenblick: {short} bestätigen'
+                confirmed += 1
+    summary = table['zusammenfassung']
+    for key in ('bestaetigt', 'wahrscheinlich', 'unsicher'):
+        summary[key] = sum(r['status'] == key for r in rows)
+    summary['bitte_pruefen'] = sum(tier(r) == 'pruefen' for r in rows)
+    summary['ausgeblendet'] = sum(tier(r) == 'nein' for r in rows)
+    b = dict(summary.get('bildpruefung') or {})
+    # Nach einem Abbruch prüft der nächste Lauf nur noch die Zeilen, die die Bildprüfung offen gelassen hat: gezählt wird
+    # deshalb an der Tabelle, nicht am letzten Durchgang
+    b['hochgestuft'] = sum(1 for r in rows if r['status'] == 'bestaetigt' and 'bildpruefung' in (r.get('pruefungen') or []))
+    b['seitenblick'] = {'hochgestuft': confirmed, 'gesamt': sum(1 for r in rows if 'seitenblick' in (r.get('pruefungen') or [])),
+                        'seiten': len(jobs), 'zeilen': sum(len(j['zeilen']) for j in jobs), 'offen_vorher': sum(len(v) for v in pages.values()),
+                        'modelle': models, 'auswahl': why, 'sekunden': round(time.time() - started)}
+    summary['bildpruefung'] = b
+    write_outputs(state, table)
+    return summary

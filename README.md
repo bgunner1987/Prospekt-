@@ -98,7 +98,19 @@ sind qwen3-vl:32b-instruct und gemma4:31b (`AF_RIG_MODELLE` ändert das), Kontex
 `zustand/rig/seitenblick/auswertung.txt`, oben die Kurzfassung je Modell und für beide zusammen: bestätigte richtige und
 falsche offene Zeilen, richtige und falsche Korrekturen, Fehlerquote aller gebildeten Paare und wie viele der von der
 Sonntagsregel nicht bestätigten Zeilen der Seitenblick bestätigt. Darunter folgt je Seite jede Abweichung vom Leser. Die
-Bildprüfungs-Messung und die Wochentabelle bleiben unberührt.
+Bildprüfungs-Messung bleibt unberührt.
+
+Seitenblick in der Sonntagsprüfung (ab 0.9.33): Nach der Bildprüfung der Wochentabelle gehen die Seiten, auf denen noch
+Zeilen nur wegen der Lage offen sind, als ganze Seite ans Rig. Bestätigt wird eine solche Zeile, wenn beide
+Seitenblick-Modelle zu ihrem Preis die eigene Beschreibung nennen; das zweite Modell sieht nur Seiten, auf denen das
+erste etwas bestätigt hat. Ausgenommen sind Zeilen, bei denen die Bildprüfung einhellig einen anderen Artikel sieht,
+und Zeilen, deren Beschreibung selbst einen anderen Preis nennt. Ob der Seitenblick sonntags mitprüft, entscheidet die
+Seitenblick-Auswertung bei jedem Paketstart (Abschnitt „Seitenblick in der Sonntagsprüfung“ in
+`zustand/rig/seitenblick/auswertung.txt`): Er wird nur eingeschaltet, wenn er auf den Referenzseiten zusammen mit der
+Sonntagsregel keine falsche Zeile zusätzlich bestätigt und höchstens 2 % der Gegenproben (Beschreibung einer Zeile mit
+dem Preis der nächsten, 95-%-Obergrenze). `AF_RIG_SEITENBLICK_WOCHE=0` im Startblock schaltet ihn ab, `=1` ein.
+Antworten bleiben in `zustand/rig/woche/seitenblick-<Modell>.jsonl`, ein neuer Lauf setzt fort. Ein Fehler im
+Seitenblick lässt die Tabelle so, wie die Bildprüfung sie geschrieben hat (`zustand/seitenblick-fehler.json`).
 
 Ab 0.9.21 schaltet die Messung das Rig selbst ein, wie der Wochenlauf: Ist es aus, meldet der Pi Bedarf, Home Assistant
 schaltet die Steckdose ein (mit Stromzyklus, falls es nicht hochkommt), und nach der Messung fährt der Pi es per SSH
