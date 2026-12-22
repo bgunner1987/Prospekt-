@@ -5,7 +5,8 @@ Regeln (aus der Einkaufsliste 0.2.0 übernommen, siehe wunschliste.py und abglei
     (Vollmilchschokolade, aber keine Schokoladenkekse). Spezieller Wunsch ("M&M's", "Ferrero Rocher") findet nur
     Angebote, in deren Artikelnamen genau das steht. "Handschuhe Aldi" sucht nur bei Aldi.
   * Nur Treffer im Artikelnamen (nicht im Kleingedruckten): Ungefragt soll nichts Falsches auf die Liste.
-  * Auf der Einkaufsliste: "W: <Wunsch> / <Angebot Händler Preis>", "*" vor Bestpreisen. Stammt das Angebot aus einer nicht
+  * Auf der Einkaufsliste: "W: <Wunsch> / <Angebot Händler Preis>", "*" vor Bestpreisen. Nach Märkten (0.13.0):
+    "301. W: <Wunsch> › <Angebot>", gruppiert unter Überschriften je Markt (siehe MAERKTE). Stammt das Angebot aus einer nicht
     bestätigten Zeile des Angebotsfinders („bitte prüfen“), steht "(unsicher)" dahinter.
   * Der Wunsch bleibt auf der Wunschliste. Abgehakt auf der Einkaufsliste = für diese Angebote erledigt; ein neues
     Angebot setzt ihn wieder darauf. Angebot vorbei: Eintrag verschwindet. Von Hand geändert: gehört euch.
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import datetime
 import re
+from dataclasses import dataclass
 
 from . import abgleich, angebotsdatei, listeneintrag, wunschliste
 from .wunschliste import Aktion
@@ -104,26 +106,41 @@ def wunsch_treffer(text, angebote, wb, heute, cache, index, verlauf=None):
 
 
 def planen(wuensche, einkauf_offen, alle, aktuell, gedaechtnis, einst, heute, wb=None, originale=None, verlauf=None,
-           reihenfolge=None):
+           reihenfolge=None, maerkte=None):
     """Liefert (aktionen, neues_gedaechtnis, übersicht) wie wunschliste.planen.
 
     wuensche:      offene Einträge der Wunschliste [{'uid', 'summary', ...}]
     einkauf_offen: {uid: eintrag} der offenen Einträge der Einkaufsliste
     einst:         {'praefix': 'Wunsch: ', 'max_vorschlaege': 2}
+    maerkte:       gewählte Märkte (Schlüssel aus MAERKTE) für den Markt-Modus, sonst None
     """
     wb = wb or abgleich.Woerterbuch.laden()
     index = haendler_index(aktuell)
     cache = {}
-    treffer_je = {w['uid']: wunsch_treffer(w['summary'], aktuell, wb, heute, cache, index, verlauf) for w in wuensche}
+    wahlen = {}
+    if maerkte is not None:
+        for w in wuensche:
+            # gekauft: wie in wunschliste.planen – abgehakt, gelöscht oder von Hand geändert gilt als erledigt
+            z = gedaechtnis.get(w['uid'], {})
+            gekauft = set(z.get('erledigt', []))
+            item = einkauf_offen.get(z['uid']) if z.get('uid') else None
+            if z.get('uid') and (item is None or item['summary'] != z.get('geschrieben')):
+                gekauft |= set(z.get('angebote', []))
+            suche, wahl, besten = markt_wahl(w['summary'], aktuell, wb, heute, cache, index, verlauf, maerkte, gekauft)
+            wahlen[w['uid']] = (suche, wahl, besten)
+        treffer_je = {u: (s, [wahl.vorschlag] if wahl else []) for u, (s, wahl, _) in wahlen.items()}
+    else:
+        treffer_je = {w['uid']: wunsch_treffer(w['summary'], aktuell, wb, heute, cache, index, verlauf) for w in wuensche}
     praefix = einst.get('praefix', 'W: ')
     originale = originale or {}
     normale = {abgleich.suche_bauen(abgleich.bereinigen(originale.get(e['uid'], e['summary'])), wb).schluessel
-               for e in einkauf_offen.values() if not wunschliste.ist_wunsch_eintrag(e, gedaechtnis, praefix)}
+               for e in einkauf_offen.values()
+               if not wunschliste.ist_wunsch_eintrag(e, gedaechtnis, praefix) and kopf_nr(e['summary']) is None}
     je = {a.schluessel: a for a in aktuell}
     sortierung = _sortierung(reihenfolge)
     wtext = {w['uid']: w['summary'] for w in wuensche}
     nummern = {uid: nummer(wtext.get(uid, ''), s, wb, [je[v.angebot_schluessel] for v in vs if v.angebot_schluessel in je],
-                           sortierung) for uid, (s, vs) in treffer_je.items() if vs} if sortierung else None
+                           sortierung) for uid, (s, vs) in treffer_je.items() if vs} if sortierung and maerkte is None else None
     if sortierung:  # nur die Nummer eines W:-Eintrags von Hand geändert: lernen; der Eintrag bleibt bei der Wunschliste
         gedaechtnis = dict(gedaechtnis)
         for wuid, z in list(gedaechtnis.items()):
@@ -133,10 +150,17 @@ def planen(wuensche, einkauf_offen, alle, aktuell, gedaechtnis, einst, heute, wb
                     and ohne_nummer(item['summary']) == ohne_nummer(alt):
                 sortierung.lernen(z.get('wunsch') or wtext.get(wuid, ''), item['summary'])
                 gedaechtnis[wuid] = dict(z, geschrieben=item['summary'])
-                if wuid in nummern:
+                if nummern and wuid in nummern:
                     nummern[wuid] = sortierung.vorsatz(wtext.get(wuid, ''), None, wb)
+    textbau = None
+    if maerkte is not None:
+        def textbau(wuid, kopf, offen):
+            suche, wahl, besten = wahlen[wuid]
+            wahl = wahl if wahl and offen and offen[0].angebot_schluessel == wahl.vorschlag.angebot_schluessel else None
+            ab = sortierung.index_von(sortierung.abteilung_von(wtext.get(wuid, ''), suche, wb, besten)) if sortierung else 0
+            return markt_text(markt_nummer(wahl, ab) + kopf, wahl, heute, ANZEIGE['max_gesamt'])
     return wunschliste.planen(wuensche, treffer_je, einkauf_offen, gedaechtnis, einst, heute, {a.schluessel for a in alle},
-                              normale, nummern=nummern, **ANZEIGE)
+                              normale, nummern=nummern, textbau=textbau, **ANZEIGE)
 
 
 # Gänge im Supermarkt (Wunsch: Einkaufsliste in der Reihenfolge des Markts). Die Cookidoo-App sortiert „Zusätzliche
@@ -148,7 +172,7 @@ ABTEILUNGEN = [('obst_gemuese', 'Obst & Gemüse'), ('backwaren', 'Brot & Backwar
                ('getraenke', 'Getränke'), ('tiefkuehl', 'Tiefkühl'), ('drogerie_haushalt', 'Drogerie & Haushalt'),
                ('sonstiges', 'Sonstiges')]
 REIHENFOLGE_STANDARD = '\n'.join(name for _, name in ABTEILUNGEN)
-NUMMER = re.compile(r'^\d{2}\. ')
+NUMMER = re.compile(r'^\d{2,3}\. ')  # „03. Butter“ (Abteilung) oder „203. Butter“ (Markt 2, Abteilung 03)
 
 
 def ohne_nummer(text):
@@ -182,27 +206,34 @@ class Sortierung:
     def schluessel(text):
         return abgleich.flach(re.split(r',(?!\d)', ohne_nummer(text or ''))[0])
 
+    def index_von(self, k):
+        return (self.reihenfolge.index(k) if k in self.reihenfolge else len(self.reihenfolge) - 1) + 1
+
     def nummer_von(self, k):
-        return f'{(self.reihenfolge.index(k) if k in self.reihenfolge else len(self.reihenfolge) - 1) + 1:02d}. '
+        return f'{self.index_von(k):02d}. '
 
     def abteilung_zu_nummer(self, text):
-        m = re.match(r'^(\d{2})\. ', text or '')
-        i = int(m.group(1)) - 1 if m else -1
+        m = re.match(r'^(\d{2,3})\. ', text or '')
+        i = int(m.group(1)[-2:]) - 1 if m else -1  # dreistellig: die letzten beiden Ziffern sind die Abteilung
         return self.reihenfolge[i] if 0 <= i < len(self.reihenfolge) else None
 
-    def vorsatz(self, text, suche, wb, angebote=()):
-        """„03. “ für einen Eintrag: von Hand korrigiert > Wörterbuch > KI > Suchbegriffe vom Rig > Sonstiges (dann
+    def abteilung_von(self, text, suche, wb, angebote=()):
+        """Abteilung eines Eintrags: von Hand korrigiert > Wörterbuch > KI > Suchbegriffe vom Rig > Sonstiges (dann
         merkt sie sich den Eintrag für die KI)."""
         k = self.schluessel(text)
         z = self.zuordnungen.get(k) or {}
         if z.get('quelle') == 'hand' and z.get('abteilung'):
-            return self.nummer_von(z['abteilung'])
+            return z['abteilung']
         ab = abteilung(suche, wb, (), nur_begriff=True) or z.get('abteilung')
         if ab is None:
             ab = abteilung(suche, wb, angebote)
             if ab == 'sonstiges' and k and k not in self.zuordnungen:
                 self.offen[k] = re.split(r',(?!\d)', ohne_nummer(text))[0].strip()
-        return self.nummer_von(ab)
+        return ab
+
+    def vorsatz(self, text, suche, wb, angebote=()):
+        """„03. “ für einen Eintrag (siehe abteilung_von)."""
+        return self.nummer_von(self.abteilung_von(text, suche, wb, angebote))
 
     def lernen(self, text, nummer_text):
         """Nummer von Hand geändert („12. Badeschaum“ -> „11. Badeschaum“): gilt künftig für diesen Eintrag."""
@@ -240,12 +271,187 @@ def nummer(text, suche, wb, angebote, sortierung):
     return sortierung.vorsatz(text, suche, wb, angebote) if sortierung else ''
 
 
+# Einkauf nach Märkten (0.13.0, Wunsch): Auf dem Dashboard wählt man die Märkte, die man anfahren will. Jeder Eintrag
+# kommt in den günstigsten gewählten Markt; die Nummer vorn ist dreistellig: Markt (0 = egal wo) und Abteilung,
+# „203. Brötchen“ = Edeka, Abteilung 03. Über jeder Gruppe steht eine Überschrift „200 —— EDEKA ——“. So sortieren
+# Cookidoo und Home Assistant die Liste von selbst nach Markt und Gang. Gleich teuer in mehreren gewählten Märkten:
+# der mit der kleineren Nummer, die anderen in Klammern („(auch Rewe)“). Preise stehen in diesem Modus nicht dabei.
+MAERKTE = [('aldi', 'Aldi', 1), ('edeka', 'Edeka', 2), ('rewe', 'Rewe', 3), ('lidl', 'Lidl', 4), ('penny', 'Penny', 5),
+           ('netto', 'Netto', 6), ('kaufland', 'Kaufland', 7), ('andere', 'Andere Märkte', 8)]
+MARKT_NR = {k: n for k, _, n in MAERKTE}
+MARKT_NAME = {k: name for k, name, _ in MAERKTE}
+NR_MARKT = {n: k for k, _, n in MAERKTE}
+ALLE_MAERKTE = frozenset(MARKT_NR)
+EGAL_WO = 'EGAL WO'
+MARKT_TRENNER = ' › '  # trennt im Markt-Modus den Eintrag vom Angebot; schreibt nur die Integration
+KOPF = re.compile(r'^(\d)00 —— ([^—]+) ——$')
+KOPF_EINFACH = re.compile(r'^(\d)00 (?:' + '|'.join(re.escape(n.upper()) for n in [EGAL_WO] + [n for _, n, _ in MAERKTE])
+                          + r')$')  # Ersatzfassung ohne Striche: „200 EDEKA“
+DREI = re.compile(r'^(\d)(\d{2})\. ')
+_AUCH = re.compile(r' \(auch (?:' + '|'.join(re.escape(n) for _, n, _ in MAERKTE) + r')(?:, (?:'
+                   + '|'.join(re.escape(n) for _, n, _ in MAERKTE) + r'))*\)$')
+
+
+def markt_von(haendler_roh):
+    """'ALDI_NORD' -> 'aldi', 'NETTO_MD' -> 'netto'; nicht aufgeführte Händler -> 'andere'."""
+    f = abgleich.flach(abgleich.haendler_name(haendler_roh or '', None))
+    return next((k for k, _, _ in MAERKTE if k != 'andere' and f.startswith(k)), 'andere')
+
+
+def kopf_text(nr):
+    return f'{nr}00 —— {EGAL_WO if nr == 0 else MARKT_NAME[NR_MARKT[nr]].upper()} ——'
+
+
+def kopf_nr(text):
+    """Nummer der Überschrift (0 = egal wo, 1 = Aldi …) oder None, wenn der Text keine Überschrift ist."""
+    m = KOPF.match(text or '') or KOPF_EINFACH.match(text or '')
+    if not m:
+        return None
+    nr = int(m.group(1))
+    return nr if nr == 0 or nr in NR_MARKT else None
+
+
+def ohne_markt_zusatz(text):
+    """Eigenen Zusatz des Markt-Modus abschneiden: „Kartoffeln › Deutschland bio (auch Edeka)“ -> „Kartoffeln“."""
+    t = _AUCH.sub('', text or '')
+    return t.split(MARKT_TRENNER, 1)[0] if MARKT_TRENNER in t else t
+
+
+@dataclass
+class MarktWahl:
+    vorschlag: abgleich.Vorschlag
+    markt: str           # Schlüssel aus MAERKTE
+    auch: tuple = ()     # weitere gewählte Märkte mit gleichem Preis (Namen, nach Nummer)
+
+
+def markt_wahl(text, angebote, wb, heute, cache, index, verlauf, gewaehlt, gekauft=()):
+    """(suche, wahl, angebote der besten Treffer aller Märkte) für einen Eintrag im Markt-Modus.
+
+    wahl: günstigster der gewählten Märkte. Je Markt zählt dessen bester Vorschlag nach abgleich.auswaehlen; verglichen
+    wird wie dort: vom Jetson bestätigte zuerst, heute gültige vor kommenden, dann der Grundpreis in der häufigsten
+    Einheit (App-Preis eingerechnet), sonst der Preis. Gleich teuer: kleinere Marktnummer, die übrigen in auch.
+    None ohne Angebot in den gewählten Märkten – oder wenn eines der Angebote schon gekauft ist (gekauft: abgehakte
+    Wünsche; dann erst wieder mit neuen Angeboten).
+    Die Abteilung richtet sich nach allen Treffern (unabhängig von der Auswahl), damit sie beim Umschalten gleich bleibt."""
+    such_text, haendler = abgleich.haendler_aus_eintrag(text, set(index))
+    if haendler:
+        erlaubt = set().union(*(index[h] for h in haendler))
+        angebote = [a for a in angebote if a.haendler in erlaubt]
+    suche = abgleich.suche_bauen(such_text, wb)
+    treffer = [t for t in abgleich.treffer_finden(suche, angebote, wb, cache) if t.staerke >= 2]
+    alle_besten = [t.angebot for t in treffer[:5]]
+    if gekauft and any(t.angebot.schluessel in gekauft for t in treffer):
+        return suche, None, alle_besten
+    je_markt = {}
+    for t in treffer:
+        m = markt_von(t.angebot.haendler)
+        if m in gewaehlt:
+            je_markt.setdefault(m, []).append(t)
+    beste = []
+    for m, ts in je_markt.items():
+        v = abgleich.auswaehlen(suche, ts, None, 1, heute)
+        if v:
+            a = next((t.angebot for t in ts if t.angebot.schluessel == v[0].angebot_schluessel), None)
+            if a is not None:
+                beste.append((m, v[0], a))
+    if not beste:
+        return suche, None, alle_besten
+    einheiten = [a.grundpreis_einheit for _, _, a in beste if a.grundpreis_cent and a.grundpreis_einheit]
+    haupt = max(set(einheiten), key=einheiten.count) if len(einheiten) >= 2 else None
+
+    def rang(e):
+        _, v, a = e
+        vgl = round(_je_einheit(a)) if haupt and a.grundpreis_einheit == haupt and a.grundpreis_cent else None
+        return (0 if v.ki else 1, 1 if (a.gueltig_von and a.gueltig_von > heute) else 0, 0 if vgl is not None else 1,
+                vgl if vgl is not None else min(a.preis_cent, a.app_preis_cent or a.preis_cent))
+
+    bester = min(rang(e) for e in beste)
+    gleich = sorted((e for e in beste if rang(e) == bester), key=lambda e: MARKT_NR[e[0]])
+    m, v, a = gleich[0]
+    if verlauf is not None:
+        v.bestpreis = ist_bestpreis(a, verlauf.frueher(suche, wb))
+    return suche, MarktWahl(v, m, tuple(MARKT_NAME[e[0]] for e in gleich[1:])), alle_besten
+
+
+def markt_text(kopf, wahl, heute, max_gesamt=100):
+    """„Kartoffeln“ + Wahl -> „Kartoffeln › Deutschland bio (auch Edeka)“, ohne Preis. Zu lang: erst ohne „(unsicher)“,
+    dann ohne Angebotsname, dann ohne „(auch …)“; zur Not nur der Kopf."""
+    if wahl is None:
+        return kopf
+    v = wahl.vorschlag
+    kurz = (('*' if v.bestpreis else '') + v.kurz) if v.kurz else ''
+    ab = ''
+    if v.gueltig_von and (v.gueltig_von - heute).days >= 2:  # ab morgen (Sonntag: die neue Woche) zählt als gültig
+        tage = (v.gueltig_von - heute).days
+        ab = f'ab {abgleich.WOCHENTAGE[v.gueltig_von.weekday()]}' if tage < 7 else f'ab {v.gueltig_von:%d.%m.}'
+    unsicher = ('(unsicher)' if kurz else 'unsicher') if v.status == 'unsicher' else ''
+    auch = f' (auch {", ".join(wahl.auch)})' if wahl.auch else ''
+    for teile, mit_auch in (([kurz, ab, unsicher], True), ([kurz, ab], True), ([ab], True), ([ab], False), ([], False)):
+        zusatz = ' '.join(t for t in teile if t)
+        text = kopf + (MARKT_TRENNER + zusatz if zusatz else '') + (auch if mit_auch else '')
+        if len(text) <= max_gesamt:
+            return text
+    return kopf
+
+
+def markt_nummer(wahl, abteilung_index):
+    """„203. “: Markt der Wahl (0 = egal wo) und Abteilung (1–12)."""
+    return f'{(MARKT_NR[wahl.markt] if wahl else 0) * 100 + abteilung_index:03d}. '
+
+
+def angebotswoche(angebote):
+    """(Jahr, KW) der neuesten Angebote der Tabelle – wechselt, wenn der Angebotsfinder die neuen Prospekte ausgewertet
+    hat (sonntags). Dann gelten wieder alle Märkte."""
+    daten = [a.gueltig_von for a in angebote if a.gueltig_von]
+    return list(max(daten).isocalendar()[:2]) if daten else None
+
+
+def koepfe_planen(einkauf_alle, endtexte, aktiv, ersatz=None):
+    """Überschriften je Markt planen. endtexte: Texte aller offenen Einträge nach dem Abgleich (ohne Überschriften).
+    Gebraucht wird eine Überschrift je belegtem Markt und „egal wo“ – aber nur, wenn mindestens ein Markt belegt ist.
+    Abgehakte Überschriften werden wieder geöffnet, doppelte und nicht mehr gebrauchte entfernt.
+    Liefert Aktionen kopf_entfernen | kopf_aendern | kopf_oeffnen | kopf_hinzufuegen."""
+    ersatz = ersatz or {}
+    gruppen = {int(m.group(1)) for t in endtexte if (m := DREI.match(t or ''))}
+    gewuenscht = gruppen if aktiv and any(g > 0 for g in gruppen) else set()
+    aktionen, gesehen = [], set()
+    koepfe = [(e, kopf_nr(e.get('summary'))) for e in einkauf_alle]
+    koepfe = sorted(((e, nr) for e, nr in koepfe if nr is not None), key=lambda x: x[0].get('status') != 'needs_action')
+    for e, nr in koepfe:
+        if nr in gewuenscht and nr not in gesehen:
+            gesehen.add(nr)
+            soll = kopf_text(nr)
+            if e['summary'] not in (soll, ersatz.get(soll)):
+                aktionen.append(Aktion('kopf_aendern', '', text=soll, alt=e['summary'], uid=e['uid']))
+            if e.get('status', 'needs_action') != 'needs_action':
+                aktionen.append(Aktion('kopf_oeffnen', '', alt=e['summary'], uid=e['uid']))
+        else:
+            aktionen.append(Aktion('kopf_entfernen', '', alt=e['summary'], uid=e['uid']))
+    for nr in sorted(gewuenscht - gesehen):
+        aktionen.append(Aktion('kopf_hinzufuegen', '', text=kopf_text(nr)))
+    return aktionen
+
+
+def endtexte(einkauf_offen, aktionen):
+    """Texte der offenen Einträge, wie sie nach den Aktionen dastehen (ohne Überschriften)."""
+    texte = {u: e['summary'] for u, e in einkauf_offen.items() if kopf_nr(e.get('summary')) is None}
+    neue = []
+    for a in aktionen:
+        if a.art in ('aendern', 'ergaenzen') and a.uid in texte:
+            texte[a.uid] = a.text
+        elif a.art in ('entfernen', 'kopie_entfernen'):
+            texte.pop(a.uid, None)
+        elif a.art in ('hinzufuegen', 'zutat_hoch') and a.text:
+            neue.append(a.text)
+    return list(texte.values()) + neue
+
+
 def haendler_namen(angebote):
     return {abgleich.haendler_name(a.haendler, None) for a in angebote} | set(abgleich.HAENDLER_NAMEN.values())
 
 
 def einkauf_planen(einkauf_offen, alle, aktuell, gedaechtnis, wunsch_gedaechtnis, einst, heute, wb=None, verlauf=None,
-                   reihenfolge=None):
+                   reihenfolge=None, maerkte=None):
     """Normale Einträge der Einkaufsliste mit Angeboten ergänzen: „Butter“ -> „Butter / Kerrygold Penny 2,22“
     (Einkaufsliste 0.2.0). Angebot vorbei: wieder „Butter“. Von Hand geändert: der neue Text gilt als Eintrag.
     Wunsch-Einträge („Wunsch: …“) bleiben außen vor. Text nach einem Komma ist eine Notiz, keine Suchbedingung
@@ -263,8 +469,8 @@ def einkauf_planen(einkauf_offen, alle, aktuell, gedaechtnis, wunsch_gedaechtnis
     sortierung = _sortierung(reihenfolge)
     cache, aktionen, neu, uebersicht, originale = {}, [], {}, [], {}
     for uid, e in einkauf_offen.items():
-        if wunschliste.ist_wunsch_eintrag(e, wunsch_gedaechtnis, praefix):
-            continue
+        if wunschliste.ist_wunsch_eintrag(e, wunsch_gedaechtnis, praefix) or kopf_nr(e['summary']) is not None:
+            continue  # Wünsche plant planen(), Überschriften koepfe_planen()
         summary = e['summary']
         g = gedaechtnis.get(uid)
         if g and sortierung and summary != g.get('geschrieben') and NUMMER.match(summary) \
@@ -273,15 +479,21 @@ def einkauf_planen(einkauf_offen, alle, aktuell, gedaechtnis, wunsch_gedaechtnis
             g = dict(g, geschrieben=summary)
         if g and summary == g.get('geschrieben'):
             original = g.get('original', summary)
-        else:  # Abteilungsnummer und eigenen Zusatz abschneiden (auch nach Neustart oder Änderung von Hand)
-            original = listeneintrag.ursprung(ohne_nummer(summary), None, {}, trenner, namen, zwischen)
+        else:  # Nummer und eigenen Zusatz abschneiden (auch nach Neustart oder Änderung von Hand; beide Formate)
+            original = listeneintrag.ursprung(ohne_markt_zusatz(ohne_nummer(summary)), None, {}, trenner, namen, zwischen)
         originale[uid] = original
         such_text = re.split(r',(?!\d)', original)[0].strip() or original
-        suche, vorschlaege = wunsch_treffer(such_text, aktuell, wb, heute, cache, index, verlauf)
-        vorn = nummer(original, suche, wb, [je[v.angebot_schluessel] for v in vorschlaege if v.angebot_schluessel in je],
-                      sortierung)
-        nachher = listeneintrag.text_mit_zusatz(vorn + original, vorschlaege[:anzahl], heute, trenner, zwischen,
-                                                ANZEIGE['max_gesamt'], ANZEIGE['app_preis'])
+        if maerkte is not None:
+            suche, wahl, besten = markt_wahl(such_text, aktuell, wb, heute, cache, index, verlauf, maerkte)
+            vorschlaege = [wahl.vorschlag] if wahl else []
+            ab = sortierung.index_von(sortierung.abteilung_von(original, suche, wb, besten)) if sortierung else 0
+            nachher = markt_text(markt_nummer(wahl, ab) + original, wahl, heute, ANZEIGE['max_gesamt'])
+        else:
+            suche, vorschlaege = wunsch_treffer(such_text, aktuell, wb, heute, cache, index, verlauf)
+            vorn = nummer(original, suche, wb, [je[v.angebot_schluessel] for v in vorschlaege if v.angebot_schluessel in je],
+                          sortierung)
+            nachher = listeneintrag.text_mit_zusatz(vorn + original, vorschlaege[:anzahl], heute, trenner, zwischen,
+                                                    ANZEIGE['max_gesamt'], ANZEIGE['app_preis'])
         if nachher != summary:
             aktionen.append(Aktion('ergaenzen', '', text=nachher, alt=summary, uid=uid))
         if nachher != original:
@@ -293,7 +505,7 @@ def einkauf_planen(einkauf_offen, alle, aktuell, gedaechtnis, wunsch_gedaechtnis
 
 
 def zutaten_planen(zutaten, einkauf_alle, originale, gedaechtnis, alle, aktuell, einst, heute, wb=None, verlauf=None,
-                   reihenfolge=None):
+                   reihenfolge=None, maerkte=None):
     """Rezeptzutaten (Cookidoo-Zutatenliste: nur abhaken möglich) im Angebot in die Einkaufsliste holen (0.4.0).
 
     Offene Zutat mit Angebot -> „Butter, 250 g / Kerrygold Penny 2,22“ in die Einkaufsliste (dort umbenennbar) und die
@@ -342,16 +554,23 @@ def zutaten_planen(zutaten, einkauf_alle, originale, gedaechtnis, alle, aktuell,
             continue
         if not offen or not name:
             continue
-        suche, vorschlaege = wunsch_treffer(name, aktuell, wb, heute, cache, index, verlauf)
-        if not vorschlaege:
-            continue
         menge = (z.get('description') or '').strip()
         eintrag = name + (f', {menge}' if menge else '')
-        je = {a.schluessel: a for a in aktuell}
-        vorn = nummer(name, suche, wb, [je[v.angebot_schluessel] for v in vorschlaege if v.angebot_schluessel in je],
-                      sortierung)
-        text = listeneintrag.text_mit_zusatz(vorn + eintrag, vorschlaege[:anzahl], heute, trenner, zwischen,
-                                             ANZEIGE['max_gesamt'], ANZEIGE['app_preis'])
+        if maerkte is not None:  # nur Angebote der gewählten Märkte holen eine Zutat hoch
+            suche, wahl, besten = markt_wahl(name, aktuell, wb, heute, cache, index, verlauf, maerkte)
+            if wahl is None:
+                continue
+            ab = sortierung.index_von(sortierung.abteilung_von(name, suche, wb, besten)) if sortierung else 0
+            text = markt_text(markt_nummer(wahl, ab) + eintrag, wahl, heute, ANZEIGE['max_gesamt'])
+        else:
+            suche, vorschlaege = wunsch_treffer(name, aktuell, wb, heute, cache, index, verlauf)
+            if not vorschlaege:
+                continue
+            je = {a.schluessel: a for a in aktuell}
+            vorn = nummer(name, suche, wb, [je[v.angebot_schluessel] for v in vorschlaege if v.angebot_schluessel in je],
+                          sortierung)
+            text = listeneintrag.text_mit_zusatz(vorn + eintrag, vorschlaege[:anzahl], heute, trenner, zwischen,
+                                                 ANZEIGE['max_gesamt'], ANZEIGE['app_preis'])
         aktionen.append(Aktion('zutat_hoch', zuid, text=text, uid=zuid, alt=name))
         neu[zuid] = {'eintrag': eintrag, 'text': text, 'uid': None}
         uebersicht.append({'zutat': eintrag, 'text': text})
@@ -391,7 +610,19 @@ def einfacher_text(text, trenner=' / ', eigen=True, max_gesamt=60):
 
     eigen (W:-Eintrag, der Text stammt von uns): Kopf mit „%“ als „Prozent“ und ohne andere Sonderzeichen, dazu Händler
     und Preis des ersten Angebots; höchstens max_gesamt Zeichen.
-    Sonst (der Eintrag gehört dem Benutzer, z. B. „Butter“ oder eine Rezeptzutat): nur der Kopf, ohne Angebotszusatz."""
+    Sonst (der Eintrag gehört dem Benutzer, z. B. „Butter“ oder eine Rezeptzutat): nur der Kopf, ohne Angebotszusatz.
+    Markt-Modus („301. Kartoffeln › Bio (auch Edeka)“, Überschrift „300 —— REWE ——“): ohne Angebot und Klammer, eine
+    Überschrift ohne Striche („300 REWE“)."""
+    if MARKT_TRENNER in (text or '') or kopf_nr(text) is not None or _AUCH.search(text or ''):
+        kopf = ohne_markt_zusatz(text)
+        if not eigen and kopf_nr(text) is None:
+            return kopf.strip()
+        kopf = re.sub(r'\s*%', ' Prozent', kopf)
+        kopf = re.sub(r"[^\w\s.,:;!?&'()/+-]", ' ', kopf)
+        kopf = re.sub(r'\s+', ' ', kopf).strip()
+        if len(kopf) > max_gesamt:
+            kopf = kopf[:max_gesamt + 1].rsplit(' ', 1)[0].rstrip(' ,.-/')
+        return kopf
     kopf, _, zusatz = (text or '').partition(trenner)
     if not eigen:
         return kopf.strip()

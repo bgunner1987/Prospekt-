@@ -32,12 +32,13 @@ from . import abgleich, angebotsdatei, cookidoo_quelle, logik, rezepte, rigsteue
 from .wunschliste import Aktion
 from .const import (CONF_ERGAENZEN, CONF_INTERVAL, CONF_MAX, CONF_PREFIX, CONF_SHOPPING, CONF_URL, CONF_WISHLIST,
                     ALTER_PREFIX, CONF_KI, CONF_REIHENFOLGE, CONF_REZEPTLISTEN, CONF_SORTIEREN, DEFAULT_SORTIEREN, CONF_RIG_STECKDOSE, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN, KI_PAUSE_SEKUNDEN,
-                    LISTEN_WARTEN_SEKUNDEN, SCHREIB_PAUSE_MAX, SCHREIB_PAUSE_SEKUNDEN)
+                    LISTEN_WARTEN_SEKUNDEN, SCHREIB_PAUSE_MAX, SCHREIB_PAUSE_SEKUNDEN, CONF_NACH_MAERKTEN, DEFAULT_NACH_MAERKTEN, MARKT_WARTEN_SEKUNDEN)
 
 _LOGGER = logging.getLogger(__name__)
-REIHENFOLGE = ["entfernen", "kopie_entfernen", "aendern", "ergaenzen", "zutat_zurueck",
-               "zutat_abhaken", "zutat_hoch", "hinzufuegen"]
-SCHREIBEN = ("aendern", "ergaenzen", "hinzufuegen", "zutat_hoch")  # Aktionen, die Text auf die Einkaufsliste schreiben
+REIHENFOLGE = ["entfernen", "kopie_entfernen", "kopf_entfernen", "aendern", "ergaenzen", "kopf_aendern", "kopf_oeffnen",
+               "zutat_zurueck", "zutat_abhaken", "zutat_hoch", "hinzufuegen", "kopf_hinzufuegen"]
+SCHREIBEN = ("aendern", "ergaenzen", "hinzufuegen", "zutat_hoch", "kopf_aendern", "kopf_hinzufuegen")  # schreiben Text
+UMBENENNEN = ("aendern", "ergaenzen", "kopf_aendern")  # schreiben über update_item (rename), die übrigen über add_item
 ERSATZ_MERKEN = 300  # so viele abgelehnte Texte samt Ersatzfassung bleiben gespeichert
 
 
@@ -81,6 +82,59 @@ class WunschKoordinator(DataUpdateCoordinator):
         self._wartet_seit = None  # seit wann eine To-do-Liste fehlt (Start: Cookidoo noch nicht angemeldet)
         self.rig_erreichbar = True
         self.rezept_auswahl = None  # Auswahl-Entität (select.py) für den Knopf „Rezept auf die Einkaufsliste“
+        # Einkauf nach Märkten (0.13.0): aus = abgewählte Märkte (Schalter), angewandt = die, mit denen die Liste
+        # gerade sortiert ist (erst 2 Minuten nach dem letzten Umschalten), woche = Angebotswoche der Tabelle (neue
+        # Prospekte ausgewertet: alle Märkte wieder an)
+        self.store_maerkte = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.maerkte")
+        self.maerkte = {"aus": [], "angewandt": [], "woche": None, "zurueckgesetzt": None}
+        self._markt_timer = None
+        self.markt_wartet_bis = None
+
+    # ------------------------------------------------------------ Einkauf nach Märkten
+
+    @property
+    def nach_maerkten(self):
+        return bool(self.einst.get(CONF_NACH_MAERKTEN, DEFAULT_NACH_MAERKTEN))
+
+    async def maerkte_laden(self):
+        gespeichert = await self.store_maerkte.async_load() or {}
+        self.maerkte.update({k: v for k, v in gespeichert.items() if k in self.maerkte})
+        if self.maerkte["aus"] != self.maerkte["angewandt"]:  # Neustart während der Wartezeit: gleich übernehmen
+            self.maerkte["angewandt"] = list(self.maerkte["aus"])
+            await self.store_maerkte.async_save(self.maerkte)
+
+    def markt_an(self, markt):
+        return markt not in self.maerkte["aus"]
+
+    async def markt_setzen(self, markt, an):
+        """Schalter umgelegt: merken und die Liste erst 2 Minuten nach dem letzten Umschalten neu sortieren."""
+        from homeassistant.helpers.event import async_call_later
+
+        aus = set(self.maerkte["aus"])
+        (aus.discard if an else aus.add)(markt)
+        self.maerkte["aus"] = [k for k, _, _ in logik.MAERKTE if k in aus]
+        await self.store_maerkte.async_save(self.maerkte)
+        if self._markt_timer:
+            self._markt_timer()
+        self._markt_timer = async_call_later(self.hass, MARKT_WARTEN_SEKUNDEN, self._maerkte_uebernehmen)
+        self.markt_wartet_bis = dt_util.now() + timedelta(seconds=MARKT_WARTEN_SEKUNDEN)
+        self.async_update_listeners()
+
+    async def _maerkte_uebernehmen(self, _jetzt=None):
+        self._markt_timer = None
+        self.markt_wartet_bis = None
+        self.maerkte["angewandt"] = list(self.maerkte["aus"])
+        await self.store_maerkte.async_save(self.maerkte)
+        _LOGGER.info("Einkauf nach Märkten: %s", ", ".join(self.markt_namen(self.maerkte["angewandt"])) or "keiner")
+        await self.async_request_refresh()
+
+    def markt_namen(self, aus):
+        return [logik.MARKT_NAME[k] for k, _, _ in logik.MAERKTE if k not in aus]
+
+    def markt_abbrechen(self):
+        if self._markt_timer:
+            self._markt_timer()
+            self._markt_timer = None
 
     async def tabelle_pruefen(self):
         """Vor dem Einrichten: Angebotstabelle erreichbar und lesbar? Sonst ConfigEntryNotReady (Home Assistant
@@ -121,17 +175,24 @@ class WunschKoordinator(DataUpdateCoordinator):
         await self.hass.services.async_call("todo", dienst, {"entity_id": liste, **daten}, blocking=True)
 
     def _rechnen(self, raw, wuensche, einkauf, gedaechtnis, gedaechtnis_einkauf, einst, heute, zutaten=None,
-                 einkauf_alle=None, gedaechtnis_zutaten=None, zuordnungen=None):
+                 einkauf_alle=None, gedaechtnis_zutaten=None, zuordnungen=None, maerkte_aus=None, woche_vorher=None,
+                 ersatz=None):
         if self._wb is None:
             self._wb = abgleich.Woerterbuch.laden()
         alle, aktuell = logik.angebote_lesen(raw, heute)
+        # Einkauf nach Märkten: neue Angebotswoche (sonntags die Prospekte ausgewertet) -> wieder alle Märkte
+        woche = logik.angebotswoche(alle)
+        neue_woche = bool(woche and woche_vorher and list(woche) > list(woche_vorher))  # nur vorwärts (nicht bei Rückgriff auf eine alte Tabelle)
+        maerkte = None
+        if maerkte_aus is not None:
+            maerkte = logik.ALLE_MAERKTE if neue_woche else logik.ALLE_MAERKTE - set(maerkte_aus)
         regeln = {"praefix": einst.get(CONF_PREFIX, DEFAULT_PREFIX), "max_vorschlaege": int(einst.get(CONF_MAX, DEFAULT_MAX))}
         offen = {e["uid"]: e for e in einkauf}
         verlauf = self._verlauf
         reihenfolge = (logik.Sortierung(logik.reihenfolge_lesen(einst.get(CONF_REIHENFOLGE) or logik.REIHENFOLGE_STANDARD),
                                         zuordnungen) if einst.get(CONF_SORTIEREN, DEFAULT_SORTIEREN) else None)
         e_aktionen, e_neu, e_uebersicht, originale = logik.einkauf_planen(
-            offen, alle, aktuell, gedaechtnis_einkauf, gedaechtnis, regeln, heute, self._wb, verlauf, reihenfolge)
+            offen, alle, aktuell, gedaechtnis_einkauf, gedaechtnis, regeln, heute, self._wb, verlauf, reihenfolge, maerkte)
         if not einst.get(CONF_ERGAENZEN, DEFAULT_ERGAENZEN):
             # ausgeschaltet: nur eigene, unveränderte Ergänzungen zurücknehmen („Butter / Kerrygold …“ -> „Butter“)
             e_aktionen = [Aktion("ergaenzen", "", text=z["original"], alt=offen[u]["summary"], uid=u)
@@ -142,12 +203,16 @@ class WunschKoordinator(DataUpdateCoordinator):
         if zutaten is not None and einst.get(CONF_ERGAENZEN, DEFAULT_ERGAENZEN):
             z_aktionen, z_neu, z_uebersicht = logik.zutaten_planen(
                 zutaten, {e["uid"]: e for e in einkauf_alle or einkauf}, originale, gedaechtnis_zutaten or {}, alle, aktuell,
-                regeln, heute, self._wb, verlauf, reihenfolge)
+                regeln, heute, self._wb, verlauf, reihenfolge, maerkte)
         aktionen, neu, uebersicht = logik.planen(wuensche, offen, alle, aktuell, gedaechtnis, regeln, heute, self._wb, originale,
-                                                 verlauf, reihenfolge)
+                                                 verlauf, reihenfolge, maerkte)
+        alle_aktionen = aktionen + e_aktionen + z_aktionen
+        # Überschriften je Markt („200 —— EDEKA ——“); ohne Markt-Modus werden vorhandene entfernt
+        k_aktionen = logik.koepfe_planen(einkauf_alle or einkauf, logik.endtexte(offen, alle_aktionen), maerkte is not None,
+                                         ersatz)
         self._aktuell = aktuell
-        return (len(alle), len(aktuell), aktionen + e_aktionen + z_aktionen, neu, uebersicht, e_neu, e_uebersicht, z_neu,
-                z_uebersicht, reihenfolge)
+        return (len(alle), len(aktuell), alle_aktionen + k_aktionen, neu, uebersicht, e_neu, e_uebersicht, z_neu,
+                z_uebersicht, (woche, neue_woche), reihenfolge)
 
     async def _ki_einordnen(self, ki, sortierung):
         """Unbekannte Einträge (sonst „Sonstiges“) von der KI-Aufgabe einer Abteilung zuordnen lassen.
@@ -231,10 +296,14 @@ class WunschKoordinator(DataUpdateCoordinator):
         gedaechtnis_zutaten = await self.store_zutaten.async_load() or {}
         zuordnungen = await self.store_abteilungen.async_load() or {}
         heute = dt_util.now().date()
+        if self._ersatz is None:
+            self._ersatz = dict((await self.store_texte.async_load() or {}).get("ersatz") or {})
+        markt_args = (list(self.maerkte["angewandt"]) if self.nach_maerkten else None, self.maerkte.get("woche"),
+                      dict(self._ersatz))
         try:
             ergebnis = await self.hass.async_add_executor_job(
                 self._rechnen, raw, wuensche, einkauf, gedaechtnis, gedaechtnis_einkauf, einst, heute, zutaten,
-                einkauf_alle, gedaechtnis_zutaten, zuordnungen)
+                einkauf_alle, gedaechtnis_zutaten, zuordnungen, *markt_args)
             sortierung = ergebnis[-1]
             ki_neu = {}
             if sortierung and sortierung.offen and einst.get(CONF_KI):
@@ -242,17 +311,24 @@ class WunschKoordinator(DataUpdateCoordinator):
             if ki_neu:  # gleich mit den neuen Abteilungen rechnen: „Badeschaum“ wird direkt zu „11. Badeschaum“
                 ergebnis = await self.hass.async_add_executor_job(
                     self._rechnen, raw, wuensche, einkauf, gedaechtnis, gedaechtnis_einkauf, einst, heute, zutaten,
-                    einkauf_alle, gedaechtnis_zutaten, {**sortierung.zuordnungen, **ki_neu})
+                    einkauf_alle, gedaechtnis_zutaten, {**sortierung.zuordnungen, **ki_neu}, *markt_args)
                 sortierung = ergebnis[-1]
         except ValueError as exc:  # Tabelle unlesbar (z. B. falsche Adresse liefert HTML)
             raise UpdateFailed(f"Angebotstabelle unlesbar: {exc}") from exc
-        n_alle, n_aktuell, aktionen, neu, uebersicht, e_neu, e_uebersicht, z_neu, z_uebersicht = ergebnis[:-1]
+        n_alle, n_aktuell, aktionen, neu, uebersicht, e_neu, e_uebersicht, z_neu, z_uebersicht, (woche, neue_woche) = \
+            ergebnis[:-1]
+        if woche and (not self.maerkte.get("woche") or list(woche) > list(self.maerkte["woche"])):
+            if neue_woche:  # neue Prospekte ausgewertet: wieder alle Märkte; wer wählt, wählt für die neue Woche
+                self.markt_abbrechen()
+                self.markt_wartet_bis = None
+                self.maerkte.update(aus=[], angewandt=[], zurueckgesetzt=dt_util.now().isoformat(timespec="seconds"))
+                _LOGGER.info("Einkauf nach Märkten: neue Angebotswoche %d-KW%02d, alle Märkte wieder an", *woche)
+            self.maerkte["woche"] = list(woche)
+            await self.store_maerkte.async_save(self.maerkte)
         if sortierung and sortierung.zuordnungen != zuordnungen:
             await self.store_abteilungen.async_save(sortierung.zuordnungen)
         for k, z in (sortierung.gelernt if sortierung else {}).items():
             _LOGGER.info("Abteilung von Hand: %s -> %s", k, z["abteilung"])
-        if self._ersatz is None:
-            self._ersatz = dict((await self.store_texte.async_load() or {}).get("ersatz") or {})
         ersatz_vorher = dict(self._ersatz)
         fehler, neue = await self._ausfuehren(aktionen, liste, zliste, einkauf, neu, e_neu, z_neu)
         if self._ersatz != ersatz_vorher:
@@ -275,6 +351,8 @@ class WunschKoordinator(DataUpdateCoordinator):
                        "per_ki": sum(1 for z in zuordnungen.values() if z.get("quelle") == "ki"),
                        "ohne_abteilung": sorted((sortierung.offen if sortierung else {}).values()),
                        "ki": einst.get(CONF_KI), **self._ki_stand}
+        if neue_woche:
+            self.async_update_listeners()  # Schalter wieder an (vor dem Ergebnis, das kommt gleich)
         return {"angebote": n_alle, "aktuell": n_aktuell, "wuensche": uebersicht, "einkaufsliste": e_uebersicht,
                 "zutaten": z_uebersicht, "abteilungen": abteilungen, **rezept_daten, "fehler": fehler,
                 "ersatzfassungen": len(self._ersatz or {}), "stand": dt_util.now().isoformat(timespec="seconds")}
@@ -291,12 +369,16 @@ class WunschKoordinator(DataUpdateCoordinator):
                 if pause and pause["bis"] > jetzt:  # kürzlich gescheitert: nicht bei jedem Abgleich erneut versuchen
                     raise HomeAssistantError(f"pausiert bis {dt_util.as_local(dt_util.utc_from_timestamp(pause['bis'])):%H:%M} "
                                              f"({pause['grund']})")
-                if a.art in ("aendern", "ergaenzen") and text == a.alt:
+                if a.art in UMBENENNEN and text == a.alt:
                     pass  # Ersatzfassung steht schon da
                 elif a.art == "hinzufuegen" and text in vorhanden:  # schon da: übernehmen statt verdoppeln
                     neu[a.wunsch_uid]["uid"] = vorhanden[text]
-                elif a.art in ("entfernen", "kopie_entfernen"):
+                elif a.art in ("entfernen", "kopie_entfernen", "kopf_entfernen"):
                     await self._rufen("remove_item", liste, {"item": [a.uid]})
+                elif a.art == "kopf_oeffnen":  # abgehakte Überschrift: wieder öffnen, die Gruppe ist noch da
+                    await self._rufen("update_item", liste, {"item": a.uid, "status": "needs_action"})
+                elif a.art == "kopf_hinzufuegen" and text in vorhanden:
+                    pass
                 elif a.art in SCHREIBEN:
                     text = await self._schreiben(liste, a, text)
                     neue = neue or a.art in ("hinzufuegen", "zutat_hoch")
@@ -352,7 +434,7 @@ class WunschKoordinator(DataUpdateCoordinator):
         Abgelaufene Cookidoo-Anmeldung: erneuern und einmal wiederholen. Text abgelehnt (HTTP 4xx, z. B. zu lang oder
         Sonderzeichen): einmal die einfache Fassung schreiben und für diesen Text merken."""
         async def rufen(t):
-            if a.art in ("aendern", "ergaenzen"):
+            if a.art in UMBENENNEN:
                 await self._rufen("update_item", liste, {"item": a.uid, "rename": t})
             else:
                 await self._rufen("add_item", liste, {"item": t})
@@ -365,11 +447,11 @@ class WunschKoordinator(DataUpdateCoordinator):
             if art == "anmeldung" and await cookidoo_quelle.anmeldung_erneuern(self.hass):
                 await rufen(text)
                 return text
-            einfach = logik.einfacher_text(text, eigen=a.art in ("hinzufuegen", "aendern"))
+            einfach = logik.einfacher_text(text, eigen=a.art in ("hinzufuegen", "aendern", "kopf_aendern", "kopf_hinzufuegen"))
             if art != "abgelehnt" or not einfach or einfach == text:
                 raise
             _LOGGER.warning("Wunschliste: „%s“ abgelehnt (%s); schreibe stattdessen „%s“", text, kette, einfach)
-            if not (a.art in ("aendern", "ergaenzen") and einfach == a.alt):
+            if not (a.art in UMBENENNEN and einfach == a.alt):
                 await rufen(einfach)
             self._ersatz[a.text] = einfach
             return einfach

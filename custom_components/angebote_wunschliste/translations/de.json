@@ -15,6 +15,7 @@
           "zutatenliste": "Cookidoo-Zutatenliste (optional): Zutaten im Angebot in die Einkaufsliste holen",
           "rig_steckdose": "Steckdose des Rigs (optional)",
           "sortieren": "Einkaufsliste nach Abteilungen sortieren („03. Butter“)",
+          "nach_maerkten": "Einkauf nach Märkten („203. Brötchen“ unter „200 —— EDEKA ——“)",
           "reihenfolge": "Reihenfolge der Abteilungen (eine je Zeile)",
           "ki_aufgabe": "KI-Aufgabe für unbekannte Einträge (optional)"
         },
@@ -25,6 +26,7 @@
           "zutatenliste": "Zutaten aus Rezepten, die im Angebot sind, kommen mit Preis in die Einkaufsliste (z. B. „Butter, 250 g / Kerrygold Penny 2,22“) und werden in der Zutatenliste abgehakt, damit nichts doppelt dasteht. Ist das Angebot vorbei, bleibt „Butter, 250 g“ auf der Einkaufsliste. Braucht „Einkaufsliste mit Angeboten ergänzen“.",
           "rig_steckdose": "Schaltbare Steckdose des Rechners mit den Bildmodellen: Home Assistant schaltet sie ein, wenn der Angebotsfinder das Rig braucht (Wochenlauf), und aus, wenn er es sicher heruntergefahren hat. Nur selbst eingeschaltete Steckdosen werden ausgeschaltet.",
           "sortieren": "Setzt die Nummer der Abteilung vor jeden Eintrag; die Cookidoo-App sortiert nach Alphabet und Zahlen, so stehen Obst & Gemüse vorn, Drogerie hinten. Ausschalten entfernt die Nummern wieder.",
+          "nach_maerkten": "Auf dem Dashboard wählen Sie die Märkte, die Sie anfahren (Schalter „Markt …“). Jeder Eintrag kommt in den günstigsten gewählten Markt: vorn Markt und Abteilung, darüber eine Überschrift je Markt, ganz oben „egal wo“. Gleich teuer: der erste Markt, die anderen in Klammern. Sonntags nach der Prospekt-Auswertung sind wieder alle Märkte an. Ausschalten stellt die bisherige Anzeige mit Preisen wieder her.",
           "reihenfolge": "Zeilen in die Reihenfolge eures Markts bringen. Der Anfang eines Namens genügt („Tiefkühl“); fehlende Abteilungen kommen ans Ende.",
           "ki_aufgabe": "Ordnet Einträge, die Wörterbuch und Rig nicht kennen („Badeschaum“), einmalig einer Abteilung zu, z. B. Google Gemini (Integration „Google Generative AI“ → „KI-Aufgabe hinzufügen“). Dabei geht nur der Text des Eintrags an den Anbieter. Nummer von Hand geändert: gilt künftig für diesen Eintrag.",
           "wunschliste": "To-do-Liste mit euren Wünschen (z. B. eine lokale To-do-Liste). Die Wünsche bleiben dort stehen.",
@@ -61,6 +63,7 @@
           "vorrat": "Vorrat (zählt bei Rezeptvorschlägen nicht mit)",
           "rig_steckdose": "Steckdose des Rigs (optional)",
           "sortieren": "Einkaufsliste nach Abteilungen sortieren („03. Butter“)",
+          "nach_maerkten": "Einkauf nach Märkten („203. Brötchen“ unter „200 —— EDEKA ——“)",
           "reihenfolge": "Reihenfolge der Abteilungen (eine je Zeile)",
           "ki_aufgabe": "KI-Aufgabe für unbekannte Einträge (optional)"
         },
@@ -73,6 +76,7 @@
           "vorrat": "Zutaten, die ihr immer im Haus habt, durch Komma getrennt, z. B. „Wasser, Salz, Pfeffer, Öl, Mehl, Zucker“. „Öl“ gilt auch für Olivenöl, „Salz“ für Meersalz.",
           "rig_steckdose": "Schaltbare Steckdose des Rechners mit den Bildmodellen: Home Assistant schaltet sie ein, wenn der Angebotsfinder das Rig braucht (Wochenlauf), und aus, wenn er es sicher heruntergefahren hat. Nur selbst eingeschaltete Steckdosen werden ausgeschaltet.",
           "sortieren": "Setzt die Nummer der Abteilung vor jeden Eintrag; die Cookidoo-App sortiert nach Alphabet und Zahlen, so stehen Obst & Gemüse vorn, Drogerie hinten. Ausschalten entfernt die Nummern wieder.",
+          "nach_maerkten": "Auf dem Dashboard wählen Sie die Märkte, die Sie anfahren (Schalter „Markt …“). Jeder Eintrag kommt in den günstigsten gewählten Markt: vorn Markt und Abteilung, darüber eine Überschrift je Markt, ganz oben „egal wo“. Gleich teuer: der erste Markt, die anderen in Klammern. Sonntags nach der Prospekt-Auswertung sind wieder alle Märkte an. Ausschalten stellt die bisherige Anzeige mit Preisen wieder her.",
           "reihenfolge": "Zeilen in die Reihenfolge eures Markts bringen. Der Anfang eines Namens genügt („Tiefkühl“); fehlende Abteilungen kommen ans Ende.",
           "ki_aufgabe": "Ordnet Einträge, die Wörterbuch und Rig nicht kennen („Badeschaum“), einmalig einer Abteilung zu, z. B. Google Gemini (Integration „Google Generative AI“ → „KI-Aufgabe hinzufügen“). Dabei geht nur der Text des Eintrags an den Anbieter. Nummer von Hand geändert: gilt künftig für diesen Eintrag.",
           "wunschliste": "To-do-Liste mit euren Wünschen (z. B. eine lokale To-do-Liste). Die Wünsche bleiben dort stehen.",

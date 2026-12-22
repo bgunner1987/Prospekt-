@@ -15,6 +15,7 @@
           "zutatenliste": "Cookidoo ingredient list (optional): move ingredients on offer to the shopping list",
           "rig_steckdose": "Rig smart plug (optional)",
           "sortieren": "Sort shopping list by aisle (\"03. Butter\")",
+          "nach_maerkten": "Shop by store (\"203. Rolls\" below \"200 —— EDEKA ——\")",
           "reihenfolge": "Aisle order (one per line)",
           "ki_aufgabe": "AI task for unknown items (optional)"
         },
@@ -25,6 +26,7 @@
           "zutatenliste": "Recipe ingredients on offer are added to the shopping list with the price and checked off in the ingredient list so nothing appears twice. When the offer ends the item stays on the shopping list. Requires \"Add offers to shopping list items\".",
           "rig_steckdose": "Smart plug of the GPU rig: switched on when the offer finder needs the rig and off after it has shut the rig down safely.",
           "sortieren": "Prefixes each item with its aisle number; Cookidoo sorts alphabetically.",
+          "nach_maerkten": "Pick the stores you will visit on the dashboard (\"Markt …\" switches). Each item goes to the cheapest chosen store: store and aisle in front, a heading per store, \"egal wo\" (anywhere) on top. Same price: the first store, the others in brackets. All stores are switched on again on Sunday after the new flyers are processed. Turning this off restores the previous display with prices.",
           "reihenfolge": "Reorder the lines to match your store. Missing aisles go to the end.",
           "ki_aufgabe": "Assigns items unknown to the vocabulary and the rig (\"Badeschaum\") to an aisle once, e.g. Google Gemini (Google Generative AI integration → \"Add AI task\"). Only the item text is sent to the provider. A number changed by hand is remembered for that item.",
           "wunschliste": "To-do list with your wishes (e.g. a local to-do list). Wishes stay on it.",
@@ -61,6 +63,7 @@
           "vorrat": "Pantry (ignored in recipe suggestions)",
           "rig_steckdose": "Rig smart plug (optional)",
           "sortieren": "Sort shopping list by aisle (\"03. Butter\")",
+          "nach_maerkten": "Shop by store (\"203. Rolls\" below \"200 —— EDEKA ——\")",
           "reihenfolge": "Aisle order (one per line)",
           "ki_aufgabe": "AI task for unknown items (optional)"
         },
@@ -73,6 +76,7 @@
           "vorrat": "Ingredients you always have, comma separated, e.g. \"Wasser, Salz, Pfeffer, Öl\".",
           "rig_steckdose": "Smart plug of the GPU rig: switched on when the offer finder needs the rig and off after it has shut the rig down safely.",
           "sortieren": "Prefixes each item with its aisle number; Cookidoo sorts alphabetically.",
+          "nach_maerkten": "Pick the stores you will visit on the dashboard (\"Markt …\" switches). Each item goes to the cheapest chosen store: store and aisle in front, a heading per store, \"egal wo\" (anywhere) on top. Same price: the first store, the others in brackets. All stores are switched on again on Sunday after the new flyers are processed. Turning this off restores the previous display with prices.",
           "reihenfolge": "Reorder the lines to match your store. Missing aisles go to the end.",
           "ki_aufgabe": "Assigns items unknown to the vocabulary and the rig (\"Badeschaum\") to an aisle once, e.g. Google Gemini (Google Generative AI integration → \"Add AI task\"). Only the item text is sent to the provider. A number changed by hand is remembered for that item.",
           "wunschliste": "To-do list with your wishes (e.g. a local to-do list). Wishes stay on it.",

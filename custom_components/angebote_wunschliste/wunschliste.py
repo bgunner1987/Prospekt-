@@ -35,7 +35,7 @@ class Aktion:
 
 def planen(wuensche, ergebnisse, einkauf_offen, gedaechtnis, einst, heute, aktuelle_schluessel,
            normale_schluessel=(), trenner=' / ', zwischen=' · ',
-           max_zeichen=100, app_preis=True, nummern=None, max_gesamt=100):
+           max_zeichen=100, app_preis=True, nummern=None, max_gesamt=100, textbau=None):
     """Liefert (aktionen, neues_gedaechtnis, uebersicht). Keine HA-Aufrufe; die führt der Aufrufer aus.
 
     wuensche:        offene Einträge der Wunschliste
@@ -44,6 +44,7 @@ def planen(wuensche, ergebnisse, einkauf_offen, gedaechtnis, einst, heute, aktue
     gedaechtnis:     bisheriger Inhalt von wuensche.json
     aktuelle_schluessel: Schlüssel aller derzeit gültigen Angebote (abgehakte Angebote werden danach vergessen)
     normale_schluessel:  Suchschlüssel der normalen Einkaufslisten-Einträge (keine Doppelten)
+    textbau:         optional (wunsch_uid, kopf, offene_vorschläge) -> Text (Markt-Modus, 0.13.0)
     """
     praefix = einst.get('praefix', 'W: ')
     anzahl = int(einst.get('max_vorschlaege', 2))
@@ -67,8 +68,11 @@ def planen(wuensche, ergebnisse, einkauf_offen, gedaechtnis, einst, heute, aktue
         doppelt = bool(wunsch_woerter) and any(wunsch_woerter <= set(n.split()) for n in normale_schluessel)
         geschrieben = None
         if offen and not doppelt:
-            text = listeneintrag.text_mit_zusatz((nummern or {}).get(wuid, '') + praefix + wunsch, offen[:anzahl], heute,
-                                                 trenner, zwischen, max_gesamt, app_preis)
+            if textbau is not None:
+                text = textbau(wuid, praefix + wunsch, offen[:anzahl])
+            else:
+                text = listeneintrag.text_mit_zusatz((nummern or {}).get(wuid, '') + praefix + wunsch, offen[:anzahl],
+                                                     heute, trenner, zwischen, max_gesamt, app_preis)
             if item is None:
                 vorhanden = next((u for u, e in einkauf_offen.items() if e['summary'] == text), None)
                 if vorhanden:  # schon da (z. B. uid nach dem Hinzufügen nicht zuzuordnen): übernehmen statt verdoppeln
@@ -102,4 +106,4 @@ def ist_wunsch_eintrag(eintrag, gedaechtnis, praefix):
     """Gehört der Einkaufslisten-Eintrag zur Wunschliste? (dann ergänzt der normale Abgleich ihn nicht)"""
     if any(z.get('uid') == eintrag['uid'] for z in gedaechtnis.values()):
         return True
-    return bool(praefix) and re.sub(r'^\d{2}\. ', '', eintrag['summary']).startswith(praefix.strip())
+    return bool(praefix) and re.sub(r'^\d{2,3}\. ', '', eintrag['summary']).startswith(praefix.strip())

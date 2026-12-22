@@ -56,7 +56,7 @@ async def wuensche(hass, *texte):
         await hass.services.async_call(TODO, "add_item", {"entity_id": "todo.wunschliste", "item": t}, blocking=True)
 
 
-async def einrichten(hass, aioclient_mock, csv=CSV, weitere=None, sortieren=False, ki=None):
+async def einrichten(hass, aioclient_mock, csv=CSV, weitere=None, sortieren=False, ki=None, nach_maerkten=False):
     aioclient_mock.clear_requests()
     aioclient_mock.get(URL, content=csv)
     for adresse, inhalt in (weitere or {}).items():
@@ -65,7 +65,7 @@ async def einrichten(hass, aioclient_mock, csv=CSV, weitere=None, sortieren=Fals
     assert r["type"] is FlowResultType.FORM
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {
         "url": URL, "wunschliste": "todo.wunschliste", "einkaufsliste": "todo.einkaufsliste", "sortieren": sortieren,
-        **({"ki_aufgabe": ki} if ki else {})})
+        "nach_maerkten": nach_maerkten, **({"ki_aufgabe": ki} if ki else {})})
     assert r["type"] is FlowResultType.CREATE_ENTRY, r
     await hass.async_block_till_done()
     return r["result"]
@@ -88,6 +88,21 @@ async def test_wishes_on_offer_go_to_shopping_list_and_stay_on_wish_list(hass, a
     assert len(await eintraege(hass, "todo.wunschliste")) == 5           # Wünsche bleiben auf der Wunschliste
     zustand = hass.states.get("sensor.angebote_wunschliste_wunsche_im_angebot")
     assert zustand is not None and zustand.state == "3"
+
+
+async def test_shopping_by_market_numbers_entries_and_adds_market_headers(hass, aioclient_mock):
+    """0.13.0 „Einkauf nach Märkten“ (Standard): vorn Marktnummer und Abteilung, darüber eine Überschrift je Markt."""
+    await listen(hass)
+    await wuensche(hass, "M&M's", "Schokolade")
+    for t in ("Milch", "Butter"):
+        await hass.services.async_call(TODO, "add_item", {"entity_id": "todo.einkaufsliste", "item": t}, blocking=True)
+    await einrichten(hass, aioclient_mock, nach_maerkten=True)
+    liste = await eintraege(hass, "todo.einkaufsliste")
+    assert "500. Butter › Kerrygold" in liste and "500. W: M&M's › Peanut" in liste
+    assert any(t.startswith("400. W: Schokolade › ") for t in liste)
+    assert "000. Milch" in liste                                           # ohne Angebot: „egal wo“
+    assert {"000 —— EGAL WO ——", "400 —— LIDL ——", "500 —— PENNY ——"} <= set(liste)
+    assert hass.states.get("switch.angebote_wunschliste_markt_penny") is not None
 
 
 async def test_checked_offer_stays_away_and_ended_offer_is_removed(hass, aioclient_mock):
@@ -365,7 +380,7 @@ async def test_old_prefix_is_switched_to_w(hass, aioclient_mock):
     r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {
         "url": URL, "wunschliste": "todo.wunschliste", "einkaufsliste": "todo.einkaufsliste", "praefix": "Wunsch: ",
-        "sortieren": False})
+        "sortieren": False, "nach_maerkten": False})
     await hass.async_block_till_done()
     liste = await eintraege(hass, "todo.einkaufsliste")
     assert "W: M&M's / Peanut Penny 1,99" in liste and not any(t.startswith("Wunsch:") for t in liste)

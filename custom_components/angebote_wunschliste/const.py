@@ -27,3 +27,6 @@ KI_PAUSE_SEKUNDEN = 3600  # Eintrag nach einer gescheiterten KI-Anfrage so lange
 LISTEN_WARTEN_SEKUNDEN = 600  # so lange wartet der Abgleich still, wenn eine To-do-Liste noch nicht geladen ist
 SCHREIB_PAUSE_SEKUNDEN = 900  # nach einem gescheiterten Schreiben: erste Pause, danach doppelt so lang …
 SCHREIB_PAUSE_MAX = 6 * 3600  # … höchstens so lang
+CONF_NACH_MAERKTEN = "nach_maerkten"  # Einkauf nach Märkten (0.13.0): Märkte wählen, Liste nach Markt und Abteilung
+DEFAULT_NACH_MAERKTEN = True
+MARKT_WARTEN_SEKUNDEN = 120  # nach dem letzten Umschalten eines Markts so lange warten, dann die Liste umsortieren

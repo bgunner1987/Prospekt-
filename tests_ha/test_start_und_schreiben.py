@@ -28,7 +28,7 @@ SENSOR = "sensor.angebote_wunschliste_wunsche_im_angebot"
 def eintrag(hass, einkauf="todo.einkaufsliste", **optionen):
     e = MockConfigEntry(domain=DOMAIN, title="Angebote-Wunschliste", unique_id=f"todo.wunschliste->{einkauf}",
                         data={"url": URL, "wunschliste": "todo.wunschliste", "einkaufsliste": einkauf},
-                        options={"sortieren": False, **optionen})
+                        options={"sortieren": False, "nach_maerkten": False, **optionen})
     e.add_to_hass(hass)
     return e
 
@@ -285,7 +285,7 @@ async def test_config_flow_recovers_from_every_error_and_rejects_duplicates(hass
         aioclient_mock.get(URL, **antwort)
         r = await hass.config_entries.flow.async_configure(r["flow_id"], {**werte, **aenderung})
         assert r["type"] is FlowResultType.FORM and r["errors"] == {"base": fehler}
-    r = await hass.config_entries.flow.async_configure(r["flow_id"], {**werte, "sortieren": False})
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {**werte, "sortieren": False, "nach_maerkten": False})
     assert r["type"] is FlowResultType.CREATE_ENTRY
     assert r["result"].unique_id == "todo.wunschliste->todo.einkaufsliste"
     assert r["data"] == {"url": URL, "wunschliste": "todo.wunschliste", "einkaufsliste": "todo.einkaufsliste"}

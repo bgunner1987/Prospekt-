@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from homeassistant.components.sensor import SensorEntity
 
+from . import logik
 from .const import CONF_REZEPTLISTEN, CONF_RIG_STECKDOSE
 from .entity import WunschEntity
 
@@ -17,7 +18,50 @@ async def async_setup_entry(hass, entry, async_add_entities):
         neu.append(Rezeptvorschlaege(koordinator))
     if einst.get(CONF_RIG_STECKDOSE):
         neu.append(RigStrom(koordinator))
+    if koordinator.nach_maerkten:
+        neu.append(EinkaufNachMaerkten(koordinator))
     async_add_entities(neu)
+
+
+class EinkaufNachMaerkten(WunschEntity, SensorEntity):
+    """Gewählte Märkte (0.13.0). Zustand: die Märkte, nach denen die Liste gerade sortiert ist („Aldi, Edeka, Rewe“),
+    „alle Märkte“ oder „keiner“. Attribute: gewählt (Schalter), wartet_bis (Umsortieren nach dem letzten Umschalten),
+    woche, zurueckgesetzt (neue Prospekte: alle Märkte wieder an)."""
+    _attr_name = "Einkauf nach Märkten"
+    _attr_icon = "mdi:store-marker-outline"
+
+    def __init__(self, koordinator):
+        super().__init__(koordinator, "einkauf_nach_maerkten")
+
+    @property
+    def available(self):
+        return True
+
+    @staticmethod
+    def _text(namen, gesamt):
+        if not namen:
+            return "keiner"
+        return "alle Märkte" if len(namen) == gesamt else ", ".join(namen)
+
+    @property
+    def native_value(self):
+        k = self.coordinator
+        return self._text(k.markt_namen(k.maerkte["angewandt"]), len(logik.MAERKTE))
+
+    @property
+    def extra_state_attributes(self):
+        k = self.coordinator
+        gewaehlt = k.markt_namen(k.maerkte["aus"])
+        woche = k.maerkte.get("woche")
+        return {
+            "gewaehlt": gewaehlt,
+            "gewaehlt_text": self._text(gewaehlt, len(logik.MAERKTE)),
+            "aus": [logik.MARKT_NAME[m] for m in k.maerkte["aus"]],
+            "wartet_bis": k.markt_wartet_bis.isoformat(timespec="seconds") if k.markt_wartet_bis else None,
+            "woche": f"{woche[0]}-KW{woche[1]:02d}" if woche else None,
+            "zurueckgesetzt": k.maerkte.get("zurueckgesetzt"),
+            "nummern": {name: nr for _, name, nr in logik.MAERKTE},
+        }
 
 
 class WuenscheImAngebot(WunschEntity, SensorEntity):

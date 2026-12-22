@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from .const import DOMAIN
 
-PLATFORMS = ["sensor", "select", "button"]  # select/button nur mit Rezeptvorschlägen
+PLATFORMS = ["sensor", "select", "button", "switch"]  # select/button nur mit Rezeptvorschlägen, switch: Märkte
 
 try:  # nur über die Oberfläche einzurichten; ohne Home Assistant (reine Logiktests) entfällt das
     from homeassistant.helpers import config_validation as cv
@@ -38,7 +38,9 @@ async def async_setup_entry(hass, entry):
 
     koordinator = WunschKoordinator(hass, entry)
     await koordinator.tabelle_pruefen()  # nicht erreichbar oder unlesbar: ConfigEntryNotReady, später erneut
+    await koordinator.maerkte_laden()  # Einkauf nach Märkten: gewählte Märkte (0.13.0)
     entry.runtime_data = koordinator
+    entry.async_on_unload(koordinator.markt_abbrechen)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_neu_laden))
     einst = {**entry.data, **entry.options}
@@ -95,5 +97,5 @@ async def async_remove_entry(hass, entry):
     """Eintrag gelöscht: gespeicherte Daten (Gedächtnis, Abteilungen, Rezepte, Steckdose, Ersatzfassungen) mit löschen."""
     from homeassistant.helpers.storage import Store
 
-    for teil in ("", ".einkauf", ".zutaten", ".rezepte", ".rig", ".abteilungen", ".texte"):
+    for teil in ("", ".einkauf", ".zutaten", ".rezepte", ".rig", ".abteilungen", ".texte", ".maerkte"):
         await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}{teil}").async_remove()
