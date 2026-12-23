@@ -564,3 +564,78 @@ class Gemeldet2212(unittest.TestCase):
         self.assertIn('MILKA Weihnachtsmann Alpenmilch', self.treffer('Schokolade', raw))
         self.assertIn('MILKA Kekse/Küchlein', self.treffer('Kekse', raw))
         self.assertIn('Kräutertopf, aus Deutschland, versch. Sorten, z. B. Basilikum', self.treffer('Basilikum', raw))
+
+
+class RechnenImEigenenProzess(unittest.TestCase):
+    """23.12. (0.13.2): Home Assistant hing bei jedem Abgleich bis zu einer Minute. Abgleich und Rezeptvorschläge rechnen
+    jetzt in einem eigenen Prozess (rechenkern.py); das Ergebnis muss dasselbe sein wie im Prozess gerechnet."""
+
+    RAW = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls.RAW = tabelle(('ALDI_NORD', 'MILBONA Haltbare Vollmilch', '0,99', 'bestaetigt'),
+                          ('REWE', 'Meggle Butter', '1,79', 'bestaetigt'),
+                          ('EDEKA', 'Kerrygold Original Irische Butter', '2,22', 'bestaetigt'),
+                          ('PENNY', 'Speisekartoffeln, 2,5 kg', '2,49', 'unsicher'))
+
+    def auftrag(self, art):
+        if art == 'rechnen':
+            einkauf = [{'uid': 'a', 'summary': 'Butter', 'status': 'needs_action'},
+                       {'uid': 'b', 'summary': 'Kartoffeln', 'status': 'needs_action'}]
+            return {'raw': self.RAW, 'wuensche': [{'uid': 'w1', 'summary': 'Milch'}], 'einkauf': einkauf,
+                    'gedaechtnis': {}, 'gedaechtnis_einkauf': {}, 'einst': {'praefix': 'W: '}, 'heute': HEUTE,
+                    'einkauf_alle': einkauf, 'zuordnungen': {}, 'maerkte_aus': [], 'woche_vorher': None, 'ersatz': {}}
+        rezepte = [{'id': 'r1', 'name': 'Kartoffelpüree', 'portionen': 4,
+                    'zutaten': [{'name': 'Kartoffeln', 'menge': '1 kg'}, {'name': 'Butter', 'menge': '50 g'},
+                                {'name': 'Milch', 'menge': '200 ml'}, {'name': 'Salz', 'menge': '1 Prise'}]}]
+        return {'liste': rezepte, 'raw': self.RAW, 'heute': HEUTE, 'vorrat': None, 'preise': {}}
+
+    def im_eigenen_prozess(self, art):
+        import os
+        import pickle
+        import subprocess
+        pfad = Path(__file__).resolve().parents[1] / 'custom_components' / 'angebote_wunschliste' / 'rechenkern.py'
+        umgebung = {k: v for k, v in os.environ.items() if not k.startswith('PYTHON')}
+        umgebung['PYTHONHASHSEED'] = '0'
+        r = subprocess.run([sys.executable, '-P', '-s', str(pfad), 'custom_components.angebote_wunschliste'],
+                           input=pickle.dumps({'art': art, 'args': self.auftrag(art), 'verlauf': None}),
+                           capture_output=True, env=umgebung, cwd='/', timeout=300)
+        self.assertEqual(r.returncode, 0, r.stderr.decode())
+        antwort = pickle.loads(r.stdout)
+        self.assertTrue(antwort['ok'], antwort.get('spur'))
+        return pickle.loads(antwort['ergebnis'])
+
+    def test_abgleich_gleich(self):
+        from custom_components.angebote_wunschliste import rechenkern
+        hier = rechenkern.rechnen(**self.auftrag('rechnen'))
+        dort = self.im_eigenen_prozess('rechnen')
+        self.assertEqual(hier[:2], dort[:2])
+        self.assertEqual([(a.art, a.text, a.alt, a.uid) for a in hier[2]], [(a.art, a.text, a.alt, a.uid) for a in dort[2]])
+        self.assertEqual(hier[3:-1], dort[3:-1])
+        self.assertTrue(any(a.art == 'hinzufuegen' and 'Milch' in a.text for a in dort[2]))
+
+    def test_rezepte_gleich(self):
+        from custom_components.angebote_wunschliste import rechenkern
+        hier = rechenkern.rezepte_bewerten(**self.auftrag('rezepte'))
+        self.assertEqual(hier, self.im_eigenen_prozess('rezepte'))
+        self.assertEqual(hier[0]['name'], 'Kartoffelpüree')
+
+    def test_tabelle_unlesbar_meldet_wertfehler(self):
+        import os
+        import pickle
+        import subprocess
+        pfad = Path(__file__).resolve().parents[1] / 'custom_components' / 'angebote_wunschliste' / 'rechenkern.py'
+        args = dict(self.auftrag('rechnen'), raw=b'<html>keine Tabelle</html>')
+        r = subprocess.run([sys.executable, '-P', '-s', str(pfad), 'custom_components.angebote_wunschliste'],
+                           input=pickle.dumps({'art': 'rechnen', 'args': args, 'verlauf': None}), capture_output=True,
+                           env={k: v for k, v in os.environ.items() if not k.startswith('PYTHON')}, timeout=300)
+        antwort = pickle.loads(r.stdout)
+        self.assertFalse(antwort['ok'])
+        self.assertTrue(antwort['wertfehler'])
+
+    def test_textaufbereitung_zwischengespeichert_gleich(self):
+        from custom_components.angebote_wunschliste import abgleich
+        for t in ("M&M'S Peanut", 'Süßrahmbutter', 'Crème fraîche', '', None, 'Lay’s Chips'):
+            self.assertEqual(abgleich.norm(t), abgleich._norm_roh(t))
+            self.assertEqual(abgleich.flach(t), abgleich._NICHT_ALNUM.sub('', abgleich._norm_roh(t)))

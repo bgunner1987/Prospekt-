@@ -61,17 +61,37 @@ UNTERSCHEIDER = {'gemischt', 'gemischtes', 'rind', 'rinder', 'schwein', 'schwein
                  'zero', 'natur', 'still', 'medium', 'spritzig', 'gemahlen', 'ganze', 'bohne', 'tk'}
 
 
-def norm(text):
-    """Kleinschreibung, ß->ss, ä->ae …, Akzente weg."""
+_APOSTROPH = re.compile(r"[’'`´]")
+_NICHT_ALNUM = re.compile(r'[^a-z0-9]')
+
+
+def _norm_roh(text):
     t = (text or '').casefold().replace('ß', 'ss').replace('ä', 'ae').replace('ö', 'oe').replace('ü', 'ue')
-    t = re.sub(r"[’'`´]", '', t)  # M&M's -> m&ms, Lay's -> lays
+    t = _APOSTROPH.sub('', t)  # M&M's -> m&ms, Lay's -> lays
     t = unicodedata.normalize('NFKD', t)
     return ''.join(c for c in t if not unicodedata.combining(c))
 
 
+# 0.13.2: Dieselben Angebots- und Zutatentexte werden beim Abgleich hunderttausendfach aufbereitet; zwischengespeichert
+# ist der Abgleich rund dreimal so schnell (gleiches Ergebnis).
+_norm_merk = functools.lru_cache(maxsize=65536)(_norm_roh)
+_flach_merk = functools.lru_cache(maxsize=65536)(lambda text: _NICHT_ALNUM.sub('', _norm_merk(text)))
+
+
+def norm(text):
+    """Kleinschreibung, ß->ss, ä->ae …, Akzente weg."""
+    try:
+        return _norm_merk(text)
+    except TypeError:  # nicht hashbar (kommt nicht vor, aber sicher ist sicher)
+        return _norm_roh(text)
+
+
 def flach(text):
     """Nur Buchstaben und Ziffern (für Wortgruppen und Ausschlussmuster mit Leerzeichen/Bindestrich)."""
-    return re.sub(r'[^a-z0-9]', '', norm(text))
+    try:
+        return _flach_merk(text)
+    except TypeError:
+        return _NICHT_ALNUM.sub('', _norm_roh(text))
 
 
 _WORT = re.compile(r'[a-z0-9]+(?:[-&+][a-z0-9]+)*')

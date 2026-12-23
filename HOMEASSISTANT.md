@@ -281,6 +281,16 @@ Ohne geladene Cookidoo-Integration oder mit leerer ID meldet die Aktion einen Ei
   (Warnung), Wiederholungen nur als Debug, der Erfolg danach als Info. Im Sensor steht `fehler` mit „pausiert bis …“.
 * **Scheitert das Entfernen** eines eigenen Eintrags, bleibt er als eigener gemerkt und wird beim nächsten Abgleich
   erneut entfernt (bis 0.11 blieb er dann für immer stehen).
+* **Rechnet neben Home Assistant** (ab 0.13.2): Abgleich und Rezeptvorschläge rechnen in einem eigenen, kurzen
+  Python-Prozess (`rechenkern.py`) mit niedriger Priorität, nicht mehr im Prozess von Home Assistant. Gemessen am
+  23.12.: Bis 0.13.1 hing Home Assistant bei jedem Abgleich (alle 15 Minuten) 30 bis 45 Sekunden, weil die
+  Rezeptvorschläge rund 250 Rezepte gegen alle Angebote prüfen und Python in dieser Zeit den Rest von Home Assistant
+  kaum rechnen ließ (Automationen verspätet, Ping-Sensoren mit Ausfällen). Sind Angebotstabelle, Listen, Rezepte und
+  Einstellungen dieselben wie beim letzten Abgleich, gilt das gespeicherte Ergebnis, ohne neu zu rechnen. Die
+  Textaufbereitung ist zwischengespeichert (Rezeptvorschläge mit der Tabelle vom 22.12.: 6–7 statt 24 Sekunden). Die
+  Angebotsdatenbank des Pi liegt dafür samt Suchergebnissen im temporären Ordner von Home Assistant
+  (`/tmp/angebote_wunschliste_<id>`). Startet der eigene Prozess nicht, rechnet die Integration eine Stunde lang wie
+  bisher und schreibt eine Warnung ins Protokoll. Das Ergebnis ist in beiden Fällen dasselbe.
 
 ## Entfernen
 

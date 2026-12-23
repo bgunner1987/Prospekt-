@@ -11,11 +11,20 @@ Anmelden), wartet der Abgleich still bis zu LISTEN_WARTEN_SEKUNDEN; erscheint di
 
 Schreiben: Lehnt die Liste einen Text ab (Cookidoo: HTTP 4xx), wird einmal eine einfache Fassung geschrieben und für
 diesen Text gemerkt (.storage/…texte). Andere Fehler pausieren diesen Eintrag (15 Minuten, dann länger), statt ihn
-bei jedem Abgleich erneut zu versuchen; der Grund steht einmal im Protokoll."""
+bei jedem Abgleich erneut zu versuchen; der Grund steht einmal im Protokoll.
+
+Rechnen (0.13.2): Abgleich und Rezeptvorschläge rechnen in einem eigenen, kurzen Python-Prozess (rechenkern.py),
+nicht mehr im Prozess von Home Assistant – vorher hing Home Assistant bei jedem Abgleich bis zu einer Minute. Sind
+die Eingaben dieselben wie beim letzten Mal, gilt das gespeicherte Ergebnis, ohne neu zu rechnen."""
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
+import os
+import pickle
+import sys
+import tempfile
 import time
 from datetime import timedelta
 
@@ -28,8 +37,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from . import abgleich, angebotsdatei, cookidoo_quelle, logik, rezepte, rigsteuerung
-from .wunschliste import Aktion
+from . import abgleich, angebotsdatei, cookidoo_quelle, logik, rechenkern, rezepte, rigsteuerung
 from .const import (CONF_ERGAENZEN, CONF_INTERVAL, CONF_MAX, CONF_PREFIX, CONF_SHOPPING, CONF_URL, CONF_WISHLIST,
                     ALTER_PREFIX, CONF_KI, CONF_REIHENFOLGE, CONF_REZEPTLISTEN, CONF_SORTIEREN, DEFAULT_SORTIEREN, CONF_RIG_STECKDOSE, CONF_VORRAT, CONF_ZUTATEN, DEFAULT_ERGAENZEN, DEFAULT_VORRAT, DEFAULT_INTERVAL, DEFAULT_MAX, DEFAULT_PREFIX, DOMAIN, KI_PAUSE_SEKUNDEN,
                     LISTEN_WARTEN_SEKUNDEN, SCHREIB_PAUSE_MAX, SCHREIB_PAUSE_SEKUNDEN, CONF_NACH_MAERKTEN, DEFAULT_NACH_MAERKTEN, MARKT_WARTEN_SEKUNDEN)
@@ -40,6 +48,15 @@ REIHENFOLGE = ["entfernen", "kopie_entfernen", "kopf_entfernen", "aendern", "erg
 SCHREIBEN = ("aendern", "ergaenzen", "hinzufuegen", "zutat_hoch", "kopf_aendern", "kopf_hinzufuegen")  # schreiben Text
 UMBENENNEN = ("aendern", "ergaenzen", "kopf_aendern")  # schreiben über update_item (rename), die übrigen über add_item
 ERSATZ_MERKEN = 300  # so viele abgelehnte Texte samt Ersatzfassung bleiben gespeichert
+RECHENKERN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rechenkern.py")
+RECHEN_ZEIT_MAX = 900  # Sekunden; länger rechnet der eigene Prozess nie (sonst abbrechen und im Notfallweg rechnen)
+NOTFALL_SEKUNDEN = 3600  # nach einem Fehler des eigenen Prozesses so lange im Prozess von Home Assistant rechnen
+
+
+def _einpacken(job):
+    """Auftrag als Pickle und sein Fingerabdruck (gleiche Eingaben -> gleiches Ergebnis)."""
+    blob = pickle.dumps(job, protocol=pickle.HIGHEST_PROTOCOL)
+    return blob, hashlib.sha256(blob).hexdigest()
 
 
 async def csv_holen(hass, url, zeit=30):
@@ -68,8 +85,15 @@ class WunschKoordinator(DataUpdateCoordinator):
         self._rezept_aufgabe = None  # Laden der Rezepte im Hintergrund (Merkliste: einige hundert Rezepte)
         self._rezept_fehler = None
         self._preise = {}  # preisliste.csv vom Pi (Richtpreise für Gesamtkosten); bleibt bei Abruffehlern
-        self._verlauf = None  # frühere Angebote (angebote.csv vom Pi) für „*“ vor Bestpreisen
+        # frühere Angebote (angebote.csv vom Pi) für „*“ vor Bestpreisen: liegt als Datei im Zwischenordner, der
+        # Rechenprozess liest sie von dort (0.13.2); _verlauf_lokal nur für den Notfallweg im eigenen Prozess
         self._verlauf_zeit = 0
+        self._verlauf_info = None
+        self._verlauf_lokal_obj = None
+        self._verlauf_lokal_sha = None
+        self._ordner = os.path.join(tempfile.gettempdir(), f"{DOMAIN}_{entry.entry_id}")
+        self._merk = {}  # Art der Rechnung -> (Fingerabdruck der Eingaben, Ergebnis als Pickle)
+        self._notfall_bis = 0  # bis dahin im Prozess von Home Assistant rechnen (eigener Prozess ging nicht)
         self.store_rig = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.rig")  # Steckdose von uns eingeschaltet?
         self.rig = {}  # letzter Stand für den Sensor „Rig“
         self.store_abteilungen = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.abteilungen")  # von Hand / per KI
@@ -174,45 +198,94 @@ class WunschKoordinator(DataUpdateCoordinator):
     async def _rufen(self, dienst, liste, daten):
         await self.hass.services.async_call("todo", dienst, {"entity_id": liste, **daten}, blocking=True)
 
-    def _rechnen(self, raw, wuensche, einkauf, gedaechtnis, gedaechtnis_einkauf, einst, heute, zutaten=None,
-                 einkauf_alle=None, gedaechtnis_zutaten=None, zuordnungen=None, maerkte_aus=None, woche_vorher=None,
-                 ersatz=None):
+    # ------------------------------------------------------------ Rechnen im eigenen Prozess (0.13.2)
+
+    def _verlauf_ablegen(self, roh):
+        """angebote.csv vom Pi im Zwischenordner ablegen (läuft im Executor); ältere Stände löschen."""
+        sha = hashlib.sha256(roh).hexdigest()
+        os.makedirs(self._ordner, exist_ok=True)
+        datei = os.path.join(self._ordner, f"angebote_{sha[:20]}.csv")
+        if not os.path.exists(datei):
+            tmp = f"{datei}.tmp"
+            with open(tmp, "wb") as f:
+                f.write(roh)
+            os.replace(tmp, datei)
+        for name in os.listdir(self._ordner):
+            if name.startswith("angebote_") and name.endswith(".csv") and os.path.join(self._ordner, name) != datei:
+                os.remove(os.path.join(self._ordner, name))
+        return {"datei": datei, "sha": sha, "ordner": self._ordner}
+
+    def _lokal_rechnen(self, art, args):
+        """Notfallweg (läuft im Executor): rechnen wie bis 0.13.1 im Prozess von Home Assistant."""
+        info = self._verlauf_info
+        if info and self._verlauf_lokal_sha != info["sha"]:
+            try:
+                self._verlauf_lokal_obj, _ = rechenkern.verlauf_laden(info)
+            except Exception as exc:  # noqa: BLE001 – ohne Verlauf fehlen nur die Sterne
+                _LOGGER.debug("Angebotsdatenbank nicht lesbar: %s", exc)
+                self._verlauf_lokal_obj = None
+            self._verlauf_lokal_sha = info["sha"]
         if self._wb is None:
             self._wb = abgleich.Woerterbuch.laden()
-        alle, aktuell = logik.angebote_lesen(raw, heute)
-        # Einkauf nach Märkten: neue Angebotswoche (sonntags die Prospekte ausgewertet) -> wieder alle Märkte
-        woche = logik.angebotswoche(alle)
-        neue_woche = bool(woche and woche_vorher and list(woche) > list(woche_vorher))  # nur vorwärts (nicht bei Rückgriff auf eine alte Tabelle)
-        maerkte = None
-        if maerkte_aus is not None:
-            maerkte = logik.ALLE_MAERKTE if neue_woche else logik.ALLE_MAERKTE - set(maerkte_aus)
-        regeln = {"praefix": einst.get(CONF_PREFIX, DEFAULT_PREFIX), "max_vorschlaege": int(einst.get(CONF_MAX, DEFAULT_MAX))}
-        offen = {e["uid"]: e for e in einkauf}
-        verlauf = self._verlauf
-        reihenfolge = (logik.Sortierung(logik.reihenfolge_lesen(einst.get(CONF_REIHENFOLGE) or logik.REIHENFOLGE_STANDARD),
-                                        zuordnungen) if einst.get(CONF_SORTIEREN, DEFAULT_SORTIEREN) else None)
-        e_aktionen, e_neu, e_uebersicht, originale = logik.einkauf_planen(
-            offen, alle, aktuell, gedaechtnis_einkauf, gedaechtnis, regeln, heute, self._wb, verlauf, reihenfolge, maerkte)
-        if not einst.get(CONF_ERGAENZEN, DEFAULT_ERGAENZEN):
-            # ausgeschaltet: nur eigene, unveränderte Ergänzungen zurücknehmen („Butter / Kerrygold …“ -> „Butter“)
-            e_aktionen = [Aktion("ergaenzen", "", text=z["original"], alt=offen[u]["summary"], uid=u)
-                          for u, z in gedaechtnis_einkauf.items()
-                          if u in offen and offen[u]["summary"] == z.get("geschrieben") and z.get("original")]
-            e_neu, e_uebersicht = {}, []
-        z_aktionen, z_neu, z_uebersicht = [], dict(gedaechtnis_zutaten or {}), []
-        if zutaten is not None and einst.get(CONF_ERGAENZEN, DEFAULT_ERGAENZEN):
-            z_aktionen, z_neu, z_uebersicht = logik.zutaten_planen(
-                zutaten, {e["uid"]: e for e in einkauf_alle or einkauf}, originale, gedaechtnis_zutaten or {}, alle, aktuell,
-                regeln, heute, self._wb, verlauf, reihenfolge, maerkte)
-        aktionen, neu, uebersicht = logik.planen(wuensche, offen, alle, aktuell, gedaechtnis, regeln, heute, self._wb, originale,
-                                                 verlauf, reihenfolge, maerkte)
-        alle_aktionen = aktionen + e_aktionen + z_aktionen
-        # Überschriften je Markt („200 —— EDEKA ——“); ohne Markt-Modus werden vorhandene entfernt
-        k_aktionen = logik.koepfe_planen(einkauf_alle or einkauf, logik.endtexte(offen, alle_aktionen), maerkte is not None,
-                                         ersatz)
-        self._aktuell = aktuell
-        return (len(alle), len(aktuell), alle_aktionen + k_aktionen, neu, uebersicht, e_neu, e_uebersicht, z_neu,
-                z_uebersicht, (woche, neue_woche), reihenfolge)
+        verlauf = self._verlauf_lokal_obj if info else None
+        return rechenkern.ARTEN[art](**args, verlauf=verlauf, wb=self._wb)
+
+    async def _prozess(self, blob):
+        """rechenkern.py als eigenen Prozess starten; liefert dessen Antwort (Pickle)."""
+        # -P: Ordner der Integration nicht in den Suchpfad (select.py hieße sonst wie das Python-Modul select)
+        # -s: keine Pakete aus dem Benutzerordner. PYTHONHASHSEED fest: gleichwertige Angebote werden in jedem
+        # Rechenprozess gleich gewählt (sonst wechselte z. B. „Milch“ bei jedem Rechnen zwischen zwei Marken).
+        umgebung = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
+        umgebung["PYTHONHASHSEED"] = "0"
+        proc = await asyncio.create_subprocess_exec(
+            sys.executable, "-P", "-s", RECHENKERN, __package__ or DOMAIN, stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, env=umgebung)
+        try:
+            async with asyncio.timeout(RECHEN_ZEIT_MAX):
+                aus, fehler = await proc.communicate(blob)
+        except TimeoutError:
+            proc.kill()
+            await proc.wait()
+            raise RuntimeError(f"Rechenprozess nach {RECHEN_ZEIT_MAX} Sekunden abgebrochen") from None
+        except asyncio.CancelledError:  # Home Assistant fährt herunter oder lädt neu: Prozess nicht weiterlaufen lassen
+            if proc.returncode is None:
+                proc.kill()
+            raise
+        if proc.returncode != 0 or not aus:
+            raise RuntimeError(f"Rechenprozess endete mit {proc.returncode}: "
+                               f"{fehler.decode('utf-8', 'replace').strip()[-300:]}")
+        return aus
+
+    async def _rechnen_lassen(self, art, args):
+        """Rechnung „rechnen“ (Abgleich) oder „rezepte“: im eigenen Prozess, bei gleichen Eingaben gar nicht."""
+        job = {"art": art, "args": args, "verlauf": self._verlauf_info}
+        blob, fingerabdruck = await self.hass.async_add_executor_job(_einpacken, job)
+        merk = self._merk.get(art)
+        if merk and merk[0] == fingerabdruck:
+            return await self.hass.async_add_executor_job(pickle.loads, merk[1])
+        ergebnis_pickle = None
+        if time.time() >= self._notfall_bis:
+            try:
+                antwort = await self.hass.async_add_executor_job(pickle.loads, await self._prozess(blob))
+            except Exception as exc:  # noqa: BLE001 – Prozess ging nicht: eine Weile im eigenen Prozess rechnen
+                self._notfall_bis = time.time() + NOTFALL_SEKUNDEN
+                _LOGGER.warning("Eigener Rechenprozess nicht möglich (%s); rechne eine Stunde lang wie bisher in "
+                                "Home Assistant", exc)
+            else:
+                if antwort.get("ok"):
+                    ergebnis_pickle = antwort["ergebnis"]
+                    _LOGGER.debug("%s im eigenen Prozess: %.1f s", art, antwort.get("dauer", 0))
+                    if antwort.get("verlauf_fehler"):
+                        _LOGGER.debug("Angebotsdatenbank nicht lesbar: %s", antwort["verlauf_fehler"])
+                elif antwort.get("wertfehler"):  # Tabelle unlesbar: wie bisher als Fehler melden
+                    raise ValueError(antwort.get("fehler"))
+                else:  # unerwarteter Fehler: im Notfallweg noch einmal (dort zeigt er sich, wie bisher, im Protokoll)
+                    _LOGGER.warning("Rechenprozess meldet %s: %s", antwort.get("art"), antwort.get("spur") or antwort.get("fehler"))
+        if ergebnis_pickle is None:
+            ergebnis = await self.hass.async_add_executor_job(self._lokal_rechnen, art, args)
+            ergebnis_pickle = await self.hass.async_add_executor_job(pickle.dumps, ergebnis, pickle.HIGHEST_PROTOCOL)
+        self._merk[art] = (fingerabdruck, ergebnis_pickle)
+        return await self.hass.async_add_executor_job(pickle.loads, ergebnis_pickle)
 
     async def _ki_einordnen(self, ki, sortierung):
         """Unbekannte Einträge (sonst „Sonstiges“) von der KI-Aufgabe einer Abteilung zuordnen lassen.
@@ -285,8 +358,7 @@ class WunschKoordinator(DataUpdateCoordinator):
         if time.time() - self._verlauf_zeit > 6 * 3600:  # Angebotsdatenbank des Pi höchstens alle 6 Stunden holen
             try:
                 roh = await csv_holen(self.hass, einst[CONF_URL].rsplit("/", 1)[0] + "/angebote.csv")
-                alte = await self.hass.async_add_executor_job(angebotsdatei.aus_bytes, roh, "angebote.csv")
-                self._verlauf = logik.Verlauf(alte)
+                self._verlauf_info = await self.hass.async_add_executor_job(self._verlauf_ablegen, roh)
                 self._verlauf_zeit = time.time()
             except Exception as exc:  # noqa: BLE001 – ohne Verlauf fehlen nur die Sternchen; in 30 Minuten noch einmal
                 _LOGGER.debug("Angebotsdatenbank nicht abrufbar: %s", exc)
@@ -300,18 +372,21 @@ class WunschKoordinator(DataUpdateCoordinator):
             self._ersatz = dict((await self.store_texte.async_load() or {}).get("ersatz") or {})
         markt_args = (list(self.maerkte["angewandt"]) if self.nach_maerkten else None, self.maerkte.get("woche"),
                       dict(self._ersatz))
+        def auftrag(zuordnungen_jetzt):
+            return {"raw": raw, "wuensche": wuensche, "einkauf": einkauf, "gedaechtnis": gedaechtnis,
+                    "gedaechtnis_einkauf": gedaechtnis_einkauf, "einst": einst, "heute": heute, "zutaten": zutaten,
+                    "einkauf_alle": einkauf_alle, "gedaechtnis_zutaten": gedaechtnis_zutaten,
+                    "zuordnungen": zuordnungen_jetzt, "maerkte_aus": markt_args[0], "woche_vorher": markt_args[1],
+                    "ersatz": markt_args[2]}
+
         try:
-            ergebnis = await self.hass.async_add_executor_job(
-                self._rechnen, raw, wuensche, einkauf, gedaechtnis, gedaechtnis_einkauf, einst, heute, zutaten,
-                einkauf_alle, gedaechtnis_zutaten, zuordnungen, *markt_args)
+            ergebnis = await self._rechnen_lassen("rechnen", auftrag(zuordnungen))
             sortierung = ergebnis[-1]
             ki_neu = {}
             if sortierung and sortierung.offen and einst.get(CONF_KI):
                 ki_neu = await self._ki_einordnen(einst[CONF_KI], sortierung)
             if ki_neu:  # gleich mit den neuen Abteilungen rechnen: „Badeschaum“ wird direkt zu „11. Badeschaum“
-                ergebnis = await self.hass.async_add_executor_job(
-                    self._rechnen, raw, wuensche, einkauf, gedaechtnis, gedaechtnis_einkauf, einst, heute, zutaten,
-                    einkauf_alle, gedaechtnis_zutaten, {**sortierung.zuordnungen, **ki_neu}, *markt_args)
+                ergebnis = await self._rechnen_lassen("rechnen", auftrag({**sortierung.zuordnungen, **ki_neu}))
                 sortierung = ergebnis[-1]
         except ValueError as exc:  # Tabelle unlesbar (z. B. falsche Adresse liefert HTML)
             raise UpdateFailed(f"Angebotstabelle unlesbar: {exc}") from exc
@@ -345,7 +420,7 @@ class WunschKoordinator(DataUpdateCoordinator):
         await self.store.async_save(neu)
         await self.store_einkauf.async_save(e_neu)
         await self.store_zutaten.async_save(z_neu)
-        rezept_daten = await self._rezeptvorschlaege(einst, heute)
+        rezept_daten = await self._rezeptvorschlaege(einst, heute, raw)
         zuordnungen = sortierung.zuordnungen if sortierung else zuordnungen
         abteilungen = {"von_hand": sum(1 for z in zuordnungen.values() if z.get("quelle") == "hand"),
                        "per_ki": sum(1 for z in zuordnungen.values() if z.get("quelle") == "ki"),
@@ -456,7 +531,7 @@ class WunschKoordinator(DataUpdateCoordinator):
             self._ersatz[a.text] = einfach
             return einfach
 
-    async def _rezeptvorschlaege(self, einst, heute):
+    async def _rezeptvorschlaege(self, einst, heute, raw):
         """Rezepte der gewählten Cookidoo-Listen nach den Angeboten bewerten (Zusatz: Fehler halten nichts auf).
         Die Rezepte selbst lädt eine Hintergrundaufgabe (beim ersten Mal einige Minuten); bis dahin und bei Fehlern
         gelten die gespeicherten."""
@@ -476,9 +551,8 @@ class WunschKoordinator(DataUpdateCoordinator):
         liste = cookidoo_quelle.aus_zwischenspeicher(zwischenspeicher)
         vorrat = rezepte.vorrat_lesen(einst.get(CONF_VORRAT, DEFAULT_VORRAT))
         preise = self._preise  # im Abgleich eben geholt
-        vorschlaege = await self.hass.async_add_executor_job(
-            lambda: rezepte.bewerten(liste, self._aktuell, heute, self._wb, vorrat=vorrat, preise=preise,
-                                     verlauf=self._verlauf))
+        vorschlaege = await self._rechnen_lassen(
+            "rezepte", {"liste": liste, "raw": raw, "heute": heute, "vorrat": vorrat, "preise": preise})
         return {"rezepte": vorschlaege, "rezepte_gesamt": len(liste), "rezepte_fehler": self._rezept_fehler,
                 "rezepte_laden": laedt}
 
