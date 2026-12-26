@@ -1,5 +1,4 @@
 """Gemeinsame Basis der Entitäten: ein Dienst-Gerät „Angebote-Wunschliste“ je Eintrag, Namen am Gerät."""
-from __future__ import annotations
 
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -17,5 +16,9 @@ class WunschEntity(CoordinatorEntity[WunschKoordinator]):
         super().__init__(koordinator)
         entry = koordinator.config_entry
         self._attr_unique_id = f"{entry.entry_id}_{schluessel}"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)}, name=entry.title,
-                                            manufacturer="Angebotsfinder", entry_type=DeviceEntryType.SERVICE)
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=entry.title,
+            manufacturer="Angebotsfinder",
+            entry_type=DeviceEntryType.SERVICE,
+        )

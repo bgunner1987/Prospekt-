@@ -1,8 +1,8 @@
 """Schalter „Markt Aldi“ … „Markt Andere Märkte“ (0.13.0): Märkte, die man diese Woche anfahren will.
 
 Die Einkaufsliste wird 2 Minuten nach dem letzten Umschalten neu sortiert (so kann man in Ruhe mehrere Märkte wählen).
-Sind die neuen Prospekte ausgewertet (sonntags), sind wieder alle Märkte an."""
-from __future__ import annotations
+Sind die neuen Prospekte ausgewertet (sonntags), sind wieder alle Märkte an.
+"""
 
 from homeassistant.components.switch import SwitchEntity
 
@@ -11,16 +11,25 @@ from .entity import WunschEntity
 
 PARALLEL_UPDATES = 0
 
-SYMBOLE = {"aldi": "mdi:alpha-a-box", "edeka": "mdi:alpha-e-box", "rewe": "mdi:alpha-r-box", "lidl": "mdi:alpha-l-box",
-           "penny": "mdi:alpha-p-box", "netto": "mdi:alpha-n-box", "kaufland": "mdi:alpha-k-box",
-           "andere": "mdi:store-outline"}
+SYMBOLE = {
+    "aldi": "mdi:alpha-a-box",
+    "edeka": "mdi:alpha-e-box",
+    "rewe": "mdi:alpha-r-box",
+    "lidl": "mdi:alpha-l-box",
+    "penny": "mdi:alpha-p-box",
+    "netto": "mdi:alpha-n-box",
+    "kaufland": "mdi:alpha-k-box",
+    "andere": "mdi:store-outline",
+}
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     koordinator = entry.runtime_data
     if not koordinator.nach_maerkten:
         return
-    async_add_entities(MarktSchalter(koordinator, k, name, nr) for k, name, nr in logik.MAERKTE)
+    async_add_entities(
+        MarktSchalter(koordinator, k, name, nr) for k, name, nr in logik.MAERKTE
+    )
 
 
 class MarktSchalter(WunschEntity, SwitchEntity):

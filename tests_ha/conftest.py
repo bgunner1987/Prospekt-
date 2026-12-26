@@ -1,6 +1,6 @@
-"""Tests der Home-Assistant-Integration mit echtem Home Assistant (pytest-homeassistant-custom-component).
+"""Tests der Home-Assistant-Integration mit echtem Home Assistant (pytest-homeassistant).
 
-Aufruf: pytest tests_ha   (in einer Umgebung mit pytest-homeassistant-custom-component und ical)"""
+Aufruf: pytest tests_ha   (in einer Umgebung mit pytest-homeassistant und ical)"""
 import pytest
 
 

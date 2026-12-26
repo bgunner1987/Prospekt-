@@ -1,5 +1,4 @@
 """Knopf: gewählten Rezeptvorschlag auf die Cookidoo-Einkaufsliste setzen."""
-from __future__ import annotations
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.exceptions import ServiceValidationError
@@ -25,5 +24,9 @@ class RezeptEinkaufen(WunschEntity, ButtonEntity):
     async def async_press(self):
         rid = getattr(self.coordinator.rezept_auswahl, "rezept_id", None)
         if not rid:
-            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="kein_rezept")
-        await self.hass.services.async_call(DOMAIN, "rezept_einkaufen", {"rezept_id": rid}, blocking=True)
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="kein_rezept"
+            )
+        await self.hass.services.async_call(
+            DOMAIN, "rezept_einkaufen", {"rezept_id": rid}, blocking=True
+        )

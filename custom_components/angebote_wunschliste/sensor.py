@@ -1,5 +1,4 @@
 """Sensor: wie viele Wünsche gerade im Angebot sind (Attribute: Wünsche mit Angeboten)."""
-from __future__ import annotations
 
 from homeassistant.components.sensor import SensorEntity
 
@@ -26,7 +25,9 @@ async def async_setup_entry(hass, entry, async_add_entities):
 class EinkaufNachMaerkten(WunschEntity, SensorEntity):
     """Gewählte Märkte (0.13.0). Zustand: die Märkte, nach denen die Liste gerade sortiert ist („Aldi, Edeka, Rewe“),
     „alle Märkte“ oder „keiner“. Attribute: gewählt (Schalter), wartet_bis (Umsortieren nach dem letzten Umschalten),
-    woche, zurueckgesetzt (neue Prospekte: alle Märkte wieder an)."""
+    woche, zurueckgesetzt (neue Prospekte: alle Märkte wieder an).
+    """
+
     _attr_name = "Einkauf nach Märkten"
     _attr_icon = "mdi:store-marker-outline"
 
@@ -57,7 +58,9 @@ class EinkaufNachMaerkten(WunschEntity, SensorEntity):
             "gewaehlt": gewaehlt,
             "gewaehlt_text": self._text(gewaehlt, len(logik.MAERKTE)),
             "aus": [logik.MARKT_NAME[m] for m in k.maerkte["aus"]],
-            "wartet_bis": k.markt_wartet_bis.isoformat(timespec="seconds") if k.markt_wartet_bis else None,
+            "wartet_bis": k.markt_wartet_bis.isoformat(timespec="seconds")
+            if k.markt_wartet_bis
+            else None,
             "woche": f"{woche[0]}-KW{woche[1]:02d}" if woche else None,
             "zurueckgesetzt": k.maerkte.get("zurueckgesetzt"),
             "nummern": {name: nr for _, name, nr in logik.MAERKTE},
@@ -82,10 +85,21 @@ class WuenscheImAngebot(WunschEntity, SensorEntity):
         daten = self.coordinator.data or {}
         wuensche = daten.get("wuensche", [])
         return {
-            "im_angebot": [{"wunsch": w["wunsch"], "auf_der_liste": w["auf_der_liste"], "text": w["text"],
-                            "angebote": [v["text"] for v in w["vorschlaege"]]} for w in wuensche if w.get("vorschlaege")],
+            "im_angebot": [
+                {
+                    "wunsch": w["wunsch"],
+                    "auf_der_liste": w["auf_der_liste"],
+                    "text": w["text"],
+                    "angebote": [v["text"] for v in w["vorschlaege"]],
+                }
+                for w in wuensche
+                if w.get("vorschlaege")
+            ],
             "ohne_angebot": [w["wunsch"] for w in wuensche if not w.get("vorschlaege")],
-            "einkaufsliste_im_angebot": [{"eintrag": e["eintrag"], "angebote": e["angebote"]} for e in daten.get("einkaufsliste", [])],
+            "einkaufsliste_im_angebot": [
+                {"eintrag": e["eintrag"], "angebote": e["angebote"]}
+                for e in daten.get("einkaufsliste", [])
+            ],
             "zutaten_hochgeholt": [z["text"] for z in daten.get("zutaten", [])],
             "abteilungen": daten.get("abteilungen"),
             "angebote_gelesen": daten.get("angebote"),
@@ -99,11 +113,15 @@ class WuenscheImAngebot(WunschEntity, SensorEntity):
 
 class Rezeptvorschlaege(WunschEntity, SensorEntity):
     """Wie viele Rezepte aus den gewählten Cookidoo-Listen Zutaten im Angebot haben; Attribut „rezepte“: die besten
-    zuerst, je Rezept Zutaten im Angebot (mit Angebot), ohne Angebot, Summe der Angebotspreise, Ersparnis."""
+    zuerst, je Rezept Zutaten im Angebot (mit Angebot), ohne Angebot, Summe der Angebotspreise, Ersparnis.
+    """
+
     _attr_name = "Rezeptvorschläge"
     _attr_icon = "mdi:chef-hat"
     _attr_native_unit_of_measurement = "Rezepte"
-    _unrecorded_attributes = frozenset({"rezepte"})  # groß und wechselt wöchentlich: nicht in die Datenbank
+    _unrecorded_attributes = frozenset(
+        {"rezepte"}
+    )  # groß und wechselt wöchentlich: nicht in die Datenbank
 
     def __init__(self, koordinator):
         super().__init__(koordinator, "rezeptvorschlaege")
@@ -116,14 +134,20 @@ class Rezeptvorschlaege(WunschEntity, SensorEntity):
     @property
     def extra_state_attributes(self):
         daten = self.coordinator.data or {}
-        return {"rezepte": daten.get("rezepte") or [], "rezepte_gelesen": daten.get("rezepte_gesamt"),
-                "rezepte_werden_geladen": bool(daten.get("rezepte_laden")),
-                "fehler": daten.get("rezepte_fehler"), "stand": daten.get("stand")}
+        return {
+            "rezepte": daten.get("rezepte") or [],
+            "rezepte_gelesen": daten.get("rezepte_gesamt"),
+            "rezepte_werden_geladen": bool(daten.get("rezepte_laden")),
+            "fehler": daten.get("rezepte_fehler"),
+            "stand": daten.get("stand"),
+        }
 
 
 class RigStrom(WunschEntity, SensorEntity):
     """Stand des Rigs (Steckdose über Home Assistant, Bedarf und Herunterfahren vom Angebotsfinder). Eigene Abfrage
-    (rig-strom.json, jede Minute): nicht verfügbar, solange der Pi dafür nicht antwortet."""
+    (rig-strom.json, jede Minute): nicht verfügbar, solange der Pi dafür nicht antwortet.
+    """
+
     _attr_name = "Rig"
     _attr_icon = "mdi:server"
 

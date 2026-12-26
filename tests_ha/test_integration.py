@@ -6,7 +6,7 @@ from homeassistant.components.todo import DOMAIN as TODO
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.data_entry_flow import FlowResultType
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.angebote_wunschliste.const import DOMAIN
 
@@ -156,7 +156,7 @@ async def test_shopping_items_annotated_restored_and_synced_right_after_a_change
     from datetime import timedelta
 
     from homeassistant.util import dt as dt_util
-    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+    from pytest_homeassistant.common import async_fire_time_changed
     await listen(hass)
     entry = await einrichten(hass, aioclient_mock)
     # neuer Eintrag auf der Einkaufsliste: ohne Warten auf das Intervall nach wenigen Sekunden ergänzt
@@ -295,7 +295,7 @@ async def test_rig_plug_follows_offer_finder(hass, aioclient_mock):
     import json
     import time
 
-    from pytest_homeassistant_custom_component.common import async_mock_service
+    from pytest_homeassistant.common import async_mock_service
     await listen(hass)
     entry = await einrichten(hass, aioclient_mock)
     aufrufe_an = async_mock_service(hass, "switch", "turn_on")
@@ -336,7 +336,7 @@ async def test_rig_plug_power_cycle_when_rig_does_not_come_up(hass, aioclient_mo
     from types import SimpleNamespace
     from unittest.mock import patch
 
-    from pytest_homeassistant_custom_component.common import async_mock_service
+    from pytest_homeassistant.common import async_mock_service
 
     from custom_components.angebote_wunschliste import coordinator as modul
     await listen(hass)

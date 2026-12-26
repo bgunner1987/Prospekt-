@@ -1,5 +1,4 @@
 """Auswahl eines Rezeptvorschlags (für den Knopf „Rezept auf die Einkaufsliste“)."""
-from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
 
@@ -12,7 +11,9 @@ PARALLEL_UPDATES = 0  # Auswahl ändert nur den Zustand in Home Assistant
 async def async_setup_entry(hass, entry, async_add_entities):
     if {**entry.data, **entry.options}.get(CONF_REZEPTLISTEN):
         koordinator = entry.runtime_data
-        koordinator.rezept_auswahl = RezeptAuswahl(koordinator)  # für den Knopf „Rezept auf die Einkaufsliste“
+        koordinator.rezept_auswahl = RezeptAuswahl(
+            koordinator
+        )  # für den Knopf „Rezept auf die Einkaufsliste“
         async_add_entities([koordinator.rezept_auswahl])
 
 
