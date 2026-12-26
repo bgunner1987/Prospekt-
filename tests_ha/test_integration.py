@@ -71,6 +71,12 @@ async def einrichten(hass, aioclient_mock, csv=CSV, weitere=None, sortieren=Fals
     return r["result"]
 
 
+async def optionen(hass, entry, neu):
+    """Optionen ändern und neu laden (wie der Dialog „Konfigurieren“)."""
+    hass.config_entries.async_update_entry(entry, options={**entry.options, **neu})
+    assert await hass.config_entries.async_reload(entry.entry_id)
+
+
 async def test_wishes_on_offer_go_to_shopping_list_and_stay_on_wish_list(hass, aioclient_mock):
     await listen(hass)
     await wuensche(hass, "M&M's", "Ferrero Rocher", "Schokolade", "Tamagotchi", "Raclette-Käse")
@@ -133,7 +139,7 @@ async def test_unreachable_table_changes_nothing(hass, aioclient_mock):
     vorher = await eintraege(hass, "todo.einkaufsliste")
     aioclient_mock.clear_requests()
     aioclient_mock.get(URL, status=500)
-    with pytest.raises(HomeAssistantError, match="Angebotstabelle nicht abrufbar"):  # Aktion meldet den Fehler
+    with pytest.raises(HomeAssistantError, match="Offer table not reachable: HTTP 500"):  # Aktion meldet den Fehler
         await hass.services.async_call(DOMAIN, "abgleichen", {}, blocking=True)
     await hass.async_block_till_done()
     assert await eintraege(hass, "todo.einkaufsliste") == vorher
@@ -183,7 +189,7 @@ async def test_shopping_items_annotated_restored_and_synced_right_after_a_change
     await hass.services.async_call(DOMAIN, "abgleichen", {}, blocking=True)
     await hass.async_block_till_done()
     assert "Butter / Kerrygold Penny 2,22" in await eintraege(hass, "todo.einkaufsliste")
-    hass.config_entries.async_update_entry(entry, options={**entry.data, **entry.options, "einkauf_ergaenzen": False})
+    await optionen(hass, entry, {"einkauf_ergaenzen": False})
     await hass.async_block_till_done()
     liste = await eintraege(hass, "todo.einkaufsliste")
     assert "Butter" in liste and not any(t.startswith("Butter /") for t in liste)
@@ -196,7 +202,7 @@ async def test_recipe_ingredients_on_offer_move_to_shopping_list(hass, aioclient
         await hass.services.async_call(TODO, "add_item", {"entity_id": "todo.zutaten", "item": t, "description": menge},
                                        blocking=True)
     entry = await einrichten(hass, aioclient_mock)
-    hass.config_entries.async_update_entry(entry, options={**entry.data, **entry.options, "zutatenliste": "todo.zutaten"})
+    await optionen(hass, entry, {"zutatenliste": "todo.zutaten"})
     await hass.async_block_till_done()
     assert "Butter, 250 g / Kerrygold Penny 2,22" in await eintraege(hass, "todo.einkaufsliste")
     assert await eintraege(hass, "todo.zutaten") == ["Zucker"]                        # Butter abgehakt, Zucker bleibt
@@ -245,7 +251,7 @@ async def test_recipe_suggestions_from_cookidoo_lists(hass, aioclient_mock):
     r = await hass.config_entries.options.async_init(entry.entry_id)
     assert r["type"] is T.FORM
     auswahl = next(k for k in r["data_schema"].schema if k == "rezeptlisten")
-    werte = {**entry.data, "rezeptlisten": ["merkliste", "eigen:c1"], "vorrat": "Wasser, Salz, Zwiebeln"}
+    werte = {"rezeptlisten": ["merkliste", "eigen:c1"], "vorrat": "Wasser, Salz, Zwiebeln"}
     r = await hass.config_entries.options.async_configure(r["flow_id"], werte)
     assert r["type"] is T.CREATE_ENTRY, r
     await hass.async_block_till_done()
@@ -304,7 +310,7 @@ async def test_rig_plug_follows_offer_finder(hass, aioclient_mock):
     status = URL.rsplit("/", 1)[0] + "/rig-strom.json"
     aioclient_mock.get(status, text=json.dumps({"bedarf": True, "bis": time.time() + 3600, "grund": "Wochenlauf 2026-KW50",
                                                 "phase": "einschalten"}))
-    hass.config_entries.async_update_entry(entry, options={**entry.data, **entry.options, "rig_steckdose": "switch.eve_energy_rig"})
+    await optionen(hass, entry, {"rig_steckdose": "switch.eve_energy_rig"})
     await hass.async_block_till_done()
     assert [c.data["entity_id"] for c in aufrufe_an] == ["switch.eve_energy_rig"]          # Bedarf: eingeschaltet
     assert hass.states.get("sensor.angebote_wunschliste_rig").state == "wird eingeschaltet"
@@ -348,7 +354,7 @@ async def test_rig_plug_power_cycle_when_rig_does_not_come_up(hass, aioclient_mo
     status = URL.rsplit("/", 1)[0] + "/rig-strom.json"
     aioclient_mock.get(status, text=json.dumps({"bedarf": True, "bis": jetzt + 3600, "zyklus": jetzt - 5, "zyklus_aus": 600,
                                                 "phase": "stromzyklus", "text": "Rig nicht hochgekommen"}))
-    hass.config_entries.async_update_entry(entry, options={**entry.data, **entry.options, "rig_steckdose": "switch.eve_energy_rig"})
+    await optionen(hass, entry, {"rig_steckdose": "switch.eve_energy_rig"})
     await hass.async_block_till_done()
     assert len(aufrufe_aus) == 1 and aufrufe_an == []                                   # Strom weg
     hass.states.async_set("switch.eve_energy_rig", "off")
@@ -408,12 +414,12 @@ async def test_shopping_list_sorted_by_aisle_numbers(hass, aioclient_mock):
     assert liste == ["01. Kartoffeln, kleines Netz", "03. Butter / Kerrygold Penny 2,22", "11. Toilettenpapier",
                      "12. Handschuhe", "12. W: M&M's / Peanut Penny 1,99"], liste
     # Reihenfolge des eigenen Markts: Drogerie zuerst
-    hass.config_entries.async_update_entry(entry, options={**entry.data, **entry.options, "sortieren": True, "reihenfolge": "Drogerie\nObst"})
+    await optionen(hass, entry, {"sortieren": True, "reihenfolge": "Drogerie\nObst"})
     await hass.async_block_till_done()
     liste = sorted(await eintraege(hass, "todo.einkaufsliste"))
     assert liste[:2] == ["01. Toilettenpapier", "02. Kartoffeln, kleines Netz"], liste
     # ausgeschaltet: Nummern verschwinden wieder
-    hass.config_entries.async_update_entry(entry, options={**entry.data, **entry.options, "sortieren": False})
+    await optionen(hass, entry, {"sortieren": False})
     await hass.async_block_till_done()
     liste = await eintraege(hass, "todo.einkaufsliste")
     assert "Butter / Kerrygold Penny 2,22" in liste and not any(t[:2].isdigit() for t in liste), liste

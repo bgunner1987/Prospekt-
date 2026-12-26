@@ -99,6 +99,18 @@ class Verlauf:
             ]
         return self._suchen[suche.schluessel]
 
+    @property
+    def anzahl_suchen(self) -> int:
+        """So viele Suchergebnisse sind zwischengespeichert."""
+        return len(self._suchen)
+
+    def texte_vergessen(self) -> None:
+        """Textzwischenspeicher leeren (vor dem Aufheben).
+
+        Er ist nach id() der Angebote geordnet; die ändern sich beim Laden.
+        """
+        self._text = {}
+
 
 def ist_bestpreis(
     angebot: angebotsdatei.Angebot | None, frueher: Iterable[angebotsdatei.Angebot]
@@ -110,7 +122,9 @@ def ist_bestpreis(
     """
     if angebot is None:
         return False
-    woche = _woche(angebot.gueltig_von) or _woche(dt.datetime.now().astimezone().date())
+    # pylint: disable-next=home-assistant-enforce-naive-now  # läuft im Rechenprozess, ohne Home Assistant
+    heute = dt.datetime.now().astimezone().date()
+    woche = _woche(angebot.gueltig_von) or _woche(heute)
     vorher = [
         a for a in frueher if (w := _woche(a.gueltig_von)) and woche and w < woche
     ]
@@ -561,19 +575,19 @@ def angebotswoche(angebote: Iterable[angebotsdatei.Angebot]) -> list[int] | None
 
 def koepfe_planen(
     einkauf_alle: list[dict[str, Any]],
-    endtexte: Iterable[str | None],
+    texte: Iterable[str | None],
     aktiv: bool,
     ersatz: dict[str, str] | None = None,
 ) -> list[Aktion]:
     """Überschriften je Markt planen.
 
-    endtexte: Texte aller offenen Einträge nach dem Abgleich (ohne Überschriften).
+    texte: Texte aller offenen Einträge nach dem Abgleich (ohne Überschriften).
     Gebraucht wird eine Überschrift je belegtem Markt und „egal wo“ - aber nur, wenn mindestens ein Markt belegt ist.
     Abgehakte Überschriften werden wieder geöffnet, doppelte und nicht mehr gebrauchte entfernt.
     Liefert Aktionen kopf_entfernen | kopf_aendern | kopf_oeffnen | kopf_hinzufuegen.
     """
     ersatz = ersatz or {}
-    gruppen = {int(m.group(1)) for t in endtexte if (m := DREI.match(t or ""))}
+    gruppen = {int(m.group(1)) for t in texte if (m := DREI.match(t or ""))}
     gewuenscht = gruppen if aktiv and any(g > 0 for g in gruppen) else set()
     aktionen, gesehen = [], set()
     koepfe = [(e, kopf_nr(e.get("summary"))) for e in einkauf_alle]

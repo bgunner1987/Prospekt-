@@ -192,6 +192,7 @@ def grundpreis(text: str | None) -> tuple[int | None, str | None]:
 
 def _heute() -> dt.date:
     """Heutiges Datum in Ortszeit."""
+    # pylint: disable-next=home-assistant-enforce-naive-now  # läuft auch auf dem Pi, ohne Home Assistant
     return dt.datetime.now().astimezone().date()
 
 

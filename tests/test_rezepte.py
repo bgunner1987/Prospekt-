@@ -1,12 +1,29 @@
 """Rezeptvorschläge (Angebote-Wunschliste 0.5.0): Cookidoo-Rezepte nach den Angeboten der Woche bewerten."""
 import asyncio
 import datetime
+import importlib.util
 import sys
+import types
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+if importlib.util.find_spec('homeassistant') is None:
+    # ohne Home Assistant: nur die Rechenmodule laden, nicht das __init__.py der Integration (wie rechenkern.py)
+    for _name in ('custom_components', 'custom_components.angebote_wunschliste'):
+        sys.modules[_name] = types.ModuleType(_name)
+        sys.modules[_name].__path__ = [str(ROOT / _name.replace('.', '/'))]
+    # cookidoo_quelle.py nennt beide nur in Typangaben
+    sys.modules['homeassistant'] = types.ModuleType('homeassistant')
+    sys.modules['homeassistant.core'] = types.ModuleType('homeassistant.core')
+    sys.modules['homeassistant.core'].HomeAssistant = object
+    if importlib.util.find_spec('aiohttp') is None:
+        sys.modules['aiohttp'] = types.ModuleType('aiohttp')
+        sys.modules['aiohttp'].ClientSession = object
+
 from custom_components.angebote_wunschliste import cookidoo_quelle, logik, rezepte  # noqa: E402
 
 HEUTE = datetime.date(2026, 11, 30)
@@ -118,7 +135,7 @@ class FakeCookidoo:
     async def get_managed_collections(self, page=0):
         return self.managed
 
-    async def refresh_token(self):
+    async def refresh(self):
         self.calls.append('refresh')
         self.fail_auth = False
         self.auth_data = SimpleNamespace(access_token='neu')

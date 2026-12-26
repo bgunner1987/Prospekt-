@@ -427,7 +427,7 @@ def wort_treffer(term: str, wort: str, kopf: bool = True, min_kopf: int = 4) -> 
             and len(sw) - len(st) >= 3
         ):
             return 2
-    for basis in {term, st}:
+    for basis in (term, st):
         if (
             len(basis) >= 4
             and wort.startswith(basis)
@@ -1085,9 +1085,7 @@ def _erlaubte_welten(suche: Suche, wb: Woerterbuch) -> set[str]:
             else None
         )
         if b is not None:
-            woerter += [
-                flach(x) for x in [b.name, *list(b.woerter), *list(b.unterarten)]
-            ]
+            woerter += [flach(x) for x in (b.name, *b.woerter, *b.unterarten)]
         erlaubt = suche.__dict__["_welten"] = welten(woerter)
     return erlaubt
 
@@ -1297,7 +1295,7 @@ def _welten_von(name: str, woerter: tuple[str, ...]) -> frozenset[str]:
 def _begriff_welten(b: Begriff) -> frozenset[str]:
     """Produktwelten eines Begriffs samt seiner Wörter und Unterarten."""
     return _welten_von(
-        b.name, tuple(flach(x) for x in [b.name, *list(b.woerter), *list(b.unterarten)])
+        b.name, tuple(flach(x) for x in (b.name, *b.woerter, *b.unterarten))
     )
 
 

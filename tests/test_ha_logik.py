@@ -1,10 +1,20 @@
 """Abgleichlogik der Home-Assistant-Integration (ohne Home Assistant; die Integration selbst: tests_ha/)."""
 import datetime
+import importlib.util
 import sys
+import types
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+if importlib.util.find_spec('homeassistant') is None:
+    # ohne Home Assistant: nur die Rechenmodule laden, nicht das __init__.py der Integration (wie rechenkern.py)
+    for _name in ('custom_components', 'custom_components.angebote_wunschliste'):
+        sys.modules[_name] = types.ModuleType(_name)
+        sys.modules[_name].__path__ = [str(ROOT / _name.replace('.', '/'))]
+
 from custom_components.angebote_wunschliste import logik  # noqa: E402
 
 HEUTE = datetime.date(2026, 11, 30)

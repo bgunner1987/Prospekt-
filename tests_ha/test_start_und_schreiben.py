@@ -20,7 +20,7 @@ from custom_components.angebote_wunschliste import cookidoo_quelle, coordinator 
 from custom_components.angebote_wunschliste.const import DOMAIN
 from custom_components.angebote_wunschliste.coordinator import WunschKoordinator
 
-from test_integration import CSV, URL, einrichten, eintraege, listen, wuensche
+from test_integration import CSV, URL, einrichten, eintraege, listen, optionen, wuensche
 
 SENSOR = "sensor.angebote_wunschliste_wunsche_im_angebot"
 
@@ -103,7 +103,7 @@ async def test_list_that_appears_after_start_is_synced_without_error(hass, aiocl
     assert await hass.config_entries.async_setup(e.entry_id)
     await hass.async_block_till_done()
     zustand = hass.states.get(SENSOR)
-    assert zustand.state == "0" and zustand.attributes["wartet_auf"] == ["todo.spaet"]
+    assert zustand.state == "unknown" and zustand.attributes["wartet_auf"] == ["todo.spaet"]
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING and "angebote_wunschliste" in r.name]
     spaet = MockConfigEntry(domain="local_todo", data={"todo_list_name": "Spaet", "storage_key": "spaet"})
     spaet.add_to_hass(hass)
@@ -181,9 +181,9 @@ async def test_renew_cookidoo_login(hass):
     assert not await cookidoo_quelle.anmeldung_erneuern(hass)          # keine Cookidoo-Integration
     c = MockConfigEntry(domain="cookidoo", data={})
     c.add_to_hass(hass)
-    c.runtime_data = types.SimpleNamespace(cookidoo=types.SimpleNamespace(refresh_token=AsyncMock()))
+    c.runtime_data = types.SimpleNamespace(cookidoo=types.SimpleNamespace(refresh=AsyncMock()))
     assert await cookidoo_quelle.anmeldung_erneuern(hass)
-    c.runtime_data.cookidoo.refresh_token.side_effect = CookidooAuthException("abgelaufen")
+    c.runtime_data.cookidoo.refresh.side_effect = CookidooAuthException("abgelaufen")
     assert not await cookidoo_quelle.anmeldung_erneuern(hass)
 
 
@@ -207,7 +207,7 @@ async def test_unavailable_plug_does_not_forget_it_was_switched_on_by_us(hass, a
     status = URL.rsplit("/", 1)[0] + "/rig-strom.json"
     aioclient_mock.get(status, text=json.dumps({"bedarf": True, "bis": time.time() + 3600, "phase": "einschalten"}))
     hass.states.async_set("switch.eve_energy_rig", "off")
-    hass.config_entries.async_update_entry(entry, options={**entry.options, "rig_steckdose": "switch.eve_energy_rig"})
+    await optionen(hass, entry, {"rig_steckdose": "switch.eve_energy_rig"})
     await hass.async_block_till_done()
     assert len(an) == 1
     koordinator = entry.runtime_data
@@ -246,7 +246,7 @@ async def test_actions_validate_and_report_errors(hass, aioclient_mock):
     with pytest.raises(HomeAssistantError, match="Cookidoo antwortet nicht"):
         await hass.services.async_call(DOMAIN, "rezept_einkaufen", {"rezept_id": "r1"}, blocking=True)
     # Knopf ohne Rezeptvorschlag
-    hass.config_entries.async_update_entry(entry, options={**entry.options, "rezeptlisten": ["merkliste"]})
+    await optionen(hass, entry, {"rezeptlisten": ["merkliste"]})
     await hass.async_block_till_done()
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call("button", "press",
@@ -301,8 +301,8 @@ async def test_options_flow_checks_input_and_saves(hass, aioclient_mock):
     entry = await einrichten(hass, aioclient_mock)
     r = await hass.config_entries.options.async_init(entry.entry_id)
     assert r["type"] is FlowResultType.FORM and "rezeptlisten" not in r["data_schema"].schema  # ohne Cookidoo
-    werte = {**entry.data, **entry.options}
-    r = await hass.config_entries.options.async_configure(r["flow_id"], {**werte, "wunschliste": "todo.einkaufsliste"})
+    werte = dict(entry.options)
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {**werte, "zutatenliste": "todo.einkaufsliste"})
     assert r["errors"] == {"base": "gleiche_liste"}
     r = await hass.config_entries.options.async_configure(r["flow_id"], {**werte, "max_vorschlaege": 3})
     assert r["type"] is FlowResultType.CREATE_ENTRY
@@ -335,7 +335,7 @@ async def test_list_errors_are_reported_rolled_back_and_retried(hass, aioclient_
     with patch.object(WunschKoordinator, "_rufen", rufen):
         kaputt |= {"add_item", "update_item"}                      # nichts lässt sich schreiben
         entry = await einrichten(hass, aioclient_mock)
-        hass.config_entries.async_update_entry(entry, options={**entry.options, "zutatenliste": "todo.zutaten"})
+        await optionen(hass, entry, {"zutatenliste": "todo.zutaten"})
         await hass.async_block_till_done()
         assert await eintraege(hass, "todo.einkaufsliste") == ["Schokolade"]
         assert len(hass.states.get(SENSOR).attributes["fehler"]) == 4  # 2 Wünsche, Ergänzung, Zutat
@@ -365,7 +365,7 @@ async def test_list_errors_are_reported_rolled_back_and_retried(hass, aioclient_
 async def test_unreadable_lists_and_table_during_sync(hass, aioclient_mock, caplog):
     await listen(hass)
     entry = await einrichten(hass, aioclient_mock)
-    hass.config_entries.async_update_entry(entry, options={**entry.options, "zutatenliste": "todo.zutaten"})
+    await optionen(hass, entry, {"zutatenliste": "todo.zutaten"})
     await hass.async_block_till_done()
     original = WunschKoordinator._eintraege
 
@@ -377,11 +377,11 @@ async def test_unreadable_lists_and_table_during_sync(hass, aioclient_mock, capl
         await hass.services.async_call(DOMAIN, "abgleichen", {}, blocking=True)  # Zusatz: Rest läuft weiter
     assert "Zutatenliste todo.zutaten nicht lesbar" in caplog.text
     with patch.object(WunschKoordinator, "_eintraege", AsyncMock(side_effect=HomeAssistantError("weg"))), \
-            pytest.raises(HomeAssistantError, match="To-do-Liste nicht lesbar"):
+            pytest.raises(HomeAssistantError, match="To-do list not readable: weg"):
         await hass.services.async_call(DOMAIN, "abgleichen", {}, blocking=True)
     aioclient_mock.clear_requests()
     aioclient_mock.get(URL, content=b"<html>Anmeldung</html>")
-    with pytest.raises(HomeAssistantError, match="Angebotstabelle unlesbar"):
+    with pytest.raises(HomeAssistantError, match="Offer table not readable"):
         await hass.services.async_call(DOMAIN, "abgleichen", {}, blocking=True)
     hass.states.async_set("todo.zutaten", "unavailable")             # Zutatenliste noch nicht geladen: übergehen
     aioclient_mock.clear_requests()
@@ -416,7 +416,7 @@ async def test_price_list_ai_answer_gaps_and_plug_errors(hass, aioclient_mock):
         raise HomeAssistantError("Matter nicht erreichbar")
     hass.services.async_register("switch", "turn_on", kaputt)
     hass.states.async_set("switch.eve_energy_rig", "off")
-    hass.config_entries.async_update_entry(entry, options={**entry.options, "rig_steckdose": "switch.eve_energy_rig"})
+    await optionen(hass, entry, {"rig_steckdose": "switch.eve_energy_rig"})
     await hass.async_block_till_done()
     rig = hass.states.get("sensor.angebote_wunschliste_rig").attributes
     assert "Matter nicht erreichbar" in rig["fehler"] and rig["von_uns_eingeschaltet"] is False

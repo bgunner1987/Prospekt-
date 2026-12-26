@@ -1,13 +1,21 @@
 """Randfälle der Integrationsmodule, die der Alltag selten trifft (Integration Quality Scale, Silver: über 95 %
 Testabdeckung): Suche und Treffer, Angebotsdatei, Listeneinträge, Wunschliste, Kürzen und Ersatzfassungen."""
 import datetime
+import importlib.util
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+
+if importlib.util.find_spec('homeassistant') is None:
+    # ohne Home Assistant: nur die Rechenmodule laden, nicht das __init__.py der Integration (wie rechenkern.py)
+    for _name in ('custom_components', 'custom_components.angebote_wunschliste'):
+        sys.modules[_name] = types.ModuleType(_name)
+        sys.modules[_name].__path__ = [str(ROOT / _name.replace('.', '/'))]
 
 from custom_components.angebote_wunschliste import abgleich as A  # noqa: E402
 from custom_components.angebote_wunschliste import angebotsdatei as D  # noqa: E402

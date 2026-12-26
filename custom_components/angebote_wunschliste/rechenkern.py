@@ -14,25 +14,31 @@ Die Funktionen rechnen() und rezepte_bewerten() sind dieselben, die der Koordina
 möglich) im eigenen Prozess aufruft - das Ergebnis ist in beiden Fällen gleich.
 """
 
-import glob
+from collections.abc import Callable
+import contextlib
+import csv
+import datetime as dt
+import functools
+import importlib
 import os
+from pathlib import Path
 import pickle
+import sys
 import time
+import traceback
+import types
+from typing import IO, Any
 
 if __name__ == "__main__":
     # Aufruf: python3 -P -s rechenkern.py <paketname>, z. B. custom_components.angebote_wunschliste.
     # Das Paket wird ohne sein __init__.py (das Home Assistant braucht) angelegt, damit nur die reinen Rechenmodule
     # geladen werden und die Klassen im Pickle denselben Namen haben wie im Koordinator.
-    import importlib
-    import sys
-    import types
-
-    _hier = os.path.dirname(os.path.abspath(__file__))
+    _hier = Path(__file__).resolve().parent
     _paket = sys.argv[1] if len(sys.argv) > 1 else "angebote_wunschliste"
     _teile = _paket.split(".")
     for _i in range(1, len(_teile) + 1):
         _m = types.ModuleType(".".join(_teile[:_i]))
-        _m.__path__ = [_hier if _i == len(_teile) else os.path.dirname(_hier)]
+        _m.__path__ = [str(_hier if _i == len(_teile) else _hier.parent)]
         sys.modules[_m.__name__] = _m
     _aus = sys.stdout.buffer
     sys.stdout = sys.stderr  # nichts außer der Antwort auf stdout
@@ -55,86 +61,86 @@ from .const import (
 )
 from .wunschliste import Aktion
 
-_WB = None
+type VerlaufInfo = dict[str, str]
+type Ergebnis = tuple[Any, ...]
 
 
-def woerterbuch():
-    global _WB
-    if _WB is None:
-        _WB = abgleich.Woerterbuch.laden()
-    return _WB
+@functools.cache
+def woerterbuch() -> abgleich.Woerterbuch:
+    """Mitgeliefertes Wörterbuch, je Prozess einmal geladen."""
+    return abgleich.Woerterbuch.laden()
 
 
 # ---------------------------------------------------------------- Angebotsdatenbank (Verlauf) mit Zwischenspeicher
 
 
-def _verlauf_pickle(ordner, sha):
-    return (
-        os.path.join(ordner, f"verlauf_{sha[:20]}.pickle") if ordner and sha else None
-    )
+def _verlauf_pickle(info: VerlaufInfo | None) -> Path | None:
+    """Datei im Zwischenordner, in der der eingelesene Verlauf liegt."""
+    if not info or not info.get("ordner") or not info.get("sha"):
+        return None
+    return Path(info["ordner"]) / f"verlauf_{info['sha'][:20]}.pickle"
 
 
-def verlauf_laden(info):
-    """info: {'datei': Pfad zu angebote.csv, 'sha': Prüfsumme, 'ordner': Zwischenordner} oder None.
+def verlauf_laden(info: VerlaufInfo | None) -> tuple[logik.Verlauf | None, int]:
+    """Verlauf der Angebote laden, wenn möglich aus dem Zwischenspeicher.
+
+    info: {'datei': Pfad zu angebote.csv, 'sha': Prüfsumme, 'ordner': Zwischenordner} oder None.
     Liefert (Verlauf oder None, Anzahl gespeicherter Suchergebnisse beim Laden).
     """
     if not info or not info.get("datei"):
         return None, 0
-    p = _verlauf_pickle(info.get("ordner"), info.get("sha"))
-    if p and os.path.exists(p):
+    p = _verlauf_pickle(info)
+    if p and p.exists():
         try:
-            with open(p, "rb") as f:
-                v = pickle.load(f)
-            return v, len(getattr(v, "_suchen", {}))
+            # eigener Ordner (0700), geschrieben nur von verlauf_sichern()
+            v = pickle.loads(p.read_bytes())  # noqa: S301
         except Exception:  # noqa: BLE001 - kaputter Zwischenspeicher: neu aufbauen
-            pass
-    with open(info["datei"], "rb") as f:
-        roh = f.read()
+            v = None
+        if isinstance(v, logik.Verlauf):
+            return v, v.anzahl_suchen
+    roh = Path(info["datei"]).read_bytes()
     return logik.Verlauf(angebotsdatei.aus_bytes(roh, "angebote.csv")), -1
 
 
-def verlauf_sichern(v, info, n_vorher):
+def verlauf_sichern(
+    v: logik.Verlauf | None, info: VerlaufInfo | None, n_vorher: int
+) -> None:
     """Verlauf samt neuen Suchergebnissen aufheben (nur wenn neue dazukamen); ältere Stände löschen."""
-    p = _verlauf_pickle((info or {}).get("ordner"), (info or {}).get("sha"))
-    if v is None or p is None or len(getattr(v, "_suchen", {})) == n_vorher:
+    p = _verlauf_pickle(info)
+    if v is None or p is None or v.anzahl_suchen == n_vorher:
         return
-    try:
-        os.makedirs(os.path.dirname(p), exist_ok=True)
-        tmp = f"{p}.{os.getpid()}.tmp"
-        # Der Textzwischenspeicher ist nach id() der Angebote geordnet - die ändern sich beim Laden; also nicht mitsichern
-        if hasattr(v, "_text"):
-            v._text = {}
-        with open(tmp, "wb") as f:
-            pickle.dump(v, f, protocol=pickle.HIGHEST_PROTOCOL)
-        os.replace(tmp, p)
-        for alt in glob.glob(os.path.join(os.path.dirname(p), "verlauf_*.pickle")):
+    with contextlib.suppress(OSError):
+        p.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        tmp = p.with_name(f"{p.name}.{os.getpid()}.tmp")
+        v.texte_vergessen()
+        tmp.write_bytes(pickle.dumps(v, protocol=pickle.HIGHEST_PROTOCOL))
+        tmp.replace(p)
+        for alt in p.parent.glob("verlauf_*.pickle"):
             if alt != p:
-                os.remove(alt)
-    except OSError:
-        pass
+                alt.unlink()
 
 
 # ---------------------------------------------------------------- die beiden Rechnungen
 
 
 def rechnen(
-    raw,
-    wuensche,
-    einkauf,
-    gedaechtnis,
-    gedaechtnis_einkauf,
-    einst,
-    heute,
-    zutaten=None,
-    einkauf_alle=None,
-    gedaechtnis_zutaten=None,
-    zuordnungen=None,
-    maerkte_aus=None,
-    woche_vorher=None,
-    ersatz=None,
-    verlauf=None,
-    wb=None,
-):
+    raw: bytes,
+    wuensche: list[dict[str, Any]],
+    einkauf: list[dict[str, Any]],
+    gedaechtnis: dict[str, dict[str, Any]],
+    gedaechtnis_einkauf: dict[str, dict[str, Any]],
+    einst: dict[str, Any],
+    heute: dt.date,
+    zutaten: list[dict[str, Any]] | None = None,
+    einkauf_alle: list[dict[str, Any]] | None = None,
+    gedaechtnis_zutaten: dict[str, dict[str, Any]] | None = None,
+    zuordnungen: dict[str, dict[str, str]] | None = None,
+    maerkte_aus: list[str] | None = None,
+    woche_vorher: list[int] | None = None,
+    ersatz: dict[str, str] | None = None,
+    verlauf: logik.Verlauf | None = None,
+    wb: abgleich.Woerterbuch | None = None,
+) -> Ergebnis:
     """Abgleich: Aktionen für die Listen und das neue Gedächtnis (bis 0.13.1 WunschKoordinator._rechnen)."""
     wb = wb or woerterbuch()
     alle, aktuell = logik.angebote_lesen(raw, heute)
@@ -186,7 +192,9 @@ def rechnen(
             and z.get("original")
         ]
         e_neu, e_uebersicht = {}, []
-    z_aktionen, z_neu, z_uebersicht = [], dict(gedaechtnis_zutaten or {}), []
+    z_aktionen: list[Aktion] = []
+    z_neu = dict(gedaechtnis_zutaten or {})
+    z_uebersicht: list[dict[str, Any]] = []
     if zutaten is not None and einst.get(CONF_ERGAENZEN, DEFAULT_ERGAENZEN):
         z_aktionen, z_neu, z_uebersicht = logik.zutaten_planen(
             zutaten,
@@ -239,7 +247,15 @@ def rechnen(
     )
 
 
-def rezepte_bewerten(liste, raw, heute, vorrat, preise, verlauf=None, wb=None):
+def rezepte_bewerten(
+    liste: list[dict[str, Any]],
+    raw: bytes,
+    heute: dt.date,
+    vorrat: set[str] | None,
+    preise: dict[str, dict[str, Any]] | None,
+    verlauf: logik.Verlauf | None = None,
+    wb: abgleich.Woerterbuch | None = None,
+) -> list[dict[str, Any]]:
     """Rezeptvorschläge: Rezepte der Cookidoo-Listen nach den aktuellen Angeboten bewerten."""
     wb = wb or woerterbuch()
     _alle, aktuell = logik.angebote_lesen(raw, heute)
@@ -248,12 +264,13 @@ def rezepte_bewerten(liste, raw, heute, vorrat, preise, verlauf=None, wb=None):
     )
 
 
-ARTEN = {"rechnen": rechnen, "rezepte": rezepte_bewerten}
+ARTEN: dict[str, Callable[..., Any]] = {"rechnen": rechnen, "rezepte": rezepte_bewerten}
 
 
-def auftrag(job):
-    """Einen Auftrag {'art', 'args', 'verlauf'} rechnen; der Verlauf wird geladen und danach aufgehoben.
-    Liefert (Ergebnis, Dauer in Sekunden, Fehler beim Lesen der Angebotsdatenbank oder None).
+def auftrag(job: dict[str, Any]) -> tuple[Any, float, str | None]:
+    """Einen Auftrag {'art', 'args', 'verlauf'} rechnen.
+
+    Der Verlauf wird geladen und danach aufgehoben. Liefert (Ergebnis, Dauer in Sekunden, Fehler beim Lesen der Angebotsdatenbank oder None).
     """
     verlauf_fehler = None
     try:
@@ -267,14 +284,12 @@ def auftrag(job):
     return ergebnis, dauer, verlauf_fehler
 
 
-def hauptprogramm(ein, aus):
+def hauptprogramm(ein: IO[bytes], aus: IO[bytes]) -> None:
     """Im eigenen Prozess: Auftrag von ein (Pickle) lesen, Antwort nach aus schreiben."""
-    try:
+    with contextlib.suppress(OSError):
         os.nice(10)  # Home Assistant hat Vorrang
-    except OSError:
-        pass
     try:
-        job = pickle.load(ein)
+        job = pickle.load(ein)  # noqa: S301 - kommt nur vom Koordinator
         ergebnis, dauer, verlauf_fehler = auftrag(job)
         antwort = {
             "ok": True,
@@ -283,12 +298,10 @@ def hauptprogramm(ein, aus):
             "verlauf_fehler": verlauf_fehler,
         }
     except Exception as exc:  # noqa: BLE001 - alles an den Koordinator melden
-        import traceback
-
         antwort = {
             "ok": False,
             "art": type(exc).__name__,
-            "wertfehler": isinstance(exc, ValueError),
+            "wertfehler": isinstance(exc, (ValueError, csv.Error)),
             "fehler": str(exc)[:500],
             "spur": traceback.format_exc()[-2000:],
         }

@@ -13,9 +13,11 @@ class WunschEntity(CoordinatorEntity[WunschKoordinator]):
     _attr_has_entity_name = True
 
     def __init__(self, koordinator: WunschKoordinator, schluessel: str) -> None:
+        """Eindeutige ID, übersetzter Name und Symbol gehören zum Schlüssel."""
         super().__init__(koordinator)
         entry = koordinator.config_entry
         self._attr_unique_id = f"{entry.entry_id}_{schluessel}"
+        self._attr_translation_key = schluessel
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name=entry.title,

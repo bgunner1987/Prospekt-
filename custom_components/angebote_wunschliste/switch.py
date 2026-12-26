@@ -4,58 +4,62 @@ Die Einkaufsliste wird 2 Minuten nach dem letzten Umschalten neu sortiert (so ka
 Sind die neuen Prospekte ausgewertet (sonntags), sind wieder alle Märkte an.
 """
 
+from typing import Any, override
+
 from homeassistant.components.switch import SwitchEntity
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import logik
+from .coordinator import WunschConfigEntry, WunschKoordinator
 from .entity import WunschEntity
 
-PARALLEL_UPDATES = 0
-
-SYMBOLE = {
-    "aldi": "mdi:alpha-a-box",
-    "edeka": "mdi:alpha-e-box",
-    "rewe": "mdi:alpha-r-box",
-    "lidl": "mdi:alpha-l-box",
-    "penny": "mdi:alpha-p-box",
-    "netto": "mdi:alpha-n-box",
-    "kaufland": "mdi:alpha-k-box",
-    "andere": "mdi:store-outline",
-}
+PARALLEL_UPDATES = 0  # merkt nur die Wahl; geschrieben wird später im Abgleich
 
 
-async def async_setup_entry(hass, entry, async_add_entities):
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: WunschConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Je Markt einen Schalter anlegen, wenn nach Märkten eingekauft wird."""
     koordinator = entry.runtime_data
-    if not koordinator.nach_maerkten:
-        return
-    async_add_entities(
-        MarktSchalter(koordinator, k, name, nr) for k, name, nr in logik.MAERKTE
-    )
+    if koordinator.nach_maerkten:
+        async_add_entities(
+            MarktSchalter(koordinator, k, nr) for k, _, nr in logik.MAERKTE
+        )
 
 
 class MarktSchalter(WunschEntity, SwitchEntity):
     """An = dieser Markt wird angefahren. Entitäts-ID: switch.angebote_wunschliste_markt_aldi usw."""
 
-    def __init__(self, koordinator, markt, name, nr):
+    def __init__(self, koordinator: WunschKoordinator, markt: str, nr: int) -> None:
+        """Schalter eines Markts."""
         super().__init__(koordinator, f"markt_{markt}")
         self._markt = markt
-        self._attr_name = f"Markt {name}"
-        self._attr_icon = SYMBOLE.get(markt)
-        self._nr = nr
+        self._attr_extra_state_attributes = {
+            "nummer": nr,
+            "markt": logik.MARKT_NAME[markt],
+        }
 
     @property
-    def available(self):
-        return True  # auch ohne letzten Abgleich schaltbar
+    @override
+    def available(self) -> bool:
+        """Immer: die Wahl liegt in Home Assistant, auch ohne letzten Abgleich."""
+        return True
 
     @property
-    def is_on(self):
+    @override
+    def is_on(self) -> bool:
+        """Wird der Markt angefahren?"""
         return self.coordinator.markt_an(self._markt)
 
-    @property
-    def extra_state_attributes(self):
-        return {"nummer": self._nr, "markt": logik.MARKT_NAME[self._markt]}
-
-    async def async_turn_on(self, **kwargs):
+    @override
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Markt anfahren."""
         await self.coordinator.markt_setzen(self._markt, True)
 
-    async def async_turn_off(self, **kwargs):
+    @override
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Markt auslassen."""
         await self.coordinator.markt_setzen(self._markt, False)

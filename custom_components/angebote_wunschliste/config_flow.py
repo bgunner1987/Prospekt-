@@ -1,12 +1,32 @@
-"""Einrichtung über die Oberfläche: Adresse der Angebotstabelle, Wunschliste, Einkaufsliste."""
+"""Einrichtung über die Oberfläche: Adresse der Angebotstabelle, Wunschliste, Einkaufsliste und Optionen."""
 
-import voluptuous as vol
+from collections.abc import Mapping
+import csv
+import logging
+from typing import Any, override
 
-from homeassistant import config_entries
-from homeassistant.core import callback
-from homeassistant.helpers import selector
+import aiohttp
+import probatio
 
-from . import angebotsdatei
+from homeassistant.config_entries import (
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+)
+
+from . import angebotsdatei, cookidoo_quelle
 from .const import (
     CONF_ERGAENZEN,
     CONF_INTERVAL,
@@ -24,154 +44,164 @@ from .const import (
     CONF_WISHLIST,
     CONF_ZUTATEN,
     DEFAULT_ERGAENZEN,
-    DEFAULT_INTERVAL,
     DEFAULT_MAX,
     DEFAULT_NACH_MAERKTEN,
     DEFAULT_PREFIX,
     DEFAULT_SORTIEREN,
     DEFAULT_VORRAT,
     DOMAIN,
+    VERBINDUNG,
+    listen_id,
 )
+from .coordinator import WunschConfigEntry, tabelle_holen
+from .logik import REIHENFOLGE_STANDARD
 
-VERBINDUNG = (CONF_URL, CONF_WISHLIST, CONF_SHOPPING)
-
-
-def _reihenfolge_standard():
-    from .logik import REIHENFOLGE_STANDARD
-
-    return REIHENFOLGE_STANDARD
+_LOGGER = logging.getLogger(__name__)
+TODO = EntitySelector(EntitySelectorConfig(domain="todo"))
+MEHRZEILIG = TextSelector(TextSelectorConfig(multiline=True))
 
 
-def _schema(werte, rezeptlisten=None):
-    todo = selector.EntitySelector(selector.EntitySelectorConfig(domain="todo"))
-    zusatz = {}
-    if rezeptlisten:  # nur wenn die Cookidoo-Integration läuft: ihre Listen zur Auswahl
-        zusatz[
-            vol.Optional(
-                CONF_REZEPTLISTEN,
-                default=[
-                    w
-                    for w in werte.get(CONF_REZEPTLISTEN) or []
-                    if w in {o["value"] for o in rezeptlisten}
-                ],
+def _verbindung_felder(werte: Mapping[str, Any]) -> dict[Any, Any]:
+    """Felder für Angebotstabelle und Listen (Einrichten und Neu konfigurieren)."""
+    return {
+        probatio.Required(CONF_URL, default=werte.get(CONF_URL, "")): str,
+        probatio.Required(
+            CONF_WISHLIST, default=werte.get(CONF_WISHLIST, probatio.UNDEFINED)
+        ): TODO,
+        probatio.Required(
+            CONF_SHOPPING, default=werte.get(CONF_SHOPPING, probatio.UNDEFINED)
+        ): TODO,
+    }
+
+
+def _options_felder(werte: Mapping[str, Any]) -> dict[Any, Any]:
+    """Felder, die auch unter „Konfigurieren“ stehen."""
+    return {
+        probatio.Optional(
+            CONF_PREFIX, default=werte.get(CONF_PREFIX, DEFAULT_PREFIX)
+        ): str,
+        probatio.Optional(
+            CONF_ERGAENZEN, default=werte.get(CONF_ERGAENZEN, DEFAULT_ERGAENZEN)
+        ): bool,
+        probatio.Optional(
+            CONF_SORTIEREN, default=werte.get(CONF_SORTIEREN, DEFAULT_SORTIEREN)
+        ): bool,
+        probatio.Optional(
+            CONF_NACH_MAERKTEN,
+            default=werte.get(CONF_NACH_MAERKTEN, DEFAULT_NACH_MAERKTEN),
+        ): bool,
+        probatio.Optional(
+            CONF_REIHENFOLGE,
+            default=werte.get(CONF_REIHENFOLGE) or REIHENFOLGE_STANDARD,
+        ): MEHRZEILIG,
+        probatio.Optional(
+            CONF_KI, description={"suggested_value": werte.get(CONF_KI)}
+        ): EntitySelector(EntitySelectorConfig(domain="ai_task")),
+        probatio.Optional(
+            CONF_ZUTATEN, description={"suggested_value": werte.get(CONF_ZUTATEN)}
+        ): TODO,
+        probatio.Optional(
+            CONF_RIG_STECKDOSE,
+            description={"suggested_value": werte.get(CONF_RIG_STECKDOSE)},
+        ): EntitySelector(EntitySelectorConfig(domain="switch")),
+        probatio.Optional(
+            CONF_MAX, default=werte.get(CONF_MAX, DEFAULT_MAX)
+        ): probatio.All(probatio.Coerce(int), probatio.Range(min=1, max=5)),
+    }
+
+
+def _rezept_felder(
+    werte: Mapping[str, Any], listen: list[SelectOptionDict]
+) -> dict[Any, Any]:
+    """Felder für Rezeptvorschläge (nur mit Cookidoo-Integration)."""
+    gewaehlt = list(werte.get(CONF_REZEPTLISTEN) or [])
+    # Gewählte Listen, die Cookidoo gerade nicht liefert, bleiben gewählt, bis man sie selbst abwählt
+    bekannt = {o["value"] for o in listen}
+    listen = listen + [
+        SelectOptionDict(value=w, label=f"{w} (zurzeit nicht lesbar)")
+        for w in gewaehlt
+        if w not in bekannt
+    ]
+    return {
+        probatio.Optional(CONF_REZEPTLISTEN, default=gewaehlt): SelectSelector(
+            SelectSelectorConfig(
+                options=listen, multiple=True, mode=SelectSelectorMode.LIST
             )
-        ] = selector.SelectSelector(
-            selector.SelectSelectorConfig(
-                options=rezeptlisten,
-                multiple=True,
-                mode=selector.SelectSelectorMode.LIST,
-            )
-        )
-        zusatz[
-            vol.Optional(CONF_VORRAT, default=werte.get(CONF_VORRAT, DEFAULT_VORRAT))
-        ] = selector.TextSelector(selector.TextSelectorConfig(multiline=True))
-    return vol.Schema(
-        {
-            vol.Required(CONF_URL, default=werte.get(CONF_URL, "")): str,
-            vol.Required(
-                CONF_WISHLIST, default=werte.get(CONF_WISHLIST, vol.UNDEFINED)
-            ): todo,
-            vol.Required(
-                CONF_SHOPPING, default=werte.get(CONF_SHOPPING, vol.UNDEFINED)
-            ): todo,
-            vol.Optional(
-                CONF_PREFIX, default=werte.get(CONF_PREFIX, DEFAULT_PREFIX)
-            ): str,
-            vol.Optional(
-                CONF_ERGAENZEN, default=werte.get(CONF_ERGAENZEN, DEFAULT_ERGAENZEN)
-            ): bool,
-            vol.Optional(
-                CONF_SORTIEREN, default=werte.get(CONF_SORTIEREN, DEFAULT_SORTIEREN)
-            ): bool,
-            vol.Optional(
-                CONF_NACH_MAERKTEN,
-                default=werte.get(CONF_NACH_MAERKTEN, DEFAULT_NACH_MAERKTEN),
-            ): bool,
-            vol.Optional(
-                CONF_REIHENFOLGE,
-                default=werte.get(CONF_REIHENFOLGE) or _reihenfolge_standard(),
-            ): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
-            vol.Optional(
-                CONF_KI, description={"suggested_value": werte.get(CONF_KI)}
-            ): selector.EntitySelector(selector.EntitySelectorConfig(domain="ai_task")),
-            vol.Optional(
-                CONF_ZUTATEN, description={"suggested_value": werte.get(CONF_ZUTATEN)}
-            ): todo,
-            vol.Optional(
-                CONF_RIG_STECKDOSE,
-                description={"suggested_value": werte.get(CONF_RIG_STECKDOSE)},
-            ): selector.EntitySelector(selector.EntitySelectorConfig(domain="switch")),
-            vol.Optional(CONF_MAX, default=werte.get(CONF_MAX, DEFAULT_MAX)): vol.All(
-                vol.Coerce(int), vol.Range(min=1, max=5)
-            ),
-            vol.Optional(
-                CONF_INTERVAL, default=werte.get(CONF_INTERVAL, DEFAULT_INTERVAL)
-            ): vol.All(vol.Coerce(int), vol.Range(min=5, max=1440)),
-            **zusatz,
-        }
-    )
+        ),
+        probatio.Optional(
+            CONF_VORRAT, default=werte.get(CONF_VORRAT, DEFAULT_VORRAT)
+        ): MEHRZEILIG,
+    }
 
 
-async def _rezeptlisten(hass):
-    """Auswahl der Cookidoo-Listen [{'value', 'label'}] oder [] ohne Cookidoo-Integration."""
-    from . import cookidoo_quelle
-
+async def _rezeptlisten(hass: HomeAssistant) -> list[SelectOptionDict]:
+    """Cookidoo-Listen zur Auswahl; leer ohne Cookidoo-Integration."""
     cookidoo = cookidoo_quelle.client(hass)
     if cookidoo is None:
         return []
-    from homeassistant.helpers.aiohttp_client import async_get_clientsession
-
-    try:
-        listen = await cookidoo_quelle.sammlungen(
+    return [
+        SelectOptionDict(
+            value=k,
+            label=f"{n} ({len(r)} Rezepte{', Cookidoo-Sammlung' if k.startswith('cookidoo:') else ''})",
+        )
+        for k, n, r in await cookidoo_quelle.sammlungen(
             cookidoo, async_get_clientsession(hass)
         )
-    except Exception:  # noqa: BLE001
-        return []
-    return [
-        {
-            "value": k,
-            "label": f"{n} ({len(r)} Rezepte{', Cookidoo-Sammlung' if k.startswith('cookidoo:') else ''})",
-        }
-        for k, n, r in listen
     ]
 
 
-async def _pruefen(hass, werte):
-    """Fehlerschlüssel oder None. Holt die Tabelle einmal und liest sie."""
-    from .coordinator import csv_holen
+def _listen_verschieden(werte: Mapping[str, Any]) -> bool:
+    """Sind Wunsch-, Einkaufs- und (falls gewählt) Zutatenliste drei verschiedene Listen?"""
+    listen = [
+        werte[feld]
+        for feld in (CONF_WISHLIST, CONF_SHOPPING, CONF_ZUTATEN)
+        if werte.get(feld)
+    ]
+    return len(set(listen)) == len(listen)
 
-    listen = [werte[CONF_WISHLIST], werte[CONF_SHOPPING]] + (
-        [werte[CONF_ZUTATEN]] if werte.get(CONF_ZUTATEN) else []
-    )
-    if len(set(listen)) != len(listen):
-        return "gleiche_liste"
+
+async def _pruefen(hass: HomeAssistant, werte: Mapping[str, Any]) -> dict[str, str]:
+    """Listen verschieden, Tabelle erreichbar und lesbar? Liefert die Fehler für das Formular."""
+    if not _listen_verschieden(werte):
+        return {"base": "gleiche_liste"}
     try:
-        raw = await csv_holen(hass, werte[CONF_URL].strip())
-    except Exception:  # noqa: BLE001 - jede Art Verbindungsfehler
-        return "keine_verbindung"
-    try:
+        raw = await tabelle_holen(hass, werte[CONF_URL])
         await hass.async_add_executor_job(angebotsdatei.aus_bytes, raw)
-    except Exception:  # noqa: BLE001
-        return "keine_tabelle"
-    return None
+    except aiohttp.ClientError, TimeoutError:
+        return {"base": "keine_verbindung"}
+    except ValueError, csv.Error:
+        return {"base": "keine_tabelle"}
+    except Exception:
+        _LOGGER.exception("Unerwarteter Fehler beim Prüfen der Angebotstabelle")
+        return {"base": "unknown"}
+    return {}
 
 
-class AngeboteWunschlisteFlow(config_entries.ConfigFlow, domain=DOMAIN):
+class AngeboteWunschlisteFlow(ConfigFlow, domain=DOMAIN):
+    """Einrichten und neu konfigurieren."""
+
     VERSION = 1
+    MINOR_VERSION = 2
 
-    async def async_step_user(self, user_input=None):
-        fehler = {}
+    @staticmethod
+    @callback
+    @override
+    def async_get_options_flow(config_entry: WunschConfigEntry) -> Optionen:
+        """Dialog „Konfigurieren“."""
+        return Optionen()
+
+    @override
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Einrichten: Angebotstabelle, Listen und die wichtigsten Optionen."""
+        fehler: dict[str, str] = {}
         if user_input is not None:
-            user_input[CONF_URL] = user_input[CONF_URL].strip()
-            fehler_key = await _pruefen(self.hass, user_input)
-            if fehler_key:
-                fehler["base"] = fehler_key
-            else:
-                await self.async_set_unique_id(
-                    f"{user_input[CONF_WISHLIST]}->{user_input[CONF_SHOPPING]}"
-                )
-                self._abort_if_unique_id_configured()
-                # Verbindung (Tabelle, Listen) in data, alles Übrige in options (änderbar unter „Konfigurieren“)
+            user_input = {**user_input, CONF_URL: user_input[CONF_URL].strip()}
+            await self.async_set_unique_id(listen_id(user_input))
+            self._abort_if_unique_id_configured()
+            fehler = await _pruefen(self.hass, user_input)
+            if not fehler:
                 return self.async_create_entry(
                     title="Angebote-Wunschliste",
                     data={k: v for k, v in user_input.items() if k in VERBINDUNG},
@@ -179,36 +209,64 @@ class AngeboteWunschlisteFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         k: v for k, v in user_input.items() if k not in VERBINDUNG
                     },
                 )
+        werte = user_input or {}
         return self.async_show_form(
-            step_id="user", data_schema=_schema(user_input or {}), errors=fehler
+            step_id="user",
+            data_schema=probatio.Schema(
+                {**_verbindung_felder(werte), **_options_felder(werte)}
+            ),
+            errors=fehler,
         )
 
-    @staticmethod
-    @callback
-    def async_get_options_flow(config_entry):
-        return Optionen()
-
-
-class Optionen(config_entries.OptionsFlow):
-    async def async_step_init(self, user_input=None):
-        fehler = {}
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Neu konfigurieren: andere Adresse oder andere Listen, alles Gelernte bleibt."""
+        entry: WunschConfigEntry = self._get_reconfigure_entry()
+        fehler: dict[str, str] = {}
         if user_input is not None:
-            user_input[CONF_URL] = user_input[CONF_URL].strip()
-            fehler_key = await _pruefen(self.hass, user_input)
-            if fehler_key:
-                fehler["base"] = fehler_key
-            else:
-                user_input.setdefault(CONF_ZUTATEN, None)
-                user_input.setdefault(CONF_RIG_STECKDOSE, None)
-                user_input.setdefault(CONF_KI, None)
-                return self.async_create_entry(title="", data=user_input)
-        werte = {
-            **self.config_entry.data,
-            **self.config_entry.options,
-            **(user_input or {}),
-        }
+            user_input = {**user_input, CONF_URL: user_input[CONF_URL].strip()}
+            unique_id = listen_id(user_input)
+            await self.async_set_unique_id(unique_id)
+            if unique_id != entry.unique_id:
+                self._abort_if_unique_id_configured()
+            fehler = await _pruefen(self.hass, {**entry.options, **user_input})
+            if not fehler:
+                return self.async_update_reload_and_abort(
+                    entry, unique_id=unique_id, data_updates=user_input
+                )
         return self.async_show_form(
-            step_id="init",
-            data_schema=_schema(werte, await _rezeptlisten(self.hass)),
+            step_id="reconfigure",
+            data_schema=probatio.Schema(_verbindung_felder(user_input or entry.data)),
             errors=fehler,
+        )
+
+
+class Optionen(OptionsFlowWithReload):
+    """Alles außer Angebotstabelle und Listen."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Optionen ändern; der Eintrag lädt danach neu."""
+        bisher = self.config_entry.options
+        fehler: dict[str, str] = {}
+        if user_input is not None:
+            if _listen_verschieden({**self.config_entry.data, **user_input}):
+                # was das Formular nicht zeigt, bleibt: ein früher eingestelltes Intervall und die Rezeptlisten,
+                # solange die Cookidoo-Integration gerade nicht läuft
+                behalten = {
+                    k: bisher[k]
+                    for k in (CONF_INTERVAL, CONF_REZEPTLISTEN, CONF_VORRAT)
+                    if k in bisher
+                }
+                leer = dict.fromkeys((CONF_ZUTATEN, CONF_RIG_STECKDOSE, CONF_KI))
+                return self.async_create_entry(data={**leer, **behalten, **user_input})
+            fehler = {"base": "gleiche_liste"}
+        werte = {**bisher, **(user_input or {})}
+        felder = _options_felder(werte)
+        if listen := await _rezeptlisten(self.hass):
+            felder.update(_rezept_felder(werte, listen))
+        return self.async_show_form(
+            step_id="init", data_schema=probatio.Schema(felder), errors=fehler
         )
