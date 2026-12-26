@@ -53,7 +53,7 @@ from .const import (
     VERBINDUNG,
     listen_id,
 )
-from .coordinator import WunschConfigEntry, tabelle_holen
+from .coordinator import WunschConfigEntry, neue_einkaufsliste, tabelle_holen
 from .logik import REIHENFOLGE_STANDARD
 
 _LOGGER = logging.getLogger(__name__)
@@ -232,6 +232,9 @@ class AngeboteWunschlisteFlow(ConfigFlow, domain=DOMAIN):
                 self._abort_if_unique_id_configured()
             fehler = await _pruefen(self.hass, {**entry.options, **user_input})
             if not fehler:
+                if user_input[CONF_SHOPPING] != entry.data[CONF_SHOPPING]:
+                    await self.hass.config_entries.async_unload(entry.entry_id)
+                    await neue_einkaufsliste(self.hass, entry.entry_id)
                 return self.async_update_reload_and_abort(
                     entry, unique_id=unique_id, data_updates=user_input
                 )

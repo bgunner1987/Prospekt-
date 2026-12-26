@@ -35,7 +35,7 @@
       },
       "reconfigure": {
         "title": "Angebotstabelle und Listen",
-        "description": "Adresse der Angebotstabelle ändern oder andere Listen verwenden. Alle übrigen Einstellungen und alles Gelernte bleiben.",
+        "description": "Adresse der Angebotstabelle ändern oder andere Listen verwenden. Alle übrigen Einstellungen und alles Gelernte bleiben. Bei einer neuen Einkaufsliste bleibt auf der alten stehen, was schon dort steht.",
         "data": {
           "url": "Adresse der Angebotstabelle (Pi)",
           "wunschliste": "Wunschliste",

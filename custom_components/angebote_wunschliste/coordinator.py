@@ -138,6 +138,21 @@ async def tabelle_holen(hass: HomeAssistant, url: str, zeit: float = 30) -> byte
     return raw
 
 
+async def neue_einkaufsliste(hass: HomeAssistant, entry_id: str) -> None:
+    """Gedächtnis auf eine andere Einkaufsliste umstellen (der Eintrag ist dabei entladen).
+
+    Es merkt sich die Einträge der alten Liste. Auf der neuen fehlen sie; ohne Umstellen gälten alle Wünsche als
+    abgehakt und kämen für die laufenden Angebote nicht mehr auf die Liste.
+    """
+    wuensche = Store[Gedaechtnis](hass, 1, f"{DOMAIN}.{entry_id}")
+    gedaechtnis = await wuensche.async_load() or {}
+    for z in gedaechtnis.values():
+        z.update(uid=None, geschrieben=None, angebote=[])
+    await wuensche.async_save(gedaechtnis)
+    for teil in (".einkauf", ".zutaten"):
+        await Store[Gedaechtnis](hass, 1, f"{DOMAIN}.{entry_id}{teil}").async_remove()
+
+
 def fehlergrund(exc: BaseException) -> str:
     """Kurzer Grund ohne die Adresse der Tabelle (sie enthält den Zugangsschlüssel)."""
     if isinstance(exc, aiohttp.ClientResponseError):

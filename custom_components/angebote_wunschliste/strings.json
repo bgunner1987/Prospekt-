@@ -35,7 +35,7 @@
       },
       "reconfigure": {
         "title": "Offer table and lists",
-        "description": "Change the address of the offer table or use other lists. All other settings and everything learned are kept.",
+        "description": "Change the address of the offer table or use other lists. All other settings and everything learned are kept. After a change of the shopping list, entries already on the old list stay there.",
         "data": {
           "url": "Offer table URL (Pi)",
           "wunschliste": "Wish list",
