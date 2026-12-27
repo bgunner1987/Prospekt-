@@ -10,6 +10,20 @@ W: Tamagotchi / Penny 14,99 (unsicher)
 Butter / *Kerrygold Penny 1,66 · Weihbauer Rewe 1,99
 ```
 
+Der Angebotsfinder ist das Programm aus diesem Repository: Es läuft auf einem Rechner im Heimnetz (z. B. Raspberry Pi),
+liest jede Woche die Prospekte und stellt die Angebote als Tabelle bereit ([README.md](README.md)). Die Integration holt
+diese Tabelle und arbeitet mit To-do-Listen, die Home Assistant schon kennt – etwa „Lokale To-do-Liste“ oder Cookidoo.
+
+## Wofür man es nutzt
+
+* **Nichts verpassen:** Wünsche ohne Eile („Kinder Bueno“, „Raclette-Käse“) stehen auf der Wunschliste und erscheinen auf
+  der Einkaufsliste erst, wenn sie im Angebot sind.
+* **Günstig einkaufen:** Neben jedem normalen Eintrag steht, wo er diese Woche im Angebot ist.
+* **Einkauf nach Märkten planen:** Märkte ankreuzen, die man anfährt; die Liste ist nach Markt und Abteilung geordnet.
+* **Kochen, was günstig ist:** Rezepte aus Cookidoo nach den Angeboten der Woche.
+
+## Was die Integration im Einzelnen macht
+
 * **„W:“ davor:** Jeder im Haus sieht, dass der Eintrag von der Wunschliste kam und nicht eilig ist (bis 0.8.3
   „Wunsch:“; vorhandene Einträge werden automatisch umbenannt).
 * **„*“ = Bestpreis:** Das Angebot ist für genau diesen Wunsch bzw. Eintrag so günstig wie in keiner früheren Woche
@@ -79,14 +93,35 @@ Butter / *Kerrygold Penny 1,66 · Weihbauer Rewe 1,99
   zurück ins Rezept; hakt jemand die Zutat in der App wieder auf, verschwindet die unveränderte Kopie. In beiden
   Fällen wird diese Zutat nicht noch einmal hochgeholt. Wird ein Rezept von der Einkaufsliste genommen, bleiben schon
   hochgeholte Zutaten in „Zusätzliche Einkäufe“ stehen. Einschalten: in den Optionen die Cookidoo-Zutatenliste wählen.
-* **Wann:** alle 15 Minuten (einstellbar) und **wenige Sekunden nach jeder Änderung** an Wunsch- oder Einkaufsliste
+* **Wann:** alle 15 Minuten und **wenige Sekunden nach jeder Änderung** an Wunsch- oder Einkaufsliste
   (neuer oder gelöschter Eintrag). „Jetzt abgleichen“ (Aktion `angebote_wunschliste.abgleichen`) gleicht sofort ab.
   Die Angebote selbst ändern sich einmal je Woche (Wochenlauf des Angebotsfinders, sonntags).
 * **Ohne Angebotstabelle passiert nichts:** Ist der Pi nicht erreichbar, bleibt die Einkaufsliste, wie sie ist.
 
+## Einkauf nach Märkten (ab 0.13.0)
+
+Die Option „Einkauf nach Märkten“ ist ab Werk an. Jeder Eintrag kommt dann in den günstigsten der gewählten Märkte: vorn
+eine dreistellige Nummer (erste Ziffer Markt, dahinter die Abteilung), darüber eine Überschrift je Markt, ganz oben
+„egal wo“ für alles ohne Angebot:
+
+```
+000 —— EGAL WO ——
+001. Kartoffeln
+500 —— PENNY ——
+503. Butter › Kerrygold
+```
+
+* **Märkte wählen:** Schalter `switch.angebote_wunschliste_markt_aldi`, `…_edeka`, `…_rewe`, `…_lidl`, `…_penny`,
+  `…_netto`, `…_kaufland` und `…_andere_markte`. Zwei Minuten nach dem letzten Umschalten wird die Liste neu sortiert.
+* **Gleich teuer:** Es gilt der erste Markt, die anderen stehen in Klammern.
+* **Neue Prospekte ausgewertet** (sonntags): Alle Märkte sind wieder an.
+* Der Sensor `sensor.angebote_wunschliste_einkauf_nach_markten` zeigt die Märkte, nach denen die Liste gerade sortiert
+  ist; Attribute: gewählte Märkte, `wartet_bis`, Angebotswoche.
+* Ausschalten stellt die Anzeige mit Händler und Preis hinter dem Eintrag wieder her.
+
 ## Steckdose des Rigs (ab 0.8.0, Angebotsfinder ab 0.9.16)
 
-*Angebote-Wunschliste → Konfigurieren → „Steckdose des Rigs“* (z. B. `switch.eve_energy_20ebo8301_2`). Home Assistant
+*Angebote-Wunschliste → Konfigurieren → „Steckdose des Rigs“* (z. B. `switch.steckdose_rig`). Home Assistant
 fragt den Pi jede Minute (`…/rig-strom.json`) und schaltet die Steckdose **ein**, wenn der Wochenlauf das Rig braucht,
 und **aus**, wenn der Pi es sicher heruntergefahren hat. Ausgeschaltet wird nur, was Home Assistant selbst
 eingeschaltet hat; meldet der Pi kein sicheres Aus, bleibt der Strom an. Sensor `sensor.angebote_wunschliste_rig`:
@@ -186,7 +221,41 @@ cards:
         name: Auf die Einkaufsliste
 ```
 
+## Beispiele für Automationen
+
+**Nachricht, sobald Wünsche im Angebot sind** (`notify.handy` durch das eigene Ziel ersetzen):
+
+```yaml
+alias: Wünsche im Angebot
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.angebote_wunschliste_wunsche_im_angebot
+    above: 0
+actions:
+  - action: notify.send_message
+    target:
+      entity_id: notify.handy
+    data:
+      message: >-
+        Im Angebot: {{ state_attr('sensor.angebote_wunschliste_wunsche_im_angebot', 'im_angebot')
+        | map(attribute='wunsch') | join(', ') }}
+```
+
+**Vor dem Einkauf frisch abgleichen**, z. B. beim Verlassen des Hauses:
+
+```yaml
+alias: Einkaufsliste vor dem Einkauf abgleichen
+triggers:
+  - trigger: state
+    entity_id: input_boolean.einkaufen
+    to: "on"
+actions:
+  - action: angebote_wunschliste.abgleichen
+```
+
 ## Voraussetzungen
+
+Home Assistant ab 2026.12.
 
 1. **Angebotsfinder ab 0.9.11 auf dem Pi** (ab 0.9.13 mit Suchbegriffen vom Rig). Ab dieser Version behält die Fortschrittsseite ihre Adresse, auch nach
    einem Neustart oder einem neuen Paket. Die Angebotstabelle liegt dort unter `…/angebotstabelle.csv`
@@ -197,6 +266,7 @@ cards:
    nimmt keine neuen Einträge an und lässt sich nicht umbenennen (Home Assistant kann dort nur abhaken); Zutaten aus
    Rezepten werden deshalb nicht ergänzt.
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
 **Mit HACS** (Repository muss öffentlich sein, HACS installiert nicht aus privaten Repositories):
@@ -205,17 +275,18 @@ installieren → Home Assistant neu starten.
 
 **Ohne HACS:** den Ordner `custom_components/angebote_wunschliste` nach `/config/custom_components/` kopieren (z. B. mit
 dem Add-on *File editor* oder *Samba*) und Home Assistant neu starten.
+<!-- ha-marketplace:exclude-end -->
 
 ## Einrichten
 
 *Einstellungen → Geräte & Dienste → Integration hinzufügen → „Angebote-Wunschliste“*. Beim Speichern holt die
 Integration die Angebotstabelle einmal und prüft, ob sie lesbar ist (sonst Fehlermeldung im Formular).
 
-**Beim Einrichten** (Verbindung, später unter „Konfigurieren“ änderbar):
+**Verbindung** (später über *⋮ → Neu konfigurieren* änderbar; Optionen und alles Gelernte bleiben):
 
 | Feld | Bedeutung | Beispiel |
 |---|---|---|
-| Adresse der Angebotstabelle (Pi) | Link „angebotstabelle.csv“ von der Fortschrittsseite des Angebotsfinders | `http://192.168.178.120:45745/…/angebotstabelle.csv` |
+| Adresse der Angebotstabelle (Pi) | Link „angebotstabelle.csv“ von der Fortschrittsseite des Angebotsfinders | `http://raspberrypi.local:45745/…/angebotstabelle.csv` |
 | Wunschliste | To-do-Liste mit euren Wünschen; die Wünsche bleiben dort stehen | `todo.wunschliste` |
 | Einkaufsliste | Liste, auf die „W: …“ geschrieben wird; bei Cookidoo „Zusätzliche Einkäufe“ | `todo.cookidoo_zusatzliche_einkaufe` |
 
@@ -226,26 +297,53 @@ Integration die Angebotstabelle einmal und prüft, ob sie lesbar ist (sonst Fehl
 | Vorsatz vor Wünschen | Text vor Wünschen auf der Einkaufsliste | `W: ` |
 | Einkaufsliste mit Angeboten ergänzen | normale Einträge bekommen das Angebot angehängt („Butter / Kerrygold Penny 2,22“) | an |
 | Nach Abteilungen sortieren | Nummer der Abteilung vor jedem Eintrag („03. Butter“) | an |
+| Einkauf nach Märkten | Einträge unter dem günstigsten gewählten Markt, siehe oben | an |
 | Reihenfolge der Abteilungen | eine je Zeile, Anfang des Namens genügt | Obst & Gemüse … Sonstiges |
 | KI-Aufgabe für unbekannte Einträge | `ai_task.…`, ordnet unbekannte Einträge einer Abteilung zu | leer (aus) |
 | Cookidoo-Zutatenliste | Rezeptzutaten im Angebot in die Einkaufsliste holen | leer (aus) |
 | Steckdose des Rigs | schaltbare Steckdose, siehe unten | leer (aus) |
 | Angebote je Wunsch | 1–5; gilt auch für normale Einträge | 2 |
-| Abgleich alle … Minuten | 5–1440; Änderungen an den Listen zusätzlich nach wenigen Sekunden | 15 |
 | Cookidoo-Listen für Rezeptvorschläge | nur sichtbar mit Cookidoo-Integration | leer (aus) |
 | Vorrat | Zutaten, die bei Rezeptvorschlägen nicht mitzählen | Wasser, Salz, Pfeffer, Eiswürfel |
+
+Das Feld „Abgleich alle … Minuten“ gibt es seit 0.14.0 nicht mehr; es gelten 15 Minuten. Wer früher einen anderen Wert
+eingestellt hat, behält ihn. Für andere Zeiten die Aktion `abgleichen` in einer Automation verwenden.
+
+Wird über *Neu konfigurieren* eine andere **Einkaufsliste** gewählt, bleibt auf der alten stehen, was schon dort steht.
+
+## Entitäten
 
 Danach gibt es das Gerät „Angebote-Wunschliste“ mit dem Sensor `sensor.angebote_wunschliste_wunsche_im_angebot`
 (Anzahl der Wünsche im Angebot; Attribute: welche Wünsche mit welchen Angeboten, welche ohne Angebot, Abteilungen,
 Fehler beim Schreiben) und, je nach Optionen, `sensor.angebote_wunschliste_rezeptvorschlage`,
 `sensor.angebote_wunschliste_rig`, `select.angebote_wunschliste_rezept_wahlen` und
-`button.angebote_wunschliste_rezept_auf_die_einkaufsliste`. Alles läuft lokal; gelesen wird nur die Tabelle vom Pi
-(und, wenn gewählt, Cookidoo und die KI-Aufgabe).
+`button.angebote_wunschliste_rezept_auf_die_einkaufsliste`. Mit „Einkauf nach Märkten“ kommen die Schalter der Märkte und
+`sensor.angebote_wunschliste_einkauf_nach_markten` dazu. Die Entitäts-IDs gelten für Home Assistant auf Deutsch; in
+anderen Sprachen werden sie beim ersten Anlegen aus dem englischen Namen gebildet. Bestehende IDs bleiben.
+
+Alles läuft lokal; gelesen wird nur die Tabelle vom Pi (und, wenn gewählt, Cookidoo und die KI-Aufgabe).
+
+**Unterstützt** werden der Angebotsfinder ab 0.9.11 und jede To-do-Liste in Home Assistant, die Einträge anlegen,
+umbenennen, abhaken und löschen kann, dazu eine schaltbare Steckdose (`switch`), eine KI-Aufgabe (`ai_task`) und die
+Cookidoo-Integration.
+
+## Woher die Daten kommen und wie oft
+
+| Was | Woher | Wann |
+|---|---|---|
+| Angebotstabelle, Preisliste | Pi, im Heimnetz | alle 15 Minuten und wenige Sekunden nach einer Änderung an den Listen |
+| Angebotsdatenbank (für „*“) | Pi | höchstens alle 6 Stunden |
+| Stand des Rigs | Pi | jede Minute, nur mit gewählter Steckdose |
+| Wunsch-, Einkaufs- und Zutatenliste | Home Assistant | bei jedem Abgleich |
+| Rezepte | Cookidoo-Integration | Listen höchstens alle 6 Stunden, Rezepte einmal |
+
+Ist der Pi nicht erreichbar, sind die Sensoren „nicht verfügbar“ (die Märkte bleiben wählbar) und die Einkaufsliste
+bleibt, wie sie ist. Das Protokoll nennt den Ausfall einmal und die Rückkehr einmal.
 
 ## Aktionen
 
 **`angebote_wunschliste.abgleichen`** – Jetzt abgleichen: Wunsch- und Einkaufsliste sofort mit den Angeboten
-abgleichen, ohne auf das Intervall zu warten. Keine Felder. Scheitert der Abgleich (Pi nicht erreichbar, Tabelle
+abgleichen, ohne auf die nächsten 15 Minuten zu warten. Keine Felder. Scheitert der Abgleich (Pi nicht erreichbar, Tabelle
 unlesbar, Liste nicht verfügbar), meldet die Aktion den Grund.
 
 **`angebote_wunschliste.rezept_einkaufen`** – Rezept auf die Einkaufsliste: setzt die Zutaten eines Cookidoo-Rezepts
@@ -275,7 +373,8 @@ Ohne geladene Cookidoo-Integration oder mit leerer ID meldet die Aktion einen Ei
   (`03. W: LANDLIEBE Haltbare Milch 3,5 Prozent / Kaufland 0,99`), bei euren eigenen Einträgen den Eintrag ohne
   Angebot – und merkt sich das für diesen Text. Im Protokoll steht der eigentliche Grund, z. B.
   `CookidooRequestException: … ← ClientResponseError: 400, message='Bad Request'`.
-* **Abgelaufene Cookidoo-Anmeldung:** wird erneuert, der Eintrag gleich noch einmal geschrieben.
+* **Abgelaufene Cookidoo-Anmeldung:** wird erneuert, der Eintrag gleich noch einmal geschrieben (bis 0.13.2 schlug das
+  Erneuern mit der aktuellen Cookidoo-Bibliothek immer fehl).
 * **Andere Fehler** (Cookidoo nicht erreichbar, Serverfehler): Der Eintrag wird nicht bei jedem Abgleich neu versucht,
   sondern nach 15 Minuten, dann 30, 60 … bis höchstens 6 Stunden. Ins Protokoll kommt der erste Fehlschlag mit Grund
   (Warnung), Wiederholungen nur als Debug, der Erfolg danach als Info. Im Sensor steht `fehler` mit „pausiert bis …“.
@@ -292,10 +391,36 @@ Ohne geladene Cookidoo-Integration oder mit leerer ID meldet die Aktion einen Ei
   (`/tmp/angebote_wunschliste_<id>`). Startet der eigene Prozess nicht, rechnet die Integration eine Stunde lang wie
   bisher und schreibt eine Warnung ins Protokoll. Das Ergebnis ist in beiden Fällen dasselbe.
 
+## Problembehebung
+
+| Was man sieht | Ursache und Abhilfe |
+|---|---|
+| „Angebotstabelle nicht erreichbar“ beim Einrichten | Pi aus, Angebotsfinder nicht gestartet oder Adresse falsch. Link „angebotstabelle.csv“ auf der Fortschrittsseite neu kopieren. |
+| „Unter der Adresse liegt keine lesbare Angebotstabelle“ | Die Adresse führt auf die Fortschrittsseite statt auf die CSV-Datei, oder die Datei ist leer. |
+| Adresse hat sich geändert | *⋮ → Neu konfigurieren*, neue Adresse eintragen. |
+| Reparaturhinweis „… gibt es nicht mehr“ | Eine gewählte Liste, KI-Aufgabe oder Steckdose fehlt seit mindestens 10 Minuten. Andere wählen; der Hinweis verschwindet von selbst. |
+| Eintrag bekommt kein Angebot | Attribut `ohne_angebot` ansehen. Gesucht wird nur im Artikelnamen; ein allgemeineres Wort findet mehr. |
+| Eintrag wird nicht geschrieben | Attribut `fehler` des Sensors „Wünsche im Angebot“ und das Protokoll nennen den Grund. |
+| Rezeptvorschläge fehlen | Cookidoo-Integration geladen? Attribut `fehler` des Sensors „Rezeptvorschläge“. |
+
+**Diagnosedaten** (*⋮ → Diagnosedaten herunterladen*) enthalten Einstellungen, Zählwerte und Zustände. Die Adresse der
+Tabelle (mit Schlüssel) und der Vorrat sind geschwärzt, Listeneinträge stehen nicht darin.
+
+## Bekannte Grenzen
+
+* Es gibt nur Angebote, die der Angebotsfinder gelesen hat; normale Ladenpreise kennt die Integration nicht.
+* Wörterbuch, Abteilungen und Zustandstexte sind deutsch. Namen, Dialoge und Meldungen gibt es auf Deutsch und Englisch.
+* Einträge werden auf 100 Zeichen gekürzt.
+* Die Zutatenliste von Cookidoo lässt sich nur abhaken, deshalb werden Zutaten in „Zusätzliche Einkäufe“ kopiert.
+* Die Merkliste von Cookidoo wird über eine nicht dokumentierte Adresse gelesen und kann ausfallen.
+* „Meine Kreationen“ aus Cookidoo werden nicht gelesen.
+* Der Angebotsfinder wird im Netz nicht automatisch gefunden; die Adresse trägt man von Hand ein.
+
 ## Entfernen
 
 1. *Einstellungen → Geräte & Dienste → Angebote-Wunschliste → ⋮ → Löschen.* Gerät, Sensoren und Aktionen
-   verschwinden; die gespeicherten Daten (`.storage/angebote_wunschliste.<id>…`) löscht die Integration mit.
+   verschwinden; die gespeicherten Daten (`.storage/angebote_wunschliste.<id>…`) und den temporären Ordner löscht die
+   Integration mit.
 2. Einträge, die schon auf der Einkaufsliste stehen („W: …“, ergänzte Angebote, Nummern „03. “), bleiben dort stehen.
    Wer sie nicht mehr möchte, löscht sie in der Liste bzw. benennt sie zurück. Vorher in den Optionen „Nach
    Abteilungen sortieren“ und „Einkaufsliste mit Angeboten ergänzen“ ausschalten und einen Abgleich abwarten: Dann
@@ -306,20 +431,20 @@ Ohne geladene Cookidoo-Integration oder mit leerer ID meldet die Aktion einen Ei
 
 ## Qualität (Integration Quality Scale)
 
-Die Integration folgt den Regeln der Stufen Bronze und Silver der
-[Integration Quality Scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/rules); den Stand
-je Regel nennt `custom_components/angebote_wunschliste/quality_scale.yaml`. Ausnahmen: kein Anmeldefluss (keine
-Zugangsdaten), keine eigenen Auslöser und Bedingungen. Das Symbol für die Integrationsliste (Regel „brands“) gibt es
-für eigene Integrationen nur über das Repository home-assistant/brands; das ist noch offen.
+Die Integration erfüllt die Regeln aller vier Stufen (Bronze, Silver, Gold, Platinum) der
+[Integration Quality Scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/rules), nach eigener
+Prüfung – offiziell eingestuft werden nur Integrationen, die Home Assistant selbst mitliefert. Den Stand je Regel mit
+Begründung der Ausnahmen (z. B. keine Anmeldung, keine automatische Erkennung) nennt
+`custom_components/angebote_wunschliste/quality_scale.yaml`.
 
 ## Geprüft
 
 * Abgleich mit der echten Angebotstabelle vom 30.11.2026 (140 Artikel).
-* Integration gegen echtes Home Assistant 2026.2 (`pytest tests_ha`, 32 Tests): lokale To-do-Listen, Tabelle per HTTP –
-  hinzufügen, „(unsicher)“, spezielle und allgemeine Wünsche, abhaken, Angebot vorbei, Pi nicht erreichbar,
-  Einrichtungsfehler und Wiederherstellen, Start ohne Aufhalten, Liste erscheint erst nach dem Start, abgelehnte und
-  gescheiterte Schreibversuche (nachgestellt mit einer Liste, die bestimmte Texte mit HTTP 400 bzw. 500 ablehnt),
-  abgelaufene Anmeldung, Steckdose „nicht verfügbar“, Aktionen mit Fehlern, Entladen und erneutes Laden.
-* Testabdeckung der Integration: über 95 % (Logiktests in `tests/` und `tests_ha/` zusammen).
-* **Nicht geprüft:** Cookidoo selbst. Ob Cookidoo an der Länge oder an einem Zeichen scheitert, zeigt das Protokoll
-  beim nächsten Mal (Ursache hinter „Failed to save …“).
+* Integration gegen echtes Home Assistant 2026.12.3 (`pytest tests_ha`, 74 Tests): Einrichten, Neu konfigurieren und
+  Optionen mit allen Fehlern, Umstellung alter Einträge, lokale To-do-Listen, Tabelle per HTTP, Wünsche, Ergänzungen,
+  Märkte, Rezepte, Steckdose, Ausfälle, abgelehnte und gescheiterte Schreibversuche (nachgestellt), Reparaturhinweise,
+  Diagnose, Entladen, Löschen; Rechnen im eigenen Prozess und im Notfallweg mit gleichem Ergebnis.
+* Testabdeckung: jedes Modul über 95 % (`tests/` und `tests_ha/` zusammen).
+* **Nicht geprüft:** Cookidoo selbst. Aufrufe und Namen sind nur mit der Cookidoo-Bibliothek von Home Assistant
+  2026.12.3 abgeglichen. Ob Cookidoo an der Länge oder an einem Zeichen scheitert, zeigt das Protokoll beim nächsten
+  Mal (Ursache hinter „Failed to save …“).

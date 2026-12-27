@@ -149,6 +149,7 @@ FUELLWOERTER = {
     "wunsch",
 }
 # Wörter, die im Kurznamen nichts aussagen
+# „Dtsch.“, „Kl. II“: Herkunft/Klasse, keine Marke
 KURZ_WEG = {
     "original",
     "originale",
@@ -214,7 +215,7 @@ KURZ_WEG = {
     "kl",
     "lose",
     "tk",
-}  # „Dtsch.“, „Kl. II“: Herkunft/Klasse, keine Marke
+}
 
 # Wünsche, die eine Marke bzw. ein Markenprodukt sind (wie „M&M's“, aber mit bekanntem Grundwort: „Kinderschokolade“
 # ist Kinder Schokolade von Ferrero, nicht Schokolade für Kinder). Für sie zählen nur Treffer im Artikelnamen, keine
@@ -587,18 +588,15 @@ class Suche:
     art: str = "unbekannt"  # wort | unterart | kompositum | unbekannt
     kopf: bool = True
     min_kopf: int = 4
-    modifikatoren: list[str] = field(
-        default_factory=list
-    )  # Bestimmungswort-Varianten (rinder, rind)
+    # Bestimmungswort-Varianten (rinder, rind)
+    modifikatoren: list[str] = field(default_factory=list)
     modifikator_terme: list[str] = field(default_factory=list)
     extras: list[str] = field(default_factory=list)
     nicht: list[Muster] = field(default_factory=list)
-    ki_begriffe: list[str] = field(
-        default_factory=list
-    )  # Oberbegriffe für KI-Einordnung
-    basis: list[str] = field(
-        default_factory=list
-    )  # gleichbedeutende Wörter (Treffer darauf = keine Sorte)
+    # Oberbegriffe für KI-Einordnung
+    ki_begriffe: list[str] = field(default_factory=list)
+    # gleichbedeutende Wörter (Treffer darauf = keine Sorte)
+    basis: list[str] = field(default_factory=list)
     nutzer: list[str] = field(default_factory=list)  # Wörter des Eintrags
 
     @property
@@ -1233,16 +1231,16 @@ def _nennt_produkt(suche: Suche, t: _Text, wort: str, wb: Woerterbuch) -> bool:
     if wort in t.name_woerter:
         if wort not in t.produkt_woerter:
             return False
-    elif (
-        wort not in t.produkt_flach
-    ):  # Wortgruppe oder zwei Wörter („kinder Schokolade“)
+    elif wort not in t.produkt_flach:
+        # Wortgruppe oder zwei Wörter („kinder Schokolade“)
         return False
     if (
         suche.art in ("wort", "kompositum")
         and wort in t.marke
         and wort not in t.nach_marke
         and not _marke_oder_unterart(wort, wb)
-    ):  # „MILKA Erdbeer“ bleibt Schokolade
+    ):
+        # „MILKA Erdbeer“ bleibt Schokolade
         andere = {_begriff_im_wort(wb, w) for w in t.nach_marke} - {None, suche.begriff}
         if andere:
             return False
@@ -1274,9 +1272,8 @@ def _fremde_marke_davor(suche: Suche, t: _Text, wort: str, wb: Woerterbuch) -> b
             continue
         hit = wb.nachschlagen(w)  # (Begriff, Art, Wort)
         begriff = hit[0] if hit else None
-        if (
-            begriff is None
-        ):  # Marke aus zwei Wörtern („Ritter Sport“): (Wortgruppe, Begriff, Art)
+        if begriff is None:
+            # Marke aus zwei Wörtern („Ritter Sport“): (Wortgruppe, Begriff, Art)
             gruppe = wb.gruppe_im_text(" ".join(davor[i : i + 2]))
             begriff = gruppe[1] if gruppe else None
         if begriff is None or begriff.name == suche.begriff:
@@ -1458,9 +1455,8 @@ def _wort_original(artikel: str, wort_norm: str) -> str | None:
 
 def _schoen(w: str) -> str:
     """Wort in Großbuchstaben normal schreiben."""
-    if (
-        len(w) >= 3 and w.isupper() and not re.search(r"[\d&]", w)
-    ):  # „M&M“ bleibt (nicht „M&m“)
+    if len(w) >= 3 and w.isupper() and not re.search(r"[\d&]", w):
+        # „M&M“ bleibt (nicht „M&m“)
         return w.capitalize()
     return w
 
@@ -1529,7 +1525,8 @@ def kurzname(treffer: Treffer, suche: Suche) -> str:
             or f == treffer.wort
             or (getroffen and f == flach(getroffen))
             or any(t in KURZ_WEG for t in teile)
-        ):  # „Grill-oder“ (aus „Grill- oder Ofenkäse“) ist keine Marke
+        ):
+            # „Grill-oder“ (aus „Grill- oder Ofenkäse“) ist keine Marke
             continue
         marke = m.group(1) if (m and i == 0) else w
         break
@@ -1685,9 +1682,8 @@ def auswaehlen(
     namen: dict[str, Angebot] = {}
     for t in kandidaten:
         k = kurzname(t, suche)
-        key = (
-            flach(k) or "#" + t.angebot.haendler
-        )  # ohne Kurznamen: je Händler das günstigste
+        # ohne Kurznamen: je Händler das günstigste
+        key = flach(k) or "#" + t.angebot.haendler
         a = t.angebot
         if key in namen:
             frueher = namen[key]

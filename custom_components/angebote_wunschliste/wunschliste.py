@@ -78,9 +78,8 @@ def planen(
         if uid and item is None:  # abgehakt oder gelöscht
             erledigt |= set(z.get("angebote", []))
             uid = None
-        elif item is not None and item["summary"] != z.get(
-            "geschrieben"
-        ):  # von Hand geändert: gehört euch
+        elif item is not None and item["summary"] != z.get("geschrieben"):
+            # von Hand geändert: gehört euch
             erledigt |= set(z.get("angebote", []))
             uid, item = None, None
         offen = [v for v in vorschlaege if v.angebot_schluessel not in erledigt]

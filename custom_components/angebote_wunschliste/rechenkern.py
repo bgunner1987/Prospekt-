@@ -146,9 +146,8 @@ def rechnen(
     alle, aktuell = logik.angebote_lesen(raw, heute)
     # Einkauf nach Märkten: neue Angebotswoche (sonntags die Prospekte ausgewertet) -> wieder alle Märkte
     woche = logik.angebotswoche(alle)
-    neue_woche = bool(
-        woche and woche_vorher and list(woche) > list(woche_vorher)
-    )  # nur vorwärts (nicht bei Rückgriff auf eine alte Tabelle)
+    # nur vorwärts (nicht bei Rückgriff auf eine alte Tabelle)
+    neue_woche = bool(woche and woche_vorher and list(woche) > list(woche_vorher))
     maerkte = None
     if maerkte_aus is not None:
         maerkte = (

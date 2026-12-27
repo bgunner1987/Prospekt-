@@ -1,3 +1,37 @@
+# Home-Assistant-Integration 0.13.2 → 0.14.0
+
+Alle vier Stufen der Integration Quality Scale (Stand je Regel in `quality_scale.yaml`), geprüft gegen Home Assistant
+2026.12.3. **Braucht Home Assistant ab 2026.12.** Entitäten, IDs, Attribute, Aktionen und gespeicherte Daten bleiben.
+
+Behoben:
+
+* **Abgelaufene Cookidoo-Anmeldung:** Das Erneuern rief eine Funktion auf, die es in der Cookidoo-Bibliothek von Home
+  Assistant 2026.12 nicht gibt, und scheiterte deshalb immer. Einträge pausierten dann, bis die Cookidoo-Integration
+  sich selbst neu anmeldete.
+* **Leere Angebotstabelle** (0 Bytes, etwa weil der Pi gerade schreibt) gilt als unlesbar. Bisher wären alle „W:“-Einträge
+  und Angebote von der Einkaufsliste verschwunden. Eine Tabelle nur mit Kopfzeile heißt weiter „keine Angebote“.
+* **„Konfigurieren“ löschte die Rezeptlisten**, wenn die Cookidoo-Integration gerade nicht lief, und gewählte Listen,
+  die Cookidoo gerade nicht lieferte. Beides bleibt jetzt; solche Listen stehen mit „zurzeit nicht lesbar“ zur Auswahl.
+* **Andere Einkaufsliste gewählt:** Alle Wünsche galten auf der neuen Liste als abgehakt und kamen für die laufenden
+  Angebote nicht darauf.
+* **Preis 0** in der Tabelle brach den Abgleich ab (Division durch null), ebenso eine Antwort zum Rig, die kein Objekt ist.
+* Neue Einträge nicht zurücklesbar: Der Abgleich brach ab, ohne sich die geschriebenen Einträge zu merken.
+* Fehlermeldungen zeigen die Adresse der Tabelle nicht mehr (sie enthält den Schlüssel).
+
+Neu und geändert:
+
+* **Neu konfigurieren:** Adresse, Wunschliste und Einkaufsliste ändern, ohne neu einzurichten. Sie stehen nicht mehr
+  unter „Konfigurieren“; bestehende Einträge werden beim ersten Start umgestellt.
+* **Kein Feld „Abgleich alle … Minuten“ mehr** (Regel „appropriate-polling“): Es gelten 15 Minuten, ein früher
+  eingestellter Wert bleibt.
+* **Reparaturhinweis**, wenn eine gewählte Liste, KI-Aufgabe oder Steckdose nicht mehr existiert. **Diagnosedaten** ohne
+  Schlüssel und ohne Listeneinträge. **Eigenes Symbol** in `brand/`.
+* Namen, Symbole und Fehlermeldungen übersetzt (Deutsch, Englisch). „Wünsche im Angebot“ ist vor dem ersten Abgleich
+  „unbekannt“ statt 0. Der Zeitpunkt `stand` wird nicht mehr in der Datenbank aufgezeichnet.
+* Beim Löschen verschwindet auch der Ordner mit der Angebotsdatenbank unter `/tmp`. Neu angelegt ist er nur für Home Assistant lesbar.
+* Alles mit Typangaben; `abgleich.py` und `angebotsdatei.py` auch in `angebote/einkauf` (gleiches Verhalten, auf 900
+  erzeugten Angeboten verglichen). Der Rechenprozess liegt in `rechner.py`. Tests: 74 mit echtem Home Assistant.
+
 # Angebotsfinder 0.9.32 → 0.9.33
 
 Seitenblick in der Sonntagsprüfung. Ergebnis der Messung vom 22.12. auf 146 Referenzseiten: Mit beiden Modellen

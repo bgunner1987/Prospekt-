@@ -192,9 +192,8 @@ ABTEILUNGEN = [
     ("sonstiges", "Sonstiges"),
 ]
 REIHENFOLGE_STANDARD = "\n".join(name for _, name in ABTEILUNGEN)
-NUMMER = re.compile(
-    r"^\d{2,3}\. "
-)  # „03. Butter“ (Abteilung) oder „203. Butter“ (Markt 2, Abteilung 03)
+# „03. Butter“ (Abteilung) oder „203. Butter“ (Markt 2, Abteilung 03)
+NUMMER = re.compile(r"^\d{2,3}\. ")
 
 
 def ohne_nummer(text: str | None) -> str:
@@ -259,9 +258,8 @@ class Sortierung:
     def abteilung_zu_nummer(self, text: str | None) -> str | None:
         """Abteilung zu der Nummer, mit der ein Text beginnt, oder None."""
         m = re.match(r"^(\d{2,3})\. ", text or "")
-        i = (
-            int(m.group(1)[-2:]) - 1 if m else -1
-        )  # dreistellig: die letzten beiden Ziffern sind die Abteilung
+        # dreistellig: die letzten beiden Ziffern sind die Abteilung
+        i = int(m.group(1)[-2:]) - 1 if m else -1
         return self.reihenfolge[i] if 0 <= i < len(self.reihenfolge) else None
 
     def abteilung_von(
@@ -374,11 +372,12 @@ MARKT_TRENNER = (
     " › "  # trennt im Markt-Modus den Eintrag vom Angebot; schreibt nur die Integration
 )
 KOPF = re.compile(r"^(\d)00 —— ([^—]+) ——$")
+# Ersatzfassung ohne Striche: „200 EDEKA“
 KOPF_EINFACH = re.compile(
     r"^(\d)00 (?:"
     + "|".join(re.escape(n.upper()) for n in [EGAL_WO] + [n for _, n, _ in MAERKTE])
     + r")$"
-)  # Ersatzfassung ohne Striche: „200 EDEKA“
+)
 DREI = re.compile(r"^(\d)(\d{2})\. ")
 _AUCH = re.compile(
     r" \(auch (?:"
@@ -529,9 +528,8 @@ def markt_text(
     v = wahl.vorschlag
     kurz = (("*" if v.bestpreis else "") + v.kurz) if v.kurz else ""
     ab = ""
-    if (
-        v.gueltig_von and (v.gueltig_von - heute).days >= 2
-    ):  # ab morgen (Sonntag: die neue Woche) zählt als gültig
+    if v.gueltig_von and (v.gueltig_von - heute).days >= 2:
+        # ab morgen (Sonntag: die neue Woche) zählt als gültig
         tage = (v.gueltig_von - heute).days
         ab = (
             f"ab {abgleich.WOCHENTAGE[v.gueltig_von.weekday()]}"
@@ -843,9 +841,8 @@ def einkauf_planen(
             and NUMMER.match(summary)
             and ohne_nummer(summary) == ohne_nummer(g.get("geschrieben"))
         ):
-            sortierung.lernen(
-                g.get("original", ""), summary
-            )  # nur die Nummer von Hand geändert: Abteilung lernen
+            # nur die Nummer von Hand geändert: Abteilung lernen
+            sortierung.lernen(g.get("original", ""), summary)
             g = dict(g, geschrieben=summary)
         if g and summary == g.get("geschrieben"):
             original = g.get("original", summary)
@@ -954,9 +951,8 @@ def zutaten_planen(
         zuid, name = z["uid"], (z.get("summary") or "").strip()
         offen = z.get("status", "needs_action") == "needs_action"
         m = gedaechtnis.get(zuid)
-        if (
-            m and not m.get("uid")
-        ):  # uid der Kopie noch unbekannt (Liste hatte sie beim Anlegen noch nicht gemeldet)
+        if m and not m.get("uid"):
+            # uid der Kopie noch unbekannt (Liste hatte sie beim Anlegen noch nicht gemeldet)
             gefunden = next(
                 (
                     u
@@ -974,9 +970,8 @@ def zutaten_planen(
         if m:
             kopie = einkauf_alle.get(m["uid"]) if m.get("uid") else None
             if offen and m.get("abhaken_offen"):
-                aktionen.append(
-                    Aktion("zutat_abhaken", zuid, uid=zuid, alt=name)
-                )  # letzter Versuch scheiterte
+                # letzter Versuch scheiterte
+                aktionen.append(Aktion("zutat_abhaken", zuid, uid=zuid, alt=name))
                 neu[zuid] = dict(m, abhaken_offen=False)
             elif offen:  # in der App wieder aufgehakt: gehört wieder zum Rezept
                 if (
@@ -993,9 +988,8 @@ def zutaten_planen(
                         )
                     )
                 neu[zuid] = dict(m, zurueck=True)
-            elif (
-                m.get("uid") and kopie is None
-            ):  # Kopie gelöscht (nicht abgehakt): Zutat zurück ins Rezept
+            elif m.get("uid") and kopie is None:
+                # Kopie gelöscht (nicht abgehakt): Zutat zurück ins Rezept
                 aktionen.append(Aktion("zutat_zurueck", zuid, uid=zuid, alt=name))
                 neu[zuid] = dict(m, zurueck=True)
             else:
@@ -1005,9 +999,8 @@ def zutaten_planen(
             continue
         menge = (z.get("description") or "").strip()
         eintrag = name + (f", {menge}" if menge else "")
-        if (
-            maerkte is not None
-        ):  # nur Angebote der gewählten Märkte holen eine Zutat hoch
+        if maerkte is not None:
+            # nur Angebote der gewählten Märkte holen eine Zutat hoch
             suche, wahl, besten = markt_wahl(
                 name, aktuell, wb, heute, cache, index, verlauf, maerkte
             )

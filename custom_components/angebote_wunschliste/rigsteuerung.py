@@ -55,9 +55,8 @@ def entscheiden(
             zyklus.update(id=bitte, aus_seit=jetzt)
             wieder = f"Rig kam nicht hoch – Steckdose aus, wieder an um {_uhrzeit(jetzt + pause)}"
             return ("aus" if steckdose_an else None), von_uns, wieder, zyklus
-        if (
-            jetzt - zyklus.get("aus_seit", jetzt) < pause
-        ):  # aus lassen, auch wenn Bedarf gemeldet ist
+        if jetzt - zyklus.get("aus_seit", jetzt) < pause:
+            # aus lassen, auch wenn Bedarf gemeldet ist
             return (
                 None,
                 von_uns,
