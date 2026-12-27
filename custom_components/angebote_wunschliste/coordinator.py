@@ -859,9 +859,7 @@ class WunschKoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return einfach
         return text
 
-    def _schreibfehler_merken(
-        self, a: Aktion, exc: Exception, jetzt: float
-    ) -> None:
+    def _schreibfehler_merken(self, a: Aktion, exc: Exception, jetzt: float) -> None:
         """Fehler protokollieren und einen Text, der sich nicht schreiben ließ, eine Weile pausieren."""
         kette, _art = logik.schreibfehler(exc)
         if a.art not in SCHREIBEN or not a.text:
