@@ -137,9 +137,11 @@ def planen(
                 "vorschlaege": [v.als_dict(heute) for v in vorschlaege[:anzahl]],
             }
         )
-    # Wünsche, die nicht mehr auf der Wunschliste stehen: eigenen Eintrag wegräumen
+    # Wünsche, die nicht mehr auf der Wunschliste stehen: eigenen Eintrag wegräumen. Nicht, wenn ihn eben ein anderer
+    # Wunsch mit demselben Text übernommen hat (Wunsch gelöscht und gleich wieder angelegt).
+    uebernommen = {z["uid"] for z in neu.values() if z["uid"]}
     for wuid, z in gedaechtnis.items():
-        if wuid in neu:
+        if wuid in neu or z.get("uid") in uebernommen:
             continue
         item = einkauf_offen.get(z["uid"]) if z.get("uid") else None
         if item is not None and item["summary"] == z.get("geschrieben"):

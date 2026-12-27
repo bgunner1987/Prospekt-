@@ -153,6 +153,25 @@ async def neue_einkaufsliste(hass: HomeAssistant, entry_id: str) -> None:
         await Store[Gedaechtnis](hass, 1, f"{DOMAIN}.{entry_id}{teil}").async_remove()
 
 
+class ListeNichtVerfuegbar(HomeAssistantError):
+    """To-do-Liste gerade nicht verfügbar: nichts geschrieben, der nächste Abgleich holt es nach."""
+
+
+def _uids_finden(
+    gedaechtnis: Gedaechtnis, feld: str, eintraege: Eintraege, vergeben: set[str]
+) -> None:
+    """Uid gemerkter Einträge ohne uid am gemerkten Text finden; offene Einträge vor abgehakten, jede uid nur einmal."""
+    offen_zuerst = sorted(eintraege, key=lambda e: e.get("status") == "completed")
+    for z in gedaechtnis.values():
+        if not z.get(feld) or z.get("uid"):
+            continue
+        for e in offen_zuerst:
+            if e["summary"] == z[feld] and e["uid"] not in vergeben:
+                z["uid"] = e["uid"]
+                vergeben.add(e["uid"])
+                break
+
+
 def fehlergrund(exc: BaseException) -> str:
     """Kurzer Grund ohne die Adresse der Tabelle (sie enthält den Zugangsschlüssel)."""
     if isinstance(exc, aiohttp.ClientResponseError):
@@ -174,6 +193,7 @@ class _Lauf:
     liste: str
     zliste: str | None
     vorhanden: dict[str, str]  # Text -> uid auf der Einkaufsliste
+    gelesen: dict[str, dict[str, Any]]  # uid -> Eintrag, mit dem gerechnet wurde
     neu: Gedaechtnis
     e_neu: Gedaechtnis
     z_neu: Gedaechtnis
@@ -244,6 +264,15 @@ class WunschKoordinator(DataUpdateCoordinator[dict[str, Any]]):
         }
         self._markt_timer: CALLBACK_TYPE | None = None
         self.markt_wartet_bis: datetime | None = None
+        # entladen: dieser Koordinator schreibt nichts mehr (nach dem Neuladen gibt es einen neuen)
+        self._beendet = False
+        self._schreibt: asyncio.Task[None] | None = None
+
+    async def beenden(self) -> None:
+        """Eintrag wird entladen: begonnenes Schreiben samt Merken abwarten, danach nichts mehr schreiben."""
+        self._beendet = True
+        if self._schreibt:
+            await asyncio.wait([self._schreibt])
 
     @property
     def einst(self) -> dict[str, Any]:
@@ -362,8 +391,18 @@ class WunschKoordinator(DataUpdateCoordinator[dict[str, Any]]):
             liste
             for liste in listen
             if (zustand := self.hass.states.get(liste)) is None
-            or zustand.state == STATE_UNAVAILABLE
+            # „unbekannt“: Liste da, ihre Einträge aber noch nicht (sie sähe leer aus)
+            or zustand.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
         ]
+
+    def _muss_bereit_sein(self, liste: str) -> None:
+        """Nicht verfügbare Listen nicht lesen und nicht schreiben."""
+        if self._nicht_bereit([liste]):
+            raise ListeNichtVerfuegbar(
+                translation_domain=DOMAIN,
+                translation_key="liste_nicht_verfuegbar",
+                translation_placeholders={"listen": liste},
+            )
 
     def _fehlende_melden(self) -> None:
         """Eingestellte Entitäten, die es nicht mehr gibt, als Reparaturhinweis zeigen (und wieder wegnehmen).
@@ -404,6 +443,7 @@ class WunschKoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self, liste: str, status: Iterable[str] = ("needs_action",)
     ) -> Eintraege:
         """Einträge einer To-do-Liste mit diesem Status."""
+        self._muss_bereit_sein(liste)
         antwort: Any = await self.hass.services.async_call(
             "todo",
             "get_items",
@@ -414,7 +454,11 @@ class WunschKoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return list((antwort or {}).get(liste, {}).get("items", []))
 
     async def _rufen(self, dienst: str, liste: str, daten: dict[str, Any]) -> None:
-        """Eine To-do-Liste ändern."""
+        """Eine To-do-Liste ändern.
+
+        Nicht verfügbare Entitäten überspringt Home Assistant ohne Fehler; das darf nicht als geschrieben gelten.
+        """
+        self._muss_bereit_sein(liste)
         await self.hass.services.async_call(
             "todo", dienst, {"entity_id": liste, **daten}, blocking=True
         )
@@ -549,17 +593,27 @@ class WunschKoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._ersatz_geladen = True
         zuordnungen = await self.store_abteilungen.async_load() or {}
         heute = dt_util.now().date()
+        gedaechtnis = await self.store.async_load() or {}
+        gedaechtnis_zutaten = await self.store_zutaten.async_load() or {}
+        # neue Einträge, die nach dem Schreiben nicht zu lesen waren: jetzt zuordnen, bevor sich ihr Text ändert
+        vergeben = {
+            z["uid"]
+            for z in (*gedaechtnis.values(), *gedaechtnis_zutaten.values())
+            if z.get("uid")
+        }
+        _uids_finden(gedaechtnis, "geschrieben", einkauf_alle, vergeben)
+        _uids_finden(gedaechtnis_zutaten, "text", einkauf_alle, vergeben)
         auftrag = {
             "raw": raw,
             "wuensche": wuensche,
             "einkauf": einkauf,
-            "gedaechtnis": await self.store.async_load() or {},
+            "gedaechtnis": gedaechtnis,
             "gedaechtnis_einkauf": await self.store_einkauf.async_load() or {},
             "einst": einst,
             "heute": heute,
             "zutaten": zutaten,
             "einkauf_alle": einkauf_alle,
-            "gedaechtnis_zutaten": await self.store_zutaten.async_load() or {},
+            "gedaechtnis_zutaten": gedaechtnis_zutaten,
             "zuordnungen": zuordnungen,
             "maerkte_aus": list(self.maerkte["angewandt"])
             if self.nach_maerkten
@@ -603,14 +657,18 @@ class WunschKoordinator(DataUpdateCoordinator[dict[str, Any]]):
             liste=liste,
             zliste=zliste,
             vorhanden={e["summary"]: e["uid"] for e in einkauf},
+            gelesen={e["uid"]: e for e in (*einkauf_alle, *(zutaten or []))},
             neu=neu,
             e_neu=e_neu,
             z_neu=z_neu,
         )
-        await self._ausfuehren(aktionen, lauf)
-        await self.store.async_save(neu)
-        await self.store_einkauf.async_save(e_neu)
-        await self.store_zutaten.async_save(z_neu)
+        if self._beendet:  # inzwischen entladen: der neue Koordinator schreibt
+            return self.data_or_none or {}
+        # eigene Aufgabe: Wird der Abgleich beim Entladen abgebrochen, bleibt sonst Geschriebenes ungemerkt
+        self._schreibt = self.hass.async_create_task(
+            self._schreiben_und_merken(aktionen, lauf), f"{DOMAIN} Listen schreiben"
+        )
+        await asyncio.shield(self._schreibt)
         rezept_daten = await self._rezeptvorschlaege(einst, heute, raw)
         quellen = [z.get("quelle") for z in zuordnungen.values()]
         if neue_woche:
@@ -648,6 +706,29 @@ class WunschKoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     # ------------------------------------------------------------ Listen schreiben
 
+    async def _schreiben_und_merken(
+        self, aktionen: Iterable[Aktion], lauf: _Lauf
+    ) -> None:
+        """Listen schreiben und das Gedächtnis dazu speichern, immer beides."""
+        await self._ausfuehren(aktionen, lauf)
+        await self.store.async_save(lauf.neu)
+        await self.store_einkauf.async_save(lauf.e_neu)
+        await self.store_zutaten.async_save(lauf.z_neu)
+
+    async def _inzwischen_geaendert(self, a: Aktion, lauf: _Lauf) -> bool:
+        """Hat jemand den Eintrag seit dem Lesen geändert, abgehakt oder gelöscht?
+
+        Das Rechnen dazwischen dauert auf dem Pi bis zu einer Minute.
+        """
+        liste = lauf.zliste if a.art.startswith("zutat_") else lauf.liste
+        if not a.uid or not liste:
+            return False
+        vorher = lauf.gelesen.get(a.uid, {})
+        for e in await self._eintraege(liste, ("needs_action", "completed")):
+            if e["uid"] == a.uid:
+                return any(e.get(k) != vorher.get(k) for k in ("summary", "status"))
+        return True
+
     async def _ausfuehren(self, aktionen: Iterable[Aktion], lauf: _Lauf) -> None:
         """Aktionen auf den Listen ausführen; das Gedächtnis an das tatsächlich Geschriebene anpassen."""
         ersatz_vorher = dict(self._ersatz)
@@ -667,10 +748,19 @@ class WunschKoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._zuruecknehmen(a, lauf)
                 continue
             try:
+                if await self._inzwischen_geaendert(a, lauf):
+                    # von Hand geändert gilt: der nächste Abgleich rechnet damit
+                    self._zuruecknehmen(a, lauf)
+                    continue
                 text = await self._aktion(
                     a, self._ersatz.get(a.text or "", a.text or ""), lauf
                 )
-            except HomeAssistantError as exc:
+            except ListeNichtVerfuegbar as exc:
+                # ohne Pause: sobald die Liste wieder da ist, wird nachgeholt
+                lauf.fehler.append(f"{a.art} {a.text or a.alt}: {exc}")
+                self._zuruecknehmen(a, lauf)
+                continue
+            except Exception as exc:  # noqa: BLE001 - was schon geschrieben ist, muss gemerkt werden
                 lauf.fehler.append(f"{a.art} {a.text or a.alt}: {exc}")
                 self._schreibfehler_merken(a, exc, jetzt)
                 self._zuruecknehmen(a, lauf)
@@ -706,7 +796,7 @@ class WunschKoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if a.art == "zutat_hoch":
                 try:  # Zutat abhaken, damit sie nicht doppelt dasteht
                     await self._zutat_setzen(a, lauf, "completed")
-                except HomeAssistantError as exc:
+                except Exception as exc:  # noqa: BLE001 - die Zutat steht schon auf der Einkaufsliste
                     lauf.z_neu[a.wunsch_uid]["abhaken_offen"] = True
                     lauf.fehler.append(f"Zutat abhaken {a.alt}: {exc}")
         elif a.art in ("entfernen", "kopie_entfernen", "kopf_entfernen"):
@@ -770,7 +860,7 @@ class WunschKoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return text
 
     def _schreibfehler_merken(
-        self, a: Aktion, exc: HomeAssistantError, jetzt: float
+        self, a: Aktion, exc: Exception, jetzt: float
     ) -> None:
         """Fehler protokollieren und einen Text, der sich nicht schreiben ließ, eine Weile pausieren."""
         kette, _art = logik.schreibfehler(exc)
@@ -822,15 +912,14 @@ class WunschKoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Uid der neuen Einträge merken (die Liste vergibt sie)."""
         try:
             eintraege = await self._eintraege(lauf.liste)
-        except HomeAssistantError as exc:
-            # nicht schlimm: der nächste Abgleich findet die Einträge an ihrem Text
+        except Exception as exc:  # noqa: BLE001 - nicht schlimm: der nächste Abgleich findet sie an ihrem Text
             _LOGGER.debug("Neue Einträge noch nicht lesbar: %s", exc)
             return
-        nach_text = {e["summary"]: e["uid"] for e in eintraege}
-        for gedaechtnis, feld in ((lauf.neu, "geschrieben"), (lauf.z_neu, "text")):
-            for z in gedaechtnis.values():
-                if z.get(feld) and not z.get("uid") and z[feld] in nach_text:
-                    z["uid"] = nach_text[z[feld]]
+        vergeben = {
+            z["uid"] for z in (*lauf.neu.values(), *lauf.z_neu.values()) if z.get("uid")
+        }
+        _uids_finden(lauf.neu, "geschrieben", eintraege, vergeben)
+        _uids_finden(lauf.z_neu, "text", eintraege, vergeben)
 
     # ------------------------------------------------------------ Rezeptvorschläge
 
@@ -937,11 +1026,17 @@ class WunschKoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.info("Rig-Stand vom Pi wieder abrufbar")
         self.rig_erreichbar = True
         an = zustand.state == "on"
-        von_uns_vorher = bool(gemerkt.get("von_uns"))
+        # „versucht“: Einschalten begonnen, Erfolg nie bestätigt (Fehler, Neustart); ist sie an, waren wir das
+        versucht = bool(gemerkt.get("versucht"))
+        von_uns_vorher = bool(gemerkt.get("von_uns")) or (an and versucht)
         aktion, von_uns, text, zyklus = rigsteuerung.entscheiden(
             pi, an, von_uns_vorher, time.time(), gemerkt.get("zyklus")
         )
         fehler = None
+        versucht = aktion == "an"
+        if versucht and not gemerkt.get("versucht"):
+            gemerkt = {**gemerkt, "versucht": True, "zeit": time.time()}
+            await self.store_rig.async_save(gemerkt)
         if aktion:
             try:
                 await self.hass.services.async_call(
@@ -950,15 +1045,23 @@ class WunschKoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     {"entity_id": steckdose},
                     blocking=True,
                 )
+                versucht = False
                 _LOGGER.info("Rig: %s", text)
             except HomeAssistantError as exc:
                 # nicht geschaltet: beim nächsten Takt noch einmal von vorn
                 fehler = f"Steckdose nicht geschaltet: {exc}"
                 von_uns, zyklus = von_uns_vorher, gemerkt.get("zyklus") or {}
-        if von_uns != von_uns_vorher or zyklus != (gemerkt.get("zyklus") or {}):
-            await self.store_rig.async_save(
-                {"von_uns": von_uns, "zyklus": zyklus, "zeit": time.time()}
-            )
+        neu = {
+            "von_uns": von_uns,
+            "zyklus": zyklus,
+            **({"versucht": True} if versucht else {}),
+        }
+        if neu != {
+            "von_uns": bool(gemerkt.get("von_uns")),
+            "zyklus": gemerkt.get("zyklus") or {},
+            **({"versucht": True} if gemerkt.get("versucht") else {}),
+        }:
+            await self.store_rig.async_save({**neu, "zeit": time.time()})
         phase = pi.get("phase") or "aus"
         self.rig = {
             "phase": rigsteuerung.PHASEN.get(phase, phase),

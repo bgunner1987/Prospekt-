@@ -440,7 +440,7 @@ Begründung der Ausnahmen (z. B. keine Anmeldung, keine automatische Erkennung) 
 ## Geprüft
 
 * Abgleich mit der echten Angebotstabelle vom 30.11.2026 (140 Artikel).
-* Integration gegen echtes Home Assistant 2026.12.3 (`pytest tests_ha`, 74 Tests): Einrichten, Neu konfigurieren und
+* Integration gegen echtes Home Assistant 2026.12.3 (`pytest tests_ha`, 88 Tests): Einrichten, Neu konfigurieren und
   Optionen mit allen Fehlern, Umstellung alter Einträge, lokale To-do-Listen, Tabelle per HTTP, Wünsche, Ergänzungen,
   Märkte, Rezepte, Steckdose, Ausfälle, abgelehnte und gescheiterte Schreibversuche (nachgestellt), Reparaturhinweise,
   Diagnose, Entladen, Löschen; Rechnen im eigenen Prozess und im Notfallweg mit gleichem Ergebnis.

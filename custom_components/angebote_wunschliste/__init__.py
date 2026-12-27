@@ -124,8 +124,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: WunschConfigEntry) -> No
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: WunschConfigEntry) -> None:
-    """Eintrag entladen."""
+    """Eintrag entladen; ein Abgleich, der gerade die Listen schreibt, darf das noch zu Ende bringen."""
     await hass.config_entries.async_unload_platforms_or_raise(entry, PLATFORMS)
+    await entry.runtime_data.beenden()
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: WunschConfigEntry) -> None:

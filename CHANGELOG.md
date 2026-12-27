@@ -15,7 +15,17 @@ Behoben:
 * **Andere Einkaufsliste gewählt:** Alle Wünsche galten auf der neuen Liste als abgehakt und kamen für die laufenden
   Angebote nicht darauf.
 * **Preis 0** in der Tabelle brach den Abgleich ab (Division durch null), ebenso eine Antwort zum Rig, die kein Objekt ist.
-* Neue Einträge nicht zurücklesbar: Der Abgleich brach ab, ohne sich die geschriebenen Einträge zu merken.
+* Neue Einträge nicht zurücklesbar: Der Abgleich brach ab, ohne sich die geschriebenen Einträge zu merken. Er erkennt sie
+  jetzt wieder, auch wenn sich das Angebot inzwischen geändert hat oder sie abgehakt sind.
+* **Änderungen von Hand während des Abgleichs** (das Rechnen dauert auf dem Pi bis zu einer Minute) gelten: Umbenannte,
+  abgehakte oder gelöschte Einträge werden nicht mehr überschrieben, entfernt oder noch einmal gekauft.
+* **Einkaufsliste mitten im Schreiben nicht verfügbar** (Cookidoo) oder noch ohne Einträge („unbekannt“): Home Assistant
+  überspringt solche Listen ohne Fehler. Das galt als geschrieben; jetzt holt es der nächste Abgleich nach.
+* **Neu laden während eines Abgleichs:** Der alte und der neue Abgleich schrieben beide, Einträge standen doppelt da.
+  Begonnenes Schreiben wird jetzt zu Ende gebracht und gemerkt, danach schreibt nur der neu geladene Eintrag.
+* Wunsch gelöscht und gleich wieder angelegt: Sein Eintrag wurde entfernt und galt danach als abgehakt.
+* **Steckdose des Rigs:** Meldete sie beim Einschalten einen Fehler, ging aber doch an, oder startete Home Assistant in
+  dem Moment neu, blieb sie für immer an.
 * Fehlermeldungen zeigen die Adresse der Tabelle nicht mehr (sie enthält den Schlüssel).
 
 Neu und geändert:
@@ -30,7 +40,7 @@ Neu und geändert:
   „unbekannt“ statt 0. Der Zeitpunkt `stand` wird nicht mehr in der Datenbank aufgezeichnet.
 * Beim Löschen verschwindet auch der Ordner mit der Angebotsdatenbank unter `/tmp`. Neu angelegt ist er nur für Home Assistant lesbar.
 * Alles mit Typangaben; `abgleich.py` und `angebotsdatei.py` auch in `angebote/einkauf` (gleiches Verhalten, auf 900
-  erzeugten Angeboten verglichen). Der Rechenprozess liegt in `rechner.py`. Tests: 74 mit echtem Home Assistant.
+  erzeugten Angeboten verglichen). Der Rechenprozess liegt in `rechner.py`. Tests: 88 mit echtem Home Assistant.
 
 # Angebotsfinder 0.9.32 → 0.9.33
 

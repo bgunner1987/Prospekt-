@@ -86,6 +86,8 @@ class EinkaufNachMaerkten(WunschEntity, SensorEntity):
 class WuenscheImAngebot(WunschEntity, SensorEntity):
     """Wie viele Wünsche gerade im Angebot sind; Attribute: Wünsche mit Angeboten, Fehler, Stand."""
 
+    # in jeder Sprache gleich, wie vor 0.14.0 (sonst neue Einheit für Verlauf und Automationen)
+    _attr_native_unit_of_measurement = "Wünsche"
     # wechselt bei jedem Abgleich: sonst entstünde jedes Mal ein Eintrag in der Datenbank
     _unrecorded_attributes = frozenset({"stand"})
 
@@ -142,6 +144,7 @@ class Rezeptvorschlaege(WunschEntity, SensorEntity):
     Angebotspreise, Ersparnis.
     """
 
+    _attr_native_unit_of_measurement = "Rezepte"
     # groß und wechselt wöchentlich: nicht in die Datenbank
     _unrecorded_attributes = frozenset({"rezepte", "stand"})
 
