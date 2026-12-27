@@ -418,9 +418,9 @@ Tabelle (mit Schlüssel) und der Vorrat sind geschwärzt, Listeneinträge stehen
 
 ## Entfernen
 
-1. *Einstellungen → Geräte & Dienste → Angebote-Wunschliste → ⋮ → Löschen.* Gerät, Sensoren und Aktionen
-   verschwinden; die gespeicherten Daten (`.storage/angebote_wunschliste.<id>…`) und den temporären Ordner löscht die
-   Integration mit.
+1. *Einstellungen → Geräte & Dienste → Angebote-Wunschliste → ⋮ → Löschen.* Gerät und Sensoren verschwinden, die
+   Aktionen mit dem nächsten Neustart; die gespeicherten Daten (`.storage/angebote_wunschliste.<id>…`) und den
+   temporären Ordner löscht die Integration mit.
 2. Einträge, die schon auf der Einkaufsliste stehen („W: …“, ergänzte Angebote, Nummern „03. “), bleiben dort stehen.
    Wer sie nicht mehr möchte, löscht sie in der Liste bzw. benennt sie zurück. Vorher in den Optionen „Nach
    Abteilungen sortieren“ und „Einkaufsliste mit Angeboten ergänzen“ ausschalten und einen Abgleich abwarten: Dann
@@ -440,7 +440,7 @@ Begründung der Ausnahmen (z. B. keine Anmeldung, keine automatische Erkennung) 
 ## Geprüft
 
 * Abgleich mit der echten Angebotstabelle vom 30.11.2026 (140 Artikel).
-* Integration gegen echtes Home Assistant 2026.12.3 (`pytest tests_ha`, 88 Tests): Einrichten, Neu konfigurieren und
+* Integration gegen echtes Home Assistant 2026.12.3 (`pytest tests_ha`, 89 Tests): Einrichten, Neu konfigurieren und
   Optionen mit allen Fehlern, Umstellung alter Einträge, lokale To-do-Listen, Tabelle per HTTP, Wünsche, Ergänzungen,
   Märkte, Rezepte, Steckdose, Ausfälle, abgelehnte und gescheiterte Schreibversuche (nachgestellt), Reparaturhinweise,
   Diagnose, Entladen, Löschen; Rechnen im eigenen Prozess und im Notfallweg mit gleichem Ergebnis.

@@ -40,7 +40,7 @@ Neu und geändert:
   „unbekannt“ statt 0. Der Zeitpunkt `stand` wird nicht mehr in der Datenbank aufgezeichnet.
 * Beim Löschen verschwindet auch der Ordner mit der Angebotsdatenbank unter `/tmp`. Neu angelegt ist er nur für Home Assistant lesbar.
 * Alles mit Typangaben; `abgleich.py` und `angebotsdatei.py` auch in `angebote/einkauf` (gleiches Verhalten, auf 900
-  erzeugten Angeboten verglichen). Der Rechenprozess liegt in `rechner.py`. Tests: 88 mit echtem Home Assistant.
+  erzeugten Angeboten verglichen). Der Rechenprozess liegt in `rechner.py`. Tests: 89 mit echtem Home Assistant.
 
 # Angebotsfinder 0.9.32 → 0.9.33
 

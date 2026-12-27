@@ -107,6 +107,24 @@ async def test_list_that_becomes_unavailable_while_writing(hass, aioclient_mock,
     assert await eintraege(hass, LISTE) == ["W: M&M's / Peanut Penny 1,89"]  # gleich danach nachgeholt, ohne Pause
 
 
+async def test_failed_new_entry_is_not_mistaken_for_an_old_checked_off_one(hass, aioclient_mock):
+    """Neuer Eintrag ließ sich nicht schreiben; von früher steht derselbe Text abgehakt da: trotzdem nachholen."""
+    await listen(hass)
+    await todo(hass, "add_item", {"item": MMS})
+    await todo(hass, "update_item", {"item": MMS, "status": "completed"})
+    await wuensche(hass, "M&M's")
+    original = WunschKoordinator._aktion
+
+    async def aktion(self, *args):
+        verfuegbar(hass, False)
+        return await original(self, *args)
+    with patch.object(WunschKoordinator, "_aktion", aktion):
+        await einrichten(hass, aioclient_mock)
+    verfuegbar(hass, True)
+    await abgleichen(hass)
+    assert await eintraege(hass, LISTE) == [MMS]
+
+
 async def test_changes_by_hand_during_the_calculation_win(hass, aioclient_mock):
     await listen(hass)
     await wuensche(hass, "M&M's", "Tamagotchi")
