@@ -1467,8 +1467,10 @@ TAG_SYSTEM = (
     '"Edelstahl-Pfanne Ø 28 cm" -> ["Pfanne"]. Keine Marken, keine Mengen, keine Eigenschaften wie "lecker" oder '
     '"günstig", keine zu allgemeinen Begriffe wie Lebensmittel, Süßigkeiten, Getränke, Drogerieartikel, Angebot. Keine '
     'verwandten anderen Produkte: Küchentücher sind kein Toilettenpapier, Taschentücher kein Toilettenpapier, Schoko-Eier '
-    'keine Eier, Katzenfutter kein Lachs. Ist der Artikel unklar, gib eine leere Liste. Nur JSON: {"1": [...], "2": [...]}')
-TAG_VERSION = 2  # Stand der Anweisung (nicht im Schlüssel: gespeicherte Begriffe bleiben gültig)
+    'keine Eier, Katzenfutter kein Lachs. Keine Zutaten und keine Füllungen, nur das Produkt selbst: "Börekstangen | '
+    'Strudelteigrolle, gefüllt mit Rinderhackfleisch" -> ["Börek"], nicht Hackfleisch; "Lasagne Bolognese" -> '
+    '["Lasagne", "Fertiggericht"]; "Schnittkäse aus Heumilch" -> ["Käse"], nicht Milch. Ist der Artikel unklar, gib eine leere Liste. Nur JSON: {"1": [...], "2": [...]}')
+TAG_VERSION = 3  # Stand der Anweisung (nicht im Schlüssel: gespeicherte Begriffe bleiben gültig)
 
 
 def text_chat(url, model, system, user, fmt, num_predict, timeout=600):

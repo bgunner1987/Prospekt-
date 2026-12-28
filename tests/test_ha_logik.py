@@ -649,3 +649,63 @@ class RechnenImEigenenProzess(unittest.TestCase):
         for t in ("M&M'S Peanut", 'Süßrahmbutter', 'Crème fraîche', '', None, 'Lay’s Chips'):
             self.assertEqual(abgleich.norm(t), abgleich._norm_roh(t))
             self.assertEqual(abgleich.flach(t), abgleich._NICHT_ALNUM.sub('', abgleich._norm_roh(t)))
+
+
+class NurDasProdukt(unittest.TestCase):
+    """0.14.1: Zutaten, Füllungen, Geschmacksrichtungen, Gerichte und fremde Produkte einer Marke sind kein Treffer."""
+
+    def treffer(self, eintrag, artikel, beschreibung='', begriffe=()):
+        from custom_components.angebote_wunschliste import abgleich, angebotsdatei
+        a = angebotsdatei.Angebot(haendler='REWE', artikel=artikel, beschreibung=beschreibung, preis_cent=79,
+                                  suchbegriffe=list(begriffe))
+        wb = self.wb
+        return any(t.staerke >= 2 for t in abgleich.treffer_finden(abgleich.suche_bauen(eintrag, wb), [a], wb))
+
+    @classmethod
+    def setUpClass(cls):
+        from custom_components.angebote_wunschliste import abgleich
+        cls.wb = abgleich.Woerterbuch.laden()
+
+    def test_boerekstangen_sind_kein_rinderhackfleisch(self):
+        text = 'Strudelteigrolle, gefüllt mit Rinderhackfleisch, je St.'
+        for eintrag in ('Rinderhackfleisch', 'Rinderhack', 'Hackfleisch', 'Hack'):
+            for begriffe in (['Rinderhackfleisch'], ['Teigrolle', 'Rinderhackfleisch', 'Hackfleisch'], ['Börek', 'Hackfleisch']):
+                self.assertFalse(self.treffer(eintrag, 'Börekstangen', text, begriffe), (eintrag, begriffe))
+        self.assertTrue(self.treffer('Börek', 'Börekstangen', text, ['Börek']))
+
+    def test_fuellung_als_aufzaehlung(self):
+        self.assertFalse(self.treffer('Hackfleisch', 'Teigrollen', 'gefüllt mit Spinat, Hackfleisch oder Käse; 400 g',
+                                      ['Teigrollen', 'Hackfleisch']))
+
+    def test_gerichte(self):
+        self.assertFalse(self.treffer('Hackfleisch', 'Lasagne Bolognese', '400 g', ['Hackfleisch']))
+        self.assertFalse(self.treffer('Salami', 'Pizza Salami', '320 g', ['Pizza', 'Salami']))
+        self.assertTrue(self.treffer('Pizza', 'Pizza Salami', '320 g', ['Pizza']))
+        self.assertTrue(self.treffer('Nudeln', 'Tortellini', '500 g', ['Tortellini', 'Nudeln']))
+
+    def test_geschmacksrichtung(self):
+        self.assertFalse(self.treffer('Knoblauch', 'HEINZ', 'Feinkostsauce Versch. Sorten, z. B. Curry-Mango oder Knoblauch; 220 ml',
+                                      ['Soße', 'Knoblauch']))
+        self.assertTrue(self.treffer('Milchreis', 'MÜLLER', 'Versch. Sorten, z. B. Milchreis Classic oder Zimt; 200 g',
+                                     ['Milchreis']))
+
+    def test_marke_mit_anderem_produkt(self):
+        self.assertFalse(self.treffer('Toilettenpapier', 'KOKETT', 'Silvesterservietten 3-lagig; 20er-Packung', ['Servietten']))
+        self.assertFalse(self.treffer('Bier', 'KROMBACHER’S', 'Fassbrause Alkoholfrei; 0,5-L-Dose', ['Fassbrause', 'Limonade']))
+        self.assertTrue(self.treffer('Bier', 'Warsteiner', 'Pilsener; 0,5-L-Dose', ['Bier', 'Pils']))
+        self.assertTrue(self.treffer('Bier', 'Warsteiner', 'Pilsener; 0,5-L-Dose'))
+        self.assertTrue(self.treffer('Schnitzel', 'Putenschnitzel', 'Frisch; 500 g', ['Pute']))
+
+    def test_haengender_bindestrich(self):
+        self.assertFalse(self.treffer('Wein', 'Wein-/Cocktailzubehör', 'je Stück'))
+        self.assertTrue(self.treffer('Butter', 'Süßrahm- oder Sauerrahmbutter', '250 g'))
+
+    def test_richtige_treffer_bleiben(self):
+        for eintrag, artikel, text, begriffe in (
+                ('Rinderhackfleisch', 'Rinderhackfleisch', 'Frisch; zum Braten; 500 g', ['Rinderhackfleisch', 'Hackfleisch']),
+                ('Hackfleisch', 'Gemischtes Hackfleisch', 'vom Rind und Schwein', ['Hackfleisch']),
+                ('Rinderhackfleisch', 'GUT BIO', 'Rinderhackfleisch Frisch; 400 g', ['Rinderhackfleisch']),
+                ('Hähnchen', 'Hähnchen-Raclette-Platte', 'aus dem Hähnchenbrustfilet; 400 g', ['Hähnchen']),
+                ('Butter', 'Kerrygold Original', 'Irische 250 g', ['Butter']),
+                ('Käse', 'MILRAM', 'Reibekäse Pizzaliebe oder Auflaufliebe; 150 g', ['Reibekäse', 'Käse'])):
+            self.assertTrue(self.treffer(eintrag, artikel, text, begriffe), (eintrag, artikel))

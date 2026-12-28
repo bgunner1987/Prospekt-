@@ -346,6 +346,11 @@ def flach(text: str | None) -> str:
 
 
 _WORT = re.compile(r"[a-z0-9]+(?:[-&+][a-z0-9]+)*")
+# „Wein-/Cocktailzubehör“, „Süßrahm- oder Sauerrahmbutter“: Das Wort vor dem hängenden Bindestrich ist nur ein
+# Bestimmungswort
+_WORT_HAENGEND = re.compile(
+    r"([a-z0-9]+(?:[-&+][a-z0-9]+)*)(-(?=\s*(?:/|oder\b|und\b|bzw\b)))?"
+)
 
 
 def zerlegen(text: str | None) -> list[tuple[str, bool]]:
@@ -355,14 +360,14 @@ def zerlegen(text: str | None) -> list[tuple[str, bool]]:
     (Grundwort) als kopffähig, die vorderen Teile nur als Bestimmungswörter (Weizen-Toast ist kein Weizen).
     """
     out = []
-    for w in _WORT.findall(norm(text)):
+    for w, haengend in _WORT_HAENGEND.findall(norm(text)):
         teile = [t for t in re.split(r"[-&+]", w) if t]
         if len(teile) > 1:
-            out.append(("".join(teile), True))
+            out.append(("".join(teile), not haengend))
             out += [(t, False) for t in teile[:-1]]
-            out.append((teile[-1], True))
+            out.append((teile[-1], not haengend))
         else:
-            out.append((w, True))
+            out.append((w, not haengend))
     return out
 
 
@@ -826,6 +831,26 @@ class Treffer:
 # „oder“ bzw. „bzw.“ („Trollinger mit Lemberger, Rotwein“; „Kräutertopf, aus Deutschland, z. B. Basilikum“).
 ZUTAT_PRAEPOSITIONEN = {"mit", "aus", "auf", "in", "im", "an", "nach"}
 _ZUTAT_ENDE = {"oder", "bzw", ",", ";", "/"}
+# „gefüllt mit Spinat, Hackfleisch oder Käse“: Nach diesen Wörtern gilt die ganze Aufzählung als Zutat, bis zum
+# Semikolon oder zur Packungsangabe („je St.“, „500-g-Packung“)
+ZUTAT_PARTIZIPIEN = {
+    "gefuellt",
+    "gefuellte",
+    "gefuellter",
+    "gefuelltes",
+    "gefuellten",
+    "fuellung",
+    "belegt",
+    "belegte",
+    "belegter",
+    "belegtes",
+    "ueberbacken",
+    "verfeinert",
+    "garniert",
+    "ummantelt",
+    "umwickelt",
+}
+_FUELLUNG_ENDE = {";", "je", "ca", "versch"}
 _TOKEN = re.compile(r"[a-z0-9]+(?:[-&+][a-z0-9]+)*|[,;/]")
 
 
@@ -841,22 +866,49 @@ def _inhaltswort(w: str) -> bool:
     )
 
 
-def _ohne_zutaten(text: str | None) -> str:
+def _ohne_zutaten(
+    text: str | None, praepositionen: Iterable[str] = ZUTAT_PRAEPOSITIONEN
+) -> str:
     """Text ohne die Wörter nach „mit/aus/in …“.
 
     Nur wenn davor schon ein Produktwort steht („3 in 1 Duschgel“ und „Schale mit Erdbeeren“ bleiben ganz).
     """
     woerter, zutat, inhalt, vorher = [], False, False, ""
+    fuellung = False
     for w in _TOKEN.findall(norm(text)):
-        if w in _ZUTAT_ENDE:
+        if fuellung and w not in _FUELLUNG_ENDE and not w[0].isdigit():
+            continue
+        fuellung = False
+        if w in ZUTAT_PARTIZIPIEN and inhalt:
+            fuellung = True
+        elif w in _ZUTAT_ENDE:
             zutat = False
-        elif w in ZUTAT_PRAEPOSITIONEN and inhalt and not vorher.isdigit():
+        elif w in praepositionen and inhalt and not vorher.isdigit():
             zutat = True
         elif not zutat:
             woerter.append(w)
             inhalt = inhalt or _inhaltswort(w)
         vorher = w
     return " ".join(woerter)
+
+
+_SORTEN = re.compile(r"\b(?:versch(?:iedene|\.)?\s*sorten|z\.?\s*b\.)", re.IGNORECASE)
+
+
+def _ohne_geschmack(beschreibung: str | None) -> str:
+    """Beschreibung ohne aufgezählte Sorten, wenn davor schon das Produkt steht.
+
+    „Feinkostsauce Versch. Sorten, z. B. Curry-Mango oder Knoblauch; 220 ml“ -> „Feinkostsauce ; 220 ml“. Beginnt sie
+    gleich mit den Sorten („Versch. Sorten, z. B. Milchreis oder Grießbrei“), sind sie das Produkt und bleiben.
+    """
+    text = beschreibung or ""
+    m = _SORTEN.search(text)
+    if not m or not any(
+        _inhaltswort(w) for w in _WORT.findall(norm(text[: m.start()]))
+    ):
+        return text
+    _, semikolon, danach = text[m.start() :].partition(";")
+    return text[: m.start()] + semikolon + danach
 
 
 def _marke_vorn(artikel: str | None) -> tuple[set[str], list[str]]:
@@ -899,6 +951,7 @@ class _Text:
         "alle_flach",
         "alle_woerter",
         "bindestrich",
+        "kern_woerter",
         "marke",
         "nach_marke",
         "name_alle",
@@ -921,6 +974,13 @@ class _Text:
         produkt = _ohne_zutaten(name)
         self.produkt_woerter = [w for w, k in zerlegen(produkt) if k]
         self.produkt_flach = flach(produkt)
+        # Name und Beschreibung ohne Zutaten, Füllungen und Geschmacksrichtungen. „aus“ bleibt: „Hähnchen-Raclette,
+        # aus dem Hähnchenbrustfilet“ nennt das Fleisch selbst
+        kern = _ohne_zutaten(
+            name + " , " + _ohne_geschmack(a.beschreibung),
+            ZUTAT_PRAEPOSITIONEN - {"aus"},
+        )
+        self.kern_woerter = [w for w, k in zerlegen(kern) if k]
         self.marke, self.nach_marke = _marke_vorn(a.artikel)
         # Grundwort -> ganze Bindestrich-Wörter („milch“ -> [„muellermilch“] bei „Müller-milch“)
         self.bindestrich: dict[str, list[str]] = {}
@@ -1124,6 +1184,116 @@ def _begriff_von(text: str, wb: Woerterbuch) -> str | None:
     return hit[0].name if hit else None
 
 
+def _nur_zutat(suche: Suche, t: _Text) -> bool:
+    """Steht das Gesuchte im Angebot, aber nur als Zutat, Füllung oder Geschmacksrichtung?
+
+    Kommt es gar nicht vor („Kerrygold Original“ für Butter), ist das kein Gegenbeweis: False.
+    """
+
+    def getroffen(woerter: Iterable[str]) -> bool:
+        return any(
+            wort_treffer(term, w, suche.kopf, suche.min_kopf)
+            for term in [*suche.terme, *suche.modifikator_terme]
+            if " " not in term
+            for w in woerter
+        )
+
+    return getroffen(t.alle_woerter) and not getroffen(t.kern_woerter)
+
+
+def _marke_mit_anderem_produkt(
+    suche: Suche, wort: str | None, angebot: Angebot, wb: Woerterbuch
+) -> bool:
+    """Passt nur die Marke, das Produkt aber nicht?
+
+    „KOKETT Servietten“ für Toilettenpapier, „KROMBACHER’S Fassbrause“ für Bier: Das getroffene Wort ist eine Unterart
+    (meist eine Marke) des gesuchten Begriffs, und von den Suchbegriffen des Rigs nennt keiner das Gesuchte. Ohne
+    Suchbegriffe gilt der Treffer weiter.
+    """
+    tags = [flach(s) for s in (getattr(angebot, "suchbegriffe", None) or [])]
+    if suche.art != "wort" or not wort or not tags:
+        return False
+    hit = wb.nachschlagen(wort)
+    if hit is None or hit[1] != "unterart":
+        return False
+    if any(wort_treffer(w, wort) == 2 for w in suche.basis):
+        return False  # „Putenschnitzel“ enthält das Schnitzel: Sorte, keine Marke
+    return not any(
+        wort_treffer(term.replace(" ", ""), s, suche.kopf, suche.min_kopf)
+        for term in suche.terme
+        for s in tags
+    )
+
+
+# Zubereitete Gerichte: Wer eine Zutat sucht (Hackfleisch, Käse, Tomaten), meint sie nicht, auch wenn das Rig die
+# Zutat als Suchbegriff vergeben hat. Am Wortende („Gulaschsuppe“, nicht „Suppenfleisch“), „*“ auch mitten im Wort.
+GERICHTE = (
+    "*boerek",
+    "*doener",
+    "*cordonbleu",
+    "*fruehlingsrolle",
+    "*teigtasche",
+    "*maultasche",
+    "*quiche",
+    "*calzone",
+    "*gyoza",
+    "*burrito",
+    "*enchilada",
+    "*cannelloni",
+    "*moussaka",
+    "lasagne",
+    "pizza",
+    "pizzen",
+    "suppe",
+    "suppen",
+    "eintopf",
+    "auflauf",
+    "gratin",
+    "frikadelle",
+    "frikadellen",
+    "bulette",
+    "buletten",
+    "nuggets",
+    "flammkuchen",
+    "strudel",
+    "ravioli",
+    "tortellini",
+    "tortelloni",
+    "hamburger",
+    "cheeseburger",
+    "hotdog",
+)
+
+
+def gerichte(woerter: Iterable[str]) -> set[str]:
+    """Zubereitete Gerichte (siehe GERICHTE), die diese Wörter nennen."""
+    return {
+        g
+        for w in woerter
+        for g in GERICHTE
+        if (g[1:] in w if g[0] == "*" else w.endswith(g))
+    }
+
+
+def fremdes_gericht(suche: Suche, t: _Text, wb: Woerterbuch, angebot: Angebot) -> bool:
+    """Ist das Angebot ein zubereitetes Gericht, der Eintrag aber nicht?
+
+    Geprüft werden die Grundwörter im Artikelnamen („Pizza Salami“ ist keine Salami, „Pizza-Mozzarella“ bleibt Käse;
+    nach „für“ steht nur der Zweck: „Nudeln für Suppen“) und der erste Suchbegriff (die Gattung).
+    """
+    woerter = [flach(w) for w in (suche.schluessel or "").split()]
+    b = next((x for x in wb.begriffe if x.name == suche.begriff), None)
+    if b is not None:
+        woerter += [flach(x) for x in (b.name, *b.woerter, *b.unterarten)]
+    if gerichte([*woerter, *(flach(x) for x in suche.terme)]):
+        return False
+    gattung = [flach(s) for s in (getattr(angebot, "suchbegriffe", None) or [])[:1]]
+    namen = t.produkt_woerter
+    if "fuer" in namen:
+        namen = namen[: namen.index("fuer")]
+    return bool(gerichte([*namen, *gattung]))
+
+
 def _einordnung_glaubhaft(
     suche: Suche, t: _Text, einordnung: list[str], passend: str, wb: Woerterbuch
 ) -> bool:
@@ -1132,8 +1302,12 @@ def _einordnung_glaubhaft(
     Nein, wenn das Angebot erkennbar etwas anderes ist (gemeldet: „Regina Küchentücher“ mit Suchbegriff „Toilettenpapier“):
       * Name oder Beschreibung enthält ein Wort, das der Begriff ausschließt (Toilettenpapier: *küchentücher),
       * der Artikelname enthält ein Wort eines anderen bekannten Begriffs (Küchentücher -> Küchenrolle),
-      * der erste Suchbegriff (die Gattung) ist ein anderer bekannter Begriff und der passende steht nur dahinter.
+      * der erste Suchbegriff (die Gattung) ist ein anderer bekannter Begriff und der passende steht nur dahinter,
+      * das Gesuchte kommt im Angebot nur als Zutat oder Füllung vor (gemeldet: „Börekstangen, gefüllt mit
+        Rinderhackfleisch“ mit Suchbegriff „Rinderhackfleisch“).
     """
+    if _nur_zutat(suche, t):
+        return False
     if any(
         m.wort_passt(w) for m in suche.nicht if m.wort for w in t.alle_woerter
     ) or any(m.text_passt(t.alle_flach) for m in suche.nicht if m.text):
@@ -1357,8 +1531,12 @@ def angebot_pruefen(
     for extra in suche.extras:
         if not _extra_passt(extra, t.alle_woerter):
             return None
-    if fremde_welt(suche, t, wort, quelle, wb, angebot) or andere_produktart(
-        suche, t, wb
+    if (
+        fremde_welt(suche, t, wort, quelle, wb, angebot)
+        or andere_produktart(suche, t, wb)
+        or fremdes_gericht(suche, t, wb, angebot)
+        or (staerke == 1 and _nur_zutat(suche, t))
+        or (quelle == "text" and _marke_mit_anderem_produkt(suche, wort, angebot, wb))
     ):
         return None
     return Treffer(

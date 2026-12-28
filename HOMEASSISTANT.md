@@ -71,6 +71,10 @@ diese Tabelle und arbeitet mit To-do-Listen, die Home Assistant schon kennt – 
   Oberbegriff vom Rig nicht mehr: „Rucola“ findet keinen Feinkostsalat, nur weil das Rig ihn als „Salat“ eingeordnet
   hat. „Salat“ findet ihn weiter. Die Zutat endet am nächsten Komma bzw. „oder“, also bleibt „Trollinger mit
   Lemberger, Rotwein“ ein Wein und „AXE 3 in 1 Duschgel“ ein Duschgel.
+* **Keine Zutaten, Füllungen und Gerichte** (ab 0.14.1): „Rinderhackfleisch“ findet keine „Börekstangen, gefüllt mit
+  Rinderhackfleisch“ und keine Lasagne, „Knoblauch“ keine Soße mit Sorte Knoblauch, auch wenn das Rig die Zutat als
+  Suchbegriff vergeben hat. „Toilettenpapier“ findet keine Servietten von Kokett: Nennt das Rig zu einem Markenartikel
+  etwas anderes, reicht die Marke nicht.
 * **Produktwelten:** Süßwaren, Tierfutter, Spirituosen und Körperpflege passen nur, wenn der Wunsch oder Eintrag selbst
   dazugehört. „Eier“ findet keine Schoko-Eier, „Lachs“ kein Katzenfutter mit Lachs, „Kartoffeln“ keine
   Marzipankartoffeln; „Schokoeier“, „Kekse“ (auch Schokokekse) und Marken wie „Milka“ finden ihre Artikel weiter.

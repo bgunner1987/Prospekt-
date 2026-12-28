@@ -1,3 +1,21 @@
+# Home-Assistant-Integration 0.14.0 → 0.14.1
+
+Gemeldet: „Rinderhackfleisch“ fand REWE „Börekstangen – Strudelteigrolle, gefüllt mit Rinderhackfleisch“. Auf die Listen
+kommen nur Treffer im Artikelnamen oder über die Suchbegriffe vom Rig; das Rig hatte die Füllung als Suchbegriff
+vergeben, und der Abgleich glaubte ihm. Gemessen an den 249 Aldi-Angeboten der KW53 mit absichtlich schlechten
+Suchbegriffen (jedes erwähnte Lebensmittel): 16 falsche Treffer fallen weg, kein richtiger geht verloren.
+
+* **Zutaten und Füllungen zählen nicht:** Kommt das Gesuchte im Angebot nur nach „mit …“, „gefüllt mit …“, „belegt“ usw.
+  vor, gilt auch der Suchbegriff vom Rig nicht. „aus dem Hähnchenbrustfilet“ bleibt ein Treffer für Hähnchen.
+* **Geschmacksrichtungen:** „Feinkostsauce, versch. Sorten, z. B. Knoblauch“ ist kein Knoblauch.
+* **Gerichte:** Börek, Lasagne, Pizza, Suppe, Nuggets … passen nur, wenn der Eintrag selbst ein Gericht ist.
+* **Marke mit anderem Produkt:** Kokett-Servietten sind kein Toilettenpapier, Krombacher Fassbrause ist kein Bier (wenn
+  Suchbegriffe vom Rig da sind und keiner das Gesuchte nennt).
+* „Wein-/Cocktailzubehör“ ist kein Wein.
+* Angebotsfinder (wirkt ab dem nächsten Paket): Die Anweisung ans Rig verbietet Zutaten und Füllungen als Suchbegriff.
+  Schon vergebene Begriffe bleiben gespeichert; ihre Fehler fängt der Abgleich ab.
+* `pruefstand/abgleich_daten.py` sammelt auf dem Pi die Daten, um die Trefferquote an der echten Liste zu messen.
+
 # Home-Assistant-Integration 0.13.2 → 0.14.0
 
 Alle vier Stufen der Integration Quality Scale (Stand je Regel in `quality_scale.yaml`), geprüft gegen Home Assistant
