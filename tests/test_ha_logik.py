@@ -447,21 +447,21 @@ class AbteilungPerKiUndVonHand(unittest.TestCase):
 
     def test_unknown_items_go_to_the_ai_once_and_its_answer_is_used(self):
         so = logik.Sortierung(self.r)
-        texte, _ = self.plan(['Butter', 'Badeschaum', 'Blumenerde, 2 Säcke', '12. Handschuhe'], so)
+        texte, _ = self.plan(['Butter', 'Badeschaum', 'Blumenerde, 2 Säcke', '12. Luftballons'], so)
         self.assertEqual(texte['Badeschaum'], '12. Badeschaum')
         # Butter kennt das Wörterbuch; Notiz nach dem Komma und alte Nummer gehören nicht zur Frage
-        self.assertEqual(sorted(so.offen.values()), ['Badeschaum', 'Blumenerde', 'Handschuhe'])
+        self.assertEqual(sorted(so.offen.values()), ['Badeschaum', 'Blumenerde', 'Luftballons'])
         woerter = sorted(so.offen.values())
         anfrage = logik.ki_anfrage(woerter, so.reihenfolge)
         self.assertEqual(set(anfrage['structure']), {'e0', 'e1', 'e2'})
         self.assertEqual(anfrage['structure']['e0']['selector']['select']['options'], self.r)
         self.assertIn('e0: Badeschaum', anfrage['instructions'])
         ki = logik.ki_antwort(woerter, {'e0': 'drogerie_haushalt', 'e1': 'Gartencenter', 'e2': 'sonstiges'})
-        self.assertEqual(ki, {'Badeschaum': 'drogerie_haushalt', 'Handschuhe': 'sonstiges'})  # Unbekanntes verworfen
+        self.assertEqual(ki, {'Badeschaum': 'drogerie_haushalt', 'Luftballons': 'sonstiges'})  # Unbekanntes verworfen
         self.assertEqual(logik.ki_antwort(woerter, 'kein JSON'), {})
         so2 = logik.Sortierung(self.r, {'badeschaum': {'abteilung': 'drogerie_haushalt', 'quelle': 'ki'},
-                                        'handschuhe': {'abteilung': 'sonstiges', 'quelle': 'ki'}})
-        texte, _ = self.plan(['Badeschaum', 'Blumenerde, 2 Säcke', 'Handschuhe'], so2)
+                                        'luftballons': {'abteilung': 'sonstiges', 'quelle': 'ki'}})
+        texte, _ = self.plan(['Badeschaum', 'Blumenerde, 2 Säcke', 'Luftballons'], so2)
         self.assertEqual(texte['Badeschaum'], '11. Badeschaum')
         self.assertEqual(list(so2.offen.values()), ['Blumenerde'])   # „Sonstiges“ von der KI: nicht erneut fragen
 
@@ -694,7 +694,7 @@ class NurDasProdukt(unittest.TestCase):
         self.assertFalse(self.treffer('Bier', 'KROMBACHER’S', 'Fassbrause Alkoholfrei; 0,5-L-Dose', ['Fassbrause', 'Limonade']))
         self.assertTrue(self.treffer('Bier', 'Warsteiner', 'Pilsener; 0,5-L-Dose', ['Bier', 'Pils']))
         self.assertTrue(self.treffer('Bier', 'Warsteiner', 'Pilsener; 0,5-L-Dose'))
-        self.assertTrue(self.treffer('Schnitzel', 'Putenschnitzel', 'Frisch; 500 g', ['Pute']))
+        self.assertTrue(self.treffer('Schnitzel', 'Putenschnitzel', 'Frisch; 500 g', ['Putenschnitzel', 'Pute']))
 
     def test_haengender_bindestrich(self):
         self.assertFalse(self.treffer('Wein', 'Wein-/Cocktailzubehör', 'je Stück'))
@@ -709,3 +709,63 @@ class NurDasProdukt(unittest.TestCase):
                 ('Butter', 'Kerrygold Original', 'Irische 250 g', ['Butter']),
                 ('Käse', 'MILRAM', 'Reibekäse Pizzaliebe oder Auflaufliebe; 150 g', ['Reibekäse', 'Käse'])):
             self.assertTrue(self.treffer(eintrag, artikel, text, begriffe), (eintrag, artikel))
+
+
+class EchteFaelle(NurDasProdukt):
+    """Aus der Wochentabelle vom 28.12.: EDEKA, REWE und PENNY schreiben die ganze Beschreibung in den Artikelnamen."""
+
+    def test_artikelname_mit_ganzer_beschreibung(self):
+        falsch = (
+            ('Rinderhackfleisch', 'Börekstangen Strudelteigrolle, gefüllt mit Rinderhackfleisch, je St.', '',
+             ['Börek', 'Strudelteigrolle', 'Fleischteigrolle']),
+            ('Rinderhackfleisch', 'Teigrolle, gefüllt mit Rinderhackfleisch, je St.', '', []),
+            ('Rinderhackfleisch', 'MÜHLENHOF Frisches Hackfleisch, gemischt Vom Schwein und Rind, je 500-g-Packung', '',
+             ['Hackfleisch', 'Fleisch']),
+            ('Paprika', 'Chio Tortillas Paprika Wild, je 110-g-Btl.', '', ['Tortillas']),
+            ('Eier', 'KIDS WORLD Dessert-Ei Versch. Sorten, je 70 g', '', ['Dessert-Ei']),
+            ('Eier', 'Kartoffelsalat mit Ei 100 g', '', ['Kartoffelsalat']),
+            ('Möhren', 'Pastinaken oder Petersilienwurzeln, Kl. I 500 g', '', ['Pastinaken', 'Petersilienwurzeln']),
+            ('Zitronen', 'BÄCKERKRÖNUNG 4 kleine Kuchen Zitrone, je 4 x 35 g', '', ['Kuchen', 'Zitronenkuchen']),
+            ('Batterien', 'Feuerwerks-Batterie »Ryu« je Pckg.', '', ['Feuerwerksbatterie', 'Feuerwerk']),
+            ('Sahne', 'Coppenrath & Wiese Sahne Rolle versch. Sorten 400 g', '', ['Sahne', 'Sahnerolle', 'Milchprodukt']),
+            ('Lachs', 'DELUXE Lammlachse', 'In Gewürzmarinade.', ['Lammlachse', 'Fisch', 'Lachs']),
+            ('Waschmittel', 'Perwoll Renew 7 Weichspüler versch. Sorten', '', ['Weichspüler', 'Waschmittel', 'Wäsche']),
+            ('Spaghetti', 'HILCONA Pfannen-Gnocchi', 'Versch. Sorten.', ['Gnocchi', 'Teigwaren', 'Pasta']),
+            ('Bohnen', 'JACOBS Barista Editions Ganze Bohnen', '', ['Kaffeebohnen', 'Kaffee', 'Ganze Bohnen']))
+        richtig = (
+            ('Rinderhackfleisch', 'METZGERFRISCH Frisches Rin der-Hackfleisch', 'Je 500 g',
+             ['Rinder-Hackfleisch', 'Hackfleisch', 'Rindfleisch']),
+            ('Rinderhackfleisch', 'Rinderhackfleisch SB-verpackt, 500 g', '', ['Rinderhackfleisch', 'Hackfleisch']),
+            ('Hackfleisch', 'METZGERFRISCH Frisches Hackfleisch Light', 'Gemischt. 1 kg', ['Hackfleisch Light', 'Hackfleisch']),
+            ('Paprika', 'Grüne Paprika', 'Klasse I', ['Paprika', 'grüne Paprika']),
+            ('Kaffee', 'JACOBS Barista Editions Ganze Bohnen', '', ['Kaffeebohnen', 'Kaffee', 'Ganze Bohnen']),
+            ('Lachs', 'FISCHERSTOLZ Norwegische Lachsfilet-Portionen', 'Je 8x 125 g', ['Lachsfilet', 'Lachs', 'Fisch']),
+            ('Käse', 'MILBONA 4-Käse-Mix XXL', '', ['Käse-Mix', 'Geriebener Käse', 'Käse']),
+            ('Thunfisch', 'Followfood Thunfisch Filets in nativem Bio-Olivenöl', '', ['Thunfischfilets']),
+            ('Hanuta', 'HANUTA', 'Je 220 g', ['Waffeln']),
+            ('Alpenhain Back-Cammenbert', 'ALPENHAIN Back-Käse', 'Je 200 g', ['Backkäse', 'Käse']))
+        for eintrag, artikel, text, begriffe in falsch:
+            self.assertFalse(self.treffer(eintrag, artikel, text, begriffe), (eintrag, artikel))
+        for eintrag, artikel, text, begriffe in richtig:
+            self.assertTrue(self.treffer(eintrag, artikel, text, begriffe), (eintrag, artikel))
+
+    def test_tippfehler_nur_in_langen_woertern(self):
+        self.assertEqual(self.wb.berichtigt('backcammenbert'), 'backcamembert')
+        for w in ('crunchies', 'fruehstueckssnack', 'hanuta', 'knoppers'):
+            self.assertEqual(self.wb.berichtigt(w), w)
+
+    def test_grundpreis_aus_der_packung(self):
+        from custom_components.angebote_wunschliste.angebotsdatei import grundpreis_berechnen as g
+        self.assertEqual(g('Rougette Ofenkäse versch. Sorten 320 g', 399), (1247, 'kg'))
+        self.assertEqual(g('Happy Day Fruchtsaft versch. Sorten 1 L', 199), (199, 'l'))
+        for text in ('Dr. Oetker Pudding 400 -500 g', 'je 2 x 200-g-Pckg.', '350 g oder 500 g', 'Kaffeezubereiter für ca. 500 ml'):
+            self.assertEqual(g(text, 299), (None, None), text)
+
+    def test_bestaetigtes_angebot_vor_unsicherem(self):
+        raw = tabelle_mit_begriffen(('EDEKA', 'Nutella Brotaufstrich 750 g 1 kg = 6,65', '', '4,99', 'Brotaufstrich|Nutella'),
+                                    ('EDEKA', 'Nutella Brotaufstrich 750 g – bitte prüfen', '', '3,33', 'Brotaufstrich'),
+                                    ('LIDL', 'NUTELLA', 'Je 825 g', '5,79', 'Nutella|Schokocreme')).replace(
+            b'3,33;;;;;2026-11-30;2026-12-05;bestaetigt', b'3,33;;;;;2026-11-30;2026-12-05;unsicher')
+        alle, aktuell = logik.angebote_lesen(raw, HEUTE)
+        _, wahl, _ = logik.markt_wahl('Nutella', aktuell, self.wb, HEUTE, {}, logik.haendler_index(alle), None, ['edeka', 'lidl'])
+        self.assertEqual((wahl.markt, wahl.vorschlag.preis_cent), ('edeka', 499))

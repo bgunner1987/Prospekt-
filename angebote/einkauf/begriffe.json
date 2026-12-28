@@ -238,6 +238,9 @@
         "Käsekuchen",
         "Kochkäse",
         "*schmelzkäse"
+      ],
+      "bestaetigt": [
+        "Raclette"
       ]
     },
     {
@@ -249,7 +252,9 @@
         "Back-Camembert",
         "Ofen-Camembert",
         "Camembert zum Backen",
-        "Ofencamembert"
+        "Ofencamembert",
+        "Backcamembert",
+        "Back-Käse"
       ],
       "unterarten": [
         "Rougette Ofenkäse",
@@ -282,8 +287,7 @@
       "woerter": [
         "Parmesan",
         "Parmigiano",
-        "Grana Padano",
-        "Hartkäse"
+        "Grana Padano"
       ]
     },
     {
@@ -340,7 +344,8 @@
         "*feier",
         "*leier",
         "*geier",
-        "*schleier"
+        "*schleier",
+        "Dessert-Ei"
       ]
     },
     {
@@ -357,6 +362,10 @@
         "Becel",
         "Sanella",
         "Deli Reform"
+      ],
+      "nicht": [
+        "Cremefine",
+        "Culinesse"
       ]
     },
     {
@@ -431,6 +440,10 @@
         "*hühnerbrühe",
         "*hühnersuppe",
         "*hühnerfrikassee"
+      ],
+      "bestaetigt": [
+        "Geschnetzeltes",
+        "Hähnchenschnitzel"
       ]
     },
     {
@@ -452,6 +465,9 @@
         "*putenwurst",
         "*putenbrustaufschnitt",
         "*putensalami"
+      ],
+      "bestaetigt": [
+        "Geschnetzeltes"
       ]
     },
     {
@@ -647,7 +663,10 @@
       "nicht": [
         "Lachsschinken",
         "*lachsschinken",
-        "Lachsforelle"
+        "Lachsforelle",
+        "*lammlachs*",
+        "Lamm-Lachs",
+        "*lachsbraten*"
       ]
     },
     {
@@ -834,7 +853,9 @@
         "*cornichons",
         "Gurkensalat",
         "Senfgurken",
-        "*gewürzgurken"
+        "*gewürzgurken",
+        "Gürkchen",
+        "Eingelegtes"
       ]
     },
     {
@@ -879,8 +900,7 @@
         "Möhre",
         "Karotten",
         "Karotte",
-        "Mohrrüben",
-        "Wurzeln"
+        "Mohrrüben"
       ],
       "unterarten": [
         "Bundmöhren",
@@ -1294,7 +1314,6 @@
         "Basmati",
         "Jasminreis",
         "Langkornreis",
-        "Milchreis",
         "Risottoreis",
         "Parboiled Reis",
         "Wildreis",
@@ -1315,7 +1334,8 @@
         "Reisnudeln",
         "*reiskocher",
         "*reiswein",
-        "*puffreis"
+        "*puffreis",
+        "*milchreis"
       ]
     },
     {
@@ -1390,7 +1410,11 @@
         "Auftausalz",
         "Spülmaschinensalz",
         "Regeneriersalz",
-        "*salzmühle"
+        "*salzmühle",
+        "*knoblauchsalz",
+        "*chilisalz",
+        "*kräutersalz",
+        "ungesalzen"
       ]
     },
     {
@@ -1490,7 +1514,8 @@
         "Mehrkornbrötchen",
         "Sonntagsbrötchen",
         "Baguettebrötchen",
-        "Ciabattabrötchen"
+        "Ciabattabrötchen",
+        "Pizzabrötchen"
       ]
     },
     {
@@ -1976,6 +2001,12 @@
         "*cola-fläschchen",
         "Colakracher",
         "*colaweingummi"
+      ],
+      "bestaetigt": [
+        "Limone",
+        "Limonade",
+        "Softdrink",
+        "Erfrischungsgetränk"
       ]
     },
     {
@@ -2000,6 +2031,12 @@
         "Tonic Water",
         "Mirinda",
         "7up"
+      ],
+      "bestaetigt": [
+        "Limone",
+        "Softdrink",
+        "Erfrischungsgetränk",
+        "Soda"
       ]
     },
     {
@@ -2058,6 +2095,9 @@
         "*ingwerbier",
         "*bierbratwurst",
         "*bierteig"
+      ],
+      "bestaetigt": [
+        "Bierfass"
       ]
     },
     {
@@ -2392,8 +2432,7 @@
         "Gustavo Gusto",
         "Big Pizza",
         "Flammkuchen",
-        "Pizzabaguette",
-        "Pizzabrötchen"
+        "Pizzabaguette"
       ],
       "nicht": [
         "Pizzateig",
@@ -2411,6 +2450,9 @@
         "*pizzaschaufel",
         "Pizzagewürz",
         "*pizzasoße"
+      ],
+      "bestaetigt": [
+        "Piccolinis"
       ]
     },
     {
@@ -2544,7 +2586,9 @@
         "*spülmaschine*",
         "*maschinenspülmittel",
         "*klarspüler",
-        "Spülmittelspender"
+        "Spülmittelspender",
+        "*maschinengeschirrspülmittel*",
+        "Maschinen-Geschirrspülmittel"
       ]
     },
     {
@@ -2565,7 +2609,8 @@
         "Geschirrspülmaschinentabs",
         "Spülmaschinenpulver",
         "Geschirrspülpulver",
-        "All in 1"
+        "All in 1",
+        "Maschinengeschirrspülmittel"
       ],
       "nicht": [
         "*tabs für wc*",
@@ -2574,6 +2619,10 @@
         "Gebissreinigertabs",
         "*reinigungstabs für*",
         "*kaffeemaschinen*"
+      ],
+      "bestaetigt": [
+        "Geschirrspülmittel",
+        "Maschinengeschirrspülmittel"
       ]
     },
     {
@@ -3191,7 +3240,6 @@
       "abteilung": "kuehlregal",
       "woerter": [
         "Pudding",
-        "Dessert",
         "Grießpudding",
         "Milchreis Dessert"
       ],
@@ -3310,6 +3358,93 @@
         "Lauchzwiebeln",
         "Lauchzwiebel"
       ]
+    },
+    {
+      "name": "Bohnen",
+      "woerter": [
+        "Bohnen",
+        "Kidneybohnen",
+        "Kidney Bohnen",
+        "Weiße Bohnen",
+        "Grüne Bohnen",
+        "Prinzessbohnen",
+        "Brechbohnen",
+        "Baked Beans"
+      ],
+      "nicht": [
+        "*kaffeebohnen",
+        "Ganze Bohnen",
+        "*bohnenkaffee",
+        "*sojabohnen",
+        "*kakaobohnen",
+        "Kaffee-Bohnen"
+      ],
+      "abteilung": "vorrat"
+    },
+    {
+      "name": "Erbsen",
+      "woerter": [
+        "Erbsen",
+        "Junge Erbsen",
+        "Zuckererbsen"
+      ],
+      "nicht": [
+        "*knallerbsen",
+        "*kichererbsen",
+        "*wasabi*"
+      ],
+      "abteilung": "vorrat"
+    },
+    {
+      "name": "Kichererbsen",
+      "woerter": [
+        "Kichererbsen"
+      ],
+      "abteilung": "vorrat"
+    },
+    {
+      "name": "Handschuhe",
+      "woerter": [
+        "Handschuhe",
+        "Handschuh"
+      ],
+      "unterarten": [
+        "Arbeitshandschuhe",
+        "Winterhandschuhe",
+        "Gartenhandschuhe",
+        "Strickhandschuhe",
+        "Fingerhandschuhe"
+      ],
+      "nicht": [
+        "*waschhandschuh*",
+        "*topfhandschuh*",
+        "*ofenhandschuh*",
+        "*backhandschuh*"
+      ],
+      "abteilung": "sonstiges"
+    },
+    {
+      "name": "Kuchen",
+      "woerter": [
+        "Kuchen",
+        "Rührkuchen"
+      ],
+      "unterarten": [
+        "Marmorkuchen",
+        "Zitronenkuchen",
+        "Käsekuchen",
+        "Apfelkuchen",
+        "Stollen",
+        "Christstollen"
+      ],
+      "nicht": [
+        "*kuchenform*",
+        "*pfannkuchen",
+        "*kuchenteig",
+        "*mundkuchen*",
+        "*kuchenplatte*"
+      ],
+      "abteilung": "backwaren"
     }
   ]
 }

@@ -1,20 +1,31 @@
+# Angebotsfinder 0.9.33 → 0.9.34
+
+* **Jahreswechsel:** ALDI „28.12. – 2.1.“ wurde als 28.12.2025 bis 2.1.2026 gelesen, galt als abgelaufen und fehlte in der
+  Wochentabelle KW53 ganz. Ohne Jahreszahl gilt jetzt das Jahr, das dem Abruftag am nächsten liegt. Schon falsch
+  gespeicherte Prospekte werden beim Lesen berichtigt; der nächste Wochenlauf wertet sie als neuen Prospekt aus.
+* **Suchbegriffe vom Rig:** Die Anweisung verbietet Zutaten und Füllungen als Suchbegriff.
+* `pruefstand/abgleich_daten.py` sammelt auf dem Pi die Daten, um den Abgleich an der echten Liste zu messen.
+
 # Home-Assistant-Integration 0.14.0 → 0.14.1
 
-Gemeldet: „Rinderhackfleisch“ fand REWE „Börekstangen – Strudelteigrolle, gefüllt mit Rinderhackfleisch“. Auf die Listen
-kommen nur Treffer im Artikelnamen oder über die Suchbegriffe vom Rig; das Rig hatte die Füllung als Suchbegriff
-vergeben, und der Abgleich glaubte ihm. Gemessen an den 249 Aldi-Angeboten der KW53 mit absichtlich schlechten
-Suchbegriffen (jedes erwähnte Lebensmittel): 16 falsche Treffer fallen weg, kein richtiger geht verloren.
+Gemeldet: „Rinderhackfleisch“ fand REWE „Börekstangen“. Durchgesehen an der echten Wochentabelle vom 28.12. (1016
+Angebote) mit 179 üblichen Einträgen: 137 falsche oder unpassende Zuordnungen fallen weg.
 
-* **Zutaten und Füllungen zählen nicht:** Kommt das Gesuchte im Angebot nur nach „mit …“, „gefüllt mit …“, „belegt“ usw.
-  vor, gilt auch der Suchbegriff vom Rig nicht. „aus dem Hähnchenbrustfilet“ bleibt ein Treffer für Hähnchen.
-* **Geschmacksrichtungen:** „Feinkostsauce, versch. Sorten, z. B. Knoblauch“ ist kein Knoblauch.
-* **Gerichte:** Börek, Lasagne, Pizza, Suppe, Nuggets … passen nur, wenn der Eintrag selbst ein Gericht ist.
-* **Marke mit anderem Produkt:** Kokett-Servietten sind kein Toilettenpapier, Krombacher Fassbrause ist kein Bier (wenn
-  Suchbegriffe vom Rig da sind und keiner das Gesuchte nennt).
-* „Wein-/Cocktailzubehör“ ist kein Wein.
-* Angebotsfinder (wirkt ab dem nächsten Paket): Die Anweisung ans Rig verbietet Zutaten und Füllungen als Suchbegriff.
-  Schon vergebene Begriffe bleiben gespeichert; ihre Fehler fängt der Abgleich ab.
-* `pruefstand/abgleich_daten.py` sammelt auf dem Pi die Daten, um die Trefferquote an der echten Liste zu messen.
+Ursache: EDEKA, REWE und PENNY schreiben die ganze Beschreibung in den Artikelnamen („Börekstangen Strudelteigrolle,
+gefüllt mit Rinderhackfleisch, je St.“). Der Weg für zusammengesetzte Einträge (Rind + Hackfleisch) übersprang die Prüfung
+auf Zutaten. Das Rig hatte den Artikel richtig als „Börek“ eingeordnet, aber seine Suchbegriffe ergänzten nur Treffer.
+
+* **Das Rig prüft mit:** Bei bekannten Begriffen muss ein Suchbegriff vom Rig das Gesuchte nennen. „Paprika“ findet
+  keine Chio Tortillas mehr, „Eier“ kein Dessert-Ei, „Möhren“ keine Petersilienwurzeln, „Tomaten“ keinen Kaffeevollautomaten,
+  „Zitronen“ keine kleinen Kuchen. Nicht für Marken („Hanuta“) und nicht ohne Suchbegriffe.
+* **Zutaten, Füllungen, Geschmacksrichtungen, Gerichte, Feuerwerk** (Batterien, Kerzen, Erbsen) zählen nicht.
+* **Gemischtes Hack** ist kein Rinderhack.
+* **Mehr richtige Treffer:** „Rin der-Hackfleisch“ (Zeilenumbruch im PDF) wird erkannt; kleine Tippfehler in langen Wörtern
+  („Back-Cammenbert“, „Ferro“) auch.
+* **Günstigstes Angebot:** Bestätigte Zeilen gehen vor unsicheren. Fehlt der Grundpreis, wird er aus der Packungsgröße
+  berechnet. „Nutella“ zeigte Lidl 5,79 (825 g) statt EDEKA 4,99, App 3,99 (750 g).
+* Neue Begriffe: Bohnen, Erbsen, Kichererbsen, Handschuhe, Kuchen. Hartkäse ist kein Parmesan, Milchreis kein Reis,
+  „Dessert“ kein Pudding.
 
 # Home-Assistant-Integration 0.13.2 → 0.14.0
 

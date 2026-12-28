@@ -816,6 +816,8 @@ def _week_pages(state, fitz=None):
         for page in job["seiten"]:
             key = (page["pdf_sha256"], page["pdf_page_1based"])
             from beschaffung.einordnung import acceptable
+            from beschaffung.woche import fix_year
+            page = fix_year(page, job["woche"])
             if not _usable_flyer_page(page) or not acceptable(_flyer_kind(state, page, kinds, fitz)):
                 continue
             if key not in seen and Path(page["pdf_path"]).is_file():
