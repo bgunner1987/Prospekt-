@@ -88,7 +88,8 @@ def anfordern(state, grund, woche, jetzt=None):
     versuche = d.get('versuche', 0) if d.get('woche') == woche else 0
     if d.get('bedarf') and d.get('woche') == woche and jetzt < d.get('bis', 0):
         return True  # läuft schon
-    if versuche >= VERSUCHE_JE_WOCHE:
+    # AF_RIG_ANFORDERN=1: von Hand gestarteter Nachhol-Lauf darf das Rig auch öfter anfordern (die crontab setzt es nie)
+    if versuche >= VERSUCHE_JE_WOCHE and os.environ.get('AF_RIG_ANFORDERN') != '1':
         return False
     zyklen = d.get('zyklen', 0) if d.get('woche') == woche else 0
     _schreiben(state, {'bedarf': True, 'grund': grund, 'woche': woche, 'versuche': versuche + 1, 'seit': jetzt, 'zyklen': zyklen,

@@ -1,3 +1,10 @@
+# Angebotsfinder 0.9.35 → 0.9.36
+
+* **LIDL 61 statt 338 Angebote, ALDI 5 statt rund 250** (Wochenlauf am Montag, 28.12.): Die Auswahl berücksichtigte nur
+  Prospekte aus den letzten zwei Abrufwochen. ALDI und LIDL veröffentlichen zwei Wochen im Voraus; sonntags passte das,
+  ab dem ersten Abruf am Montag fielen ihre Hauptseiten heraus. Ältere Aufträge zählen jetzt, solange der Prospekt gilt.
+* `AF_RIG_ANFORDERN=1` vor einem von Hand gestarteten Wochenlauf: Das Rig darf öfter als zweimal je Woche angehen.
+
 # Angebotsfinder 0.9.34 → 0.9.35
 
 * **Kaufland KW53 ohne ein einziges Angebot:** Archiviert waren 100 Seiten ohne Text, vermutlich die Seitenbilder (auf

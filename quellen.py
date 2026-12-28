@@ -801,7 +801,9 @@ def _flyer_kind(state, page, cache, fitz=None):
 def _week_pages(state, fitz=None):
     """Alle Seiten aus den Aufträgen der jüngsten zwei Abrufwochen; welcher Prospekt gilt, entscheidet danach prefer_week
     nach dem Gültigkeitsdatum. (Bis 0.9.5 nur die jüngste Abrufwoche: Die ab Montag gültigen Prospekte von EDEKA, PENNY,
-    LIDL und REWE waren schon am Wochenende davor abgerufen worden und fehlten dann in der Auswahl.)"""
+    LIDL und REWE waren schon am Wochenende davor abgerufen worden und fehlten dann in der Auswahl.)
+    0.9.36: Dazu ältere Aufträge (bis acht Abrufwochen) mit Prospekten, die in der jüngsten Abrufwoche noch gelten. ALDI
+    und LIDL erscheinen zwei Wochen im Voraus; ab Montag fielen ihre Hauptseiten sonst aus der Auswahl."""
     kinds = _json(state / "prospektart.json", {})
     jobs = [_json(p) for p in sorted((state / "auftraege").glob("*.json"))] if (state / "auftraege").is_dir() else []
     jobs = [j for j in jobs if isinstance(j, dict) and j.get("seiten")]
@@ -809,12 +811,13 @@ def _week_pages(state, fitz=None):
         return None
     weeks = sorted({j["woche"] for j in jobs})
     week = weeks[-1]
+    monday = datetime.date.fromisocalendar(int(week[:4]), int(week[-2:]), 1).isoformat()
     # Seitenbilder, deren Original-PDF später doch noch geladen wurde (0.9.35)
     archived = (_json(state / "archiv" / "index.json", {}) or {}).get("pdfs") or {}
     replaced = {sha for sha, item in archived.items() if item.get("ersetzt_durch") in archived}
     pages, seen = [], set()
     for job in jobs:
-        if job["woche"] not in weeks[-2:]:
+        if job["woche"] not in weeks[-8:]:
             continue
         for page in job["seiten"]:
             key = (page["pdf_sha256"], page["pdf_page_1based"])
@@ -823,6 +826,8 @@ def _week_pages(state, fitz=None):
             from beschaffung.einordnung import acceptable
             from beschaffung.woche import fix_year
             page = fix_year(page, job["woche"])
+            if job["woche"] not in weeks[-2:] and (page.get("valid_to") or "") < monday:
+                continue
             if not _usable_flyer_page(page) or not acceptable(_flyer_kind(state, page, kinds, fitz)):
                 continue
             if key not in seen and Path(page["pdf_path"]).is_file():

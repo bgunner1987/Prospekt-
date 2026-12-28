@@ -191,6 +191,7 @@ bis zu 21 Minuten weiter. Antwortet SSH, läuft das Rig: dann nie Strom weg. Hö
 unabhängig vom Terminal:
 `nohup sh -c "$(crontab -l | grep 'client.py.* wochenlauf' | sed -E 's/^([^ ]+ +){5}//')" >/dev/null 2>&1 &`,
 Protokoll: `tail -f ~/angebotsfinder-mehrseiten-060/zustand/wochenlauf.log`. Läuft schon einer, tut der zweite nichts.
+Ist das Rig diese Woche schon zweimal angefordert worden: `nohup env AF_RIG_ANFORDERN=1 sh -c …` (ab 0.9.36).
 
 Einmal einrichten:
 1. Rig-BIOS (ASRock H110 Pro BTC+: *Advanced → Chipset Configuration → Restore on AC/Power Loss*): **Power On**.

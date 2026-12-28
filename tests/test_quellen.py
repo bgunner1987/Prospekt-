@@ -362,6 +362,34 @@ class Wochenwahl(unittest.TestCase):
         self.assertEqual(pick('2026-11-29'), [2, 4, 6])      # Sonntag: B endet heute -> Folgewoche; C nur der jüngste abgelaufene
 
 
+class ZweiWochenImVoraus(unittest.TestCase):
+    """0.9.36: 28.12., ein von Hand gestarteter Wochenlauf am Montag: Die Hauptprospekte von ALDI und LIDL waren schon in KW51
+    abgerufen und fielen aus der Auswahl, sobald es Aufträge aus KW53 gab (LIDL 338 -> 61 Angebote)."""
+
+    def test_noch_gueltige_prospekte_aelterer_abrufwochen_zaehlen(self):
+        import quellen
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder)
+            (state / 'auftraege').mkdir()
+            (state / 'x.pdf').write_bytes(b'%PDF-')
+            seite = lambda sha, bis, von='2026-12-28': {  # noqa: E731
+                'retailer': 'ALDI_NORD', 'pdf_sha256': sha, 'pdf_page_1based': 1, 'pdf_path': str(state / 'x.pdf'),
+                'valid_from': von, 'valid_to': bis, 'source_url': 'https://x/' + sha}
+            jobs = {'2026-KW51': [seite('haupt', '2027-01-02'), seite('alt', '2026-12-19', '2026-12-14'), seite('ohne', None, None),
+                                  seite('jahr', '2026-01-02', '2025-12-28')],
+                    '2026-KW52': [seite('nachtrag', '2027-01-02')]}
+            schreiben = lambda: [(state / 'auftraege' / (w + '-a.json')).write_text(json.dumps({'woche': w, 'seiten': s}))  # noqa: E731
+                                 for w, s in jobs.items()]
+            (state / 'prospektart.json').write_text(json.dumps(
+                {s: {'art': 'wochenprospekt', 'zeichen': 900} for s in ('haupt', 'alt', 'ohne', 'jahr', 'nachtrag', 'neu')}))
+            auswahl = lambda: {p['pdf_sha256'] for p in quellen._week_pages(state)['seiten']}  # noqa: E731
+            schreiben()
+            self.assertEqual(quellen.zielprospekte(state, '2026-12-28'), ['haupt', 'jahr', 'nachtrag', 'ohne'])
+            jobs['2026-KW53'] = [seite('neu', '2027-01-02')]  # Montag: erster Abruf der neuen Kalenderwoche
+            schreiben()
+            self.assertEqual(auswahl(), {'haupt', 'jahr', 'nachtrag', 'neu'}, 'gültige bleiben, abgelaufene und undatierte nicht')
+
+
 class Jahreswechsel(unittest.TestCase):
     """0.9.34: ALDI „28.12. – 2.1.“ galt am 28.12.2026 als 2025/26, war damit abgelaufen und fehlte in KW53 ganz."""
 
