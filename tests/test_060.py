@@ -591,6 +591,22 @@ class PortalTests(unittest.TestCase):
                 again = woche.run(state, state / 'q.json', fitz=fitz, fetcher_factory=factory, log=lambda *_: None)
                 self.assertEqual(again['haendler']['REWE']['status'], 'bekannt')
                 self.assertEqual(again['neue_seiten'], 0, 'bekannte Portalprospekte werden nicht erneut geladen')
+                grund = [a['grund'] for a in again['haendler']['PENNY']['abgelehnt']]
+                self.assertEqual(len(grund), 1, 'nur Bilder archiviert: Original-PDF einmal erneut versuchen')
+                self.assertIn('Seitenbilder bleiben', grund[0])
+                bilder = h['PENNY']['pdfs'][0]['sha256']
+                site.files['/api/brochure/download?brochure=a2-b1-c13-penny'] = (whole, 'application/pdf')  # Portal ist fertig
+                third = woche.run(state, state / 'q.json', fitz=fitz, fetcher_factory=factory, log=lambda *_: None)
+                neu = third['neue_pdfs']
+                self.assertEqual(len(neu), 1, 'das vollständige PDF ersetzt die Bilder')
+                index = json.loads((state / 'archiv' / 'index.json').read_text())
+                self.assertEqual(index['pdfs'][bilder]['ersetzt_durch'], neu[0])
+                self.assertEqual(index['pdfs'][neu[0]]['valid_from'], '2026-11-23')
+                import quellen
+                seiten = [p for p in quellen._week_pages(state, fitz)['seiten'] if p['retailer'] == 'PENNY']
+                self.assertEqual({p['pdf_sha256'] for p in seiten}, {neu[0]}, 'Bildseiten zählen nicht mehr')
+                fourth = woche.run(state, state / 'q.json', fitz=fitz, fetcher_factory=factory, log=lambda *_: None)
+                self.assertEqual((fourth['neue_pdfs'], fourth['haendler']['PENNY']['abgelehnt']), ([], []), 'danach kein weiterer Versuch')
         finally:
             site.close()
 

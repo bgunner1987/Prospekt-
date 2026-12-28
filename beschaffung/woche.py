@@ -207,14 +207,15 @@ def run(state, sources_path=None, only=None, fitz=None, fetcher_factory=None, to
         return _run(state, sources_path, only, fitz, fetcher_factory, today, log)
 
 
-def _portal_candidate(b, fetcher, fitz, entry, archive, retailer):
-    """Original-PDF des Portals; ist es unvollständig, die hochaufgelösten Seitenbilder."""
+def _portal_candidate(b, fetcher, fitz, entry, archive, retailer, nur_pdf=False):
+    """Original-PDF des Portals; ist es unvollständig, die hochaufgelösten Seitenbilder. nur_pdf: Die Bilder liegen schon im
+    Archiv, nur das PDF noch einmal versuchen (ein Abruf, ohne Wartezeit)."""
     extra = {'valid_from': b.get('gueltig_von'), 'valid_to': b.get('gueltig_bis'), 'quelle': b['quelle'], 'titel': b.get('titel'),
              'portal_code': b['code'], 'markt': b.get('markt'), 'seiten_erwartet': b.get('seiten') or None}
     # Das Original-PDF (Vektor + Textebene) ist den Seitenbildern klar überlegen. Das Portal erzeugt es beim
     # ersten Abruf und bricht dabei nach ca. 45 s ab; spätere Abrufe liefern die fertige Datei. Deshalb wird
     # ein abgeschnittenes PDF nach einer Wartezeit erneut geladen, erst danach gelten die Seitenbilder.
-    waits = (0, 60, 180) if b.get('download') else ()
+    waits = ((0,) if nur_pdf else (0, 60, 180)) if b.get('download') else ()
     fetcher.max_requests = max(fetcher.max_requests, fetcher.requests + len(waits))
     for attempt, wait in enumerate(waits, 1):
         if wait:
@@ -239,8 +240,8 @@ def _portal_candidate(b, fetcher, fitz, entry, archive, retailer):
         last = attempt == len(waits)
         entry['abgelehnt'].append({'url': b['url'], 'sha256': sha(raw),
                                    'grund': f"PDF unvollständig ({pages} von {b.get('seiten')} Seiten, Versuch {attempt}), "
-                                            + ('nehme Seitenbilder' if last else 'lade erneut')})
-    if not b.get('bilder'):
+                                            + ('Seitenbilder bleiben' if nur_pdf else 'nehme Seitenbilder' if last else 'lade erneut')})
+    if nur_pdf or not b.get('bilder'):
         return None
     images = []
     # Eigenes Budget: jede Seite plus bis zu 8 Wiederholungen nach einzelnen Netzaussetzern.
@@ -379,6 +380,13 @@ def _run(state, sources_path, only, fitz, fetcher_factory, today, log):
                 entry['pdfs'].append({'url': b['url'], 'sha256': known, 'status': 'bekannt', 'prospekt_url': b['url'], 'pages': item.get('pages'),
                                       'valid_from': item.get('valid_from'), 'valid_to': item.get('valid_to'), 'quelle': b['quelle']})
                 entry['status'] = 'bekannt'
+                # 0.9.35: Nur Seitenbilder ohne Text archiviert (Kaufland KW53: 100 Seiten, 0 Angebote) – solange der
+                # Prospekt gilt, das Original-PDF bei jedem Abruf erneut versuchen. Es ersetzt dann die Bilder.
+                if item.get('bildfolge'):
+                    candidate = _portal_candidate(b, portal_fetcher, fitz, entry, archive, retailer, nur_pdf=True)
+                    if candidate:
+                        candidate[3]['ersetzt'] = known
+                        candidates.append(candidate)
                 continue
             candidate = _portal_candidate(b, portal_fetcher, fitz, entry, archive, retailer)
             if candidate:
@@ -482,6 +490,8 @@ def _run(state, sources_path, only, fitz, fetcher_factory, today, log):
             item = dict(meta, url=url, sha256=digest, path=str(path), week=week, retailer=retailer, fetched=time.time(), new_pages=pages_new,
                         prospekt_url=flyer_page, **extra)
             index['pdfs'][digest] = item
+            if extra.get('ersetzt') in index['pdfs']:
+                index['pdfs'][extra['ersetzt']]['ersetzt_durch'] = digest
             entry['pdfs'].append(dict(item, status='neu'))
             entry['status'] = 'neu'
             report['neue_pdfs'].append(digest)

@@ -809,12 +809,17 @@ def _week_pages(state, fitz=None):
         return None
     weeks = sorted({j["woche"] for j in jobs})
     week = weeks[-1]
+    # Seitenbilder, deren Original-PDF später doch noch geladen wurde (0.9.35)
+    archived = (_json(state / "archiv" / "index.json", {}) or {}).get("pdfs") or {}
+    replaced = {sha for sha, item in archived.items() if item.get("ersetzt_durch") in archived}
     pages, seen = [], set()
     for job in jobs:
         if job["woche"] not in weeks[-2:]:
             continue
         for page in job["seiten"]:
             key = (page["pdf_sha256"], page["pdf_page_1based"])
+            if key[0] in replaced:
+                continue
             from beschaffung.einordnung import acceptable
             from beschaffung.woche import fix_year
             page = fix_year(page, job["woche"])

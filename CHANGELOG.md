@@ -1,3 +1,11 @@
+# Angebotsfinder 0.9.34 → 0.9.35
+
+* **Kaufland KW53 ohne ein einziges Angebot:** Archiviert waren 100 Seiten ohne Text, vermutlich die Seitenbilder (auf
+  dem Pi noch nicht nachgesehen). Bricht der Download des Original-PDFs dreimal ab, nimmt der Abruf sie als Ersatz; danach galt der Prospekt als bekannt, und das PDF wurde nie
+  wieder versucht. Jetzt versucht jeder Abruf (Mo–Sa zweimal, sonntags stündlich) das Original-PDF erneut, solange der
+  Prospekt gilt. Kommt es, ersetzt es die Bilder, und der nächste Wochenlauf wertet es aus.
+* Zwischenspeicher von Prüfwerkzeugen (`.mypy_cache`, `.ruff_cache`) kommen nicht mehr ins Paket.
+
 # Angebotsfinder 0.9.33 → 0.9.34
 
 * **Jahreswechsel:** ALDI „28.12. – 2.1.“ wurde als 28.12.2025 bis 2.1.2026 gelesen, galt als abgelaufen und fehlte in der
