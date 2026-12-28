@@ -19,6 +19,7 @@ from __future__ import annotations  # noqa: TID251
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 import datetime as dt
+import difflib
 import fnmatch
 import functools
 import json
@@ -480,6 +481,8 @@ class Begriff:
     kopf: bool = True
     min_kopf: int = 4
     abteilung: str = ""  # Gang im Supermarkt (Sortierung der Einkaufsliste)
+    # weitere Suchbegriffe vom Rig, die einen Treffer im Artikelnamen bestätigen („Raclette“ für Käse)
+    bestaetigt: list[str] = field(default_factory=list)
 
 
 def _terme(liste: Iterable[str]) -> list[str]:
@@ -527,6 +530,7 @@ class Woerterbuch:
             ]
             vorhanden.nicht += [Muster(m) for m in b.get("nicht", [])]
             vorhanden.abteilung = b.get("abteilung") or vorhanden.abteilung
+            vorhanden.bestaetigt += _terme(b.get("bestaetigt", []))
             begriff = vorhanden
         else:
             begriff = Begriff(
@@ -537,6 +541,7 @@ class Woerterbuch:
                 kopf=b.get("kopf", True),
                 min_kopf=int(b.get("min_kopf", 4)),
                 abteilung=b.get("abteilung", ""),
+                bestaetigt=_terme(b.get("bestaetigt", [])),
             )
             self.begriffe.append(begriff)
         for art, liste in (("wort", begriff.woerter), ("unterart", begriff.unterarten)):
@@ -560,6 +565,27 @@ class Woerterbuch:
     def nachschlagen(self, wort: str) -> tuple[Begriff, str, str] | None:
         """(Begriff, Art, Wort) zu einem Wort oder None."""
         return self.index.get(stamm(wort))
+
+    def berichtigt(self, wort: str) -> str:
+        """Tippfehler in langen Wörtern: „backcammenbert“ -> „backcamembert“. Sonst das Wort selbst."""
+        if len(wort) < 8 or self.nachschlagen(wort) or _kompositum_lookup(self, wort):
+            return wort
+        cache: dict[str, str] = self.__dict__.setdefault("_berichtigt", {})
+        if wort not in cache:
+            # höchstens ein Buchstabe anders und gleiches Ende: nicht „Crunchies“ -> Crunchips
+            alle = [
+                w
+                for b in self.begriffe
+                for w in (*b.woerter, *b.unterarten)
+                if " " not in w
+                and w[:2] == wort[:2]
+                and w[-2:] == wort[-2:]
+                and len(set(w) ^ set(wort)) <= 1
+            ]
+            cache[wort] = next(
+                iter(difflib.get_close_matches(wort, alle, 1, 0.88)), wort
+            )
+        return cache[wort]
 
     def gruppe_im_text(
         self, text_flach_mit_leer: str
@@ -681,7 +707,7 @@ def _suche_bauen(
             continue
         if w in FUELLWOERTER or w in BEHAELTER or re.fullmatch(r"\d+[a-z]{0,3}", w):
             continue
-        woerter.append(w)
+        woerter.append(wb.berichtigt(w))
     schluessel = " ".join(woerter) or flach(rein)
     nutzer = woerter + (["".join(woerter)] if len(woerter) > 1 else [])
     if not woerter:
@@ -980,7 +1006,7 @@ class _Text:
             name + " , " + _ohne_geschmack(a.beschreibung),
             ZUTAT_PRAEPOSITIONEN - {"aus"},
         )
-        self.kern_woerter = [w for w, k in zerlegen(kern) if k]
+        self.kern_woerter = [w for w, _ in zerlegen(kern)]
         self.marke, self.nach_marke = _marke_vorn(a.artikel)
         # Grundwort -> ganze Bindestrich-Wörter („milch“ -> [„muellermilch“] bei „Müller-milch“)
         self.bindestrich: dict[str, list[str]] = {}
@@ -1055,6 +1081,13 @@ def _extra_passt(extra: str, woerter: Iterable[str]) -> bool:
             return True
         if len(w) >= 4 and extra.startswith(w) and extra[len(w) :] in ENDUNGEN:
             return True
+        if (
+            len(extra) >= 5
+            and len(w) >= 5
+            and w[:3] == extra[:3]
+            and difflib.SequenceMatcher(None, w, extra).ratio() >= 0.83
+        ):
+            return True  # „Ferro“ für Ferrero, „Copenrath“ für Coppenrath
     return False
 
 
@@ -1102,6 +1135,15 @@ WELTEN = {
         "leckerli",
     ),
     "Spirituosen": ("likoer", "schnaps", "wodka", "whisky", "weinbrand", "korn"),
+    "Feuerwerk": (
+        "feuerwerk",
+        "effektbatterie",
+        "wunderkerze",
+        "knall",
+        "boeller",
+        "rakete",
+    ),
+    "Blumen": ("=stiele", "blumenstrauss", "schnittblumen", "=topfpflanze"),
     "Körperpflege": (
         "duschgel",
         "shampoo",
@@ -1201,28 +1243,109 @@ def _nur_zutat(suche: Suche, t: _Text) -> bool:
     return getroffen(t.alle_woerter) and not getroffen(t.kern_woerter)
 
 
-def _marke_mit_anderem_produkt(
-    suche: Suche, wort: str | None, angebot: Angebot, wb: Woerterbuch
-) -> bool:
-    """Passt nur die Marke, das Produkt aber nicht?
+def _tag_wort(tag: str) -> str:
+    """Grundwort eines Suchbegriffs: „Geriebener Käse“ -> kaese, „Hackfleisch Light“ -> hackfleisch."""
+    woerter = eintrag_woerter(tag)
+    while len(woerter) > 1 and (
+        woerter[-1] in UNTERSCHEIDER or woerter[-1] in KURZ_WEG
+    ):
+        woerter.pop()
+    return woerter[-1] if woerter else ""
 
-    „KOKETT Servietten“ für Toilettenpapier, „KROMBACHER’S Fassbrause“ für Bier: Das getroffene Wort ist eine Unterart
-    (meist eine Marke) des gesuchten Begriffs, und von den Suchbegriffen des Rigs nennt keiner das Gesuchte. Ohne
-    Suchbegriffe gilt der Treffer weiter.
+
+def _als_wortteil(t: _Text, wort: str, tags: list[str]) -> bool:
+    """„Sahne Rolle“ mit Suchbegriff „Sahnerolle“: Das Wort gehört zu einem zusammengesetzten Produkt.
+
+    Nicht bei „Thunfisch Filets“ (dasselbe Produkt) und nicht, wenn das Rig das Wort mehrfach nennt („4-Käse-Mix“ mit
+    „Käse-Mix“, „Geriebener Käse“, „Käse“).
     """
-    tags = [flach(s) for s in (getattr(angebot, "suchbegriffe", None) or [])]
-    if suche.art != "wort" or not wort or not tags:
+    zusammen = {flach(s) for s in tags if " " not in s.strip()}
+    if sum(stamm(_tag_wort(s)) == stamm(wort) for s in tags) >= 2:
         return False
-    hit = wb.nachschlagen(wort)
-    if hit is None or hit[1] != "unterart":
-        return False
-    if any(wort_treffer(w, wort) == 2 for w in suche.basis):
-        return False  # „Putenschnitzel“ enthält das Schnitzel: Sorte, keine Marke
-    return not any(
-        wort_treffer(term.replace(" ", ""), s, suche.kopf, suche.min_kopf)
-        for term in suche.terme
-        for s in tags
+    return any(
+        w == wort and danach not in NEUTRALE_KOEPFE and w + danach in zusammen
+        # ohne strict und itertools.pairwise: beides gibt es erst ab Python 3.10
+        for w, danach in zip(t.name_woerter, t.name_woerter[1:])  # noqa: B905, RUF007
     )
+
+
+def _rig_widerspricht(
+    suche: Suche, t: _Text, wort: str, tags: list[str], wb: Woerterbuch
+) -> bool:
+    """Sagt das Rig, dass der Treffer im Artikelnamen etwas anderes ist?
+
+    Bei EDEKA, REWE und PENNY steht die ganze Beschreibung im Artikelnamen; ein Wort darin sagt wenig: „Chio Tortillas
+    Paprika“ (Tortillas), „Petersilienwurzeln“ für Möhren (Pastinaken), „4 kleine Kuchen Zitrone“ (Kuchen), „KOKETT
+    Servietten“ für Toilettenpapier. Bei bekannten Begriffen muss deshalb einer der Suchbegriffe vom Rig das Gesuchte
+    nennen. Nicht für Marken und unbekannte Wünsche („Hanuta“: Das Rig nennt nur „Waffeln“) und nicht ohne Suchbegriffe.
+    """
+    if not tags or suche.begriff is None or _ist_marke(suche):
+        return False
+    if _als_wortteil(t, wort, tags):
+        return True
+    begriff = next((b for b in wb.begriffe if b.name == suche.begriff), None)
+    terme = [
+        x.replace(" ", "")
+        for x in (
+            *suche.terme,
+            *suche.modifikator_terme,
+            *suche.ki_begriffe,
+            *(begriff.bestaetigt if begriff else ()),
+        )
+    ]
+    genannt = False
+    for tag in tags:
+        if any(
+            m.wort_passt(flach(tag)) or m.text_passt(flach(tag)) for m in suche.nicht
+        ):
+            continue
+        grund = _tag_wort(tag)
+        woerter = {flach(tag), grund}
+        if "-" in tag:
+            woerter |= {w for w, kopf in zerlegen(tag.split()[-1]) if kopf}
+        if any(
+            wort_treffer(term, w, suche.kopf, suche.min_kopf)
+            for term in terme
+            for w in woerter
+        ):
+            genannt = True
+            break
+    if not genannt:
+        return True
+    # „Perwoll Weichspüler“ mit Weichspüler vor Waschmittel: Die Gattung ist ein anderer Begriff, das getroffene Wort
+    # (hier die Marke) nennt das Rig nicht
+    gattung = _begriff_von(tags[0], wb)
+    if not gattung or gattung == suche.begriff:
+        return False
+    if begriff and any(flach(s) in begriff.bestaetigt for s in tags):
+        return False
+    return not any(
+        wort_treffer(wort, flach(s)) or wort_treffer(_tag_wort(s), wort)
+        for s in tags
+        if s
+    )
+
+
+# „Hackfleisch gemischt, vom Schwein und Rind“ ist kein Rinderhack
+TIERE = {
+    "rind": ("rind",),
+    "schwein": ("schwein",),
+    "gefluegel": ("gefluegel", "haehnchen", "huhn", "huehner", "pute", "truthahn"),
+    "lamm": ("lamm",),
+}
+
+
+def _andere_tierart(suche: Suche, angebot: Angebot) -> bool:
+    """Sucht der Eintrag Fleisch einer Tierart, und das Angebot ist gemischt?"""
+
+    def arten(text: str) -> set[str]:
+        return {k for k, ws in TIERE.items() if any(w in text for w in ws)}
+
+    gesucht = arten(flach(suche.schluessel))
+    if suche.art != "kompositum" or not gesucht:
+        return False
+    text = flach(angebot.artikel + " " + (angebot.beschreibung or ""))
+    return "gemischt" in text or bool(arten(text) - gesucht)
 
 
 # Zubereitete Gerichte: Wer eine Zutat sucht (Hackfleisch, Käse, Tomaten), meint sie nicht, auch wenn das Rig die
@@ -1262,6 +1385,7 @@ GERICHTE = (
     "hamburger",
     "cheeseburger",
     "hotdog",
+    "gericht",
 )
 
 
@@ -1308,6 +1432,13 @@ def _einordnung_glaubhaft(
     """
     if _nur_zutat(suche, t):
         return False
+    gattung_wort = flach(einordnung[0])
+    if any(
+        m.wort_passt(gattung_wort) or m.text_passt(gattung_wort) for m in suche.nicht
+    ):
+        return False  # „MEGGLE Kräuter-Tube“: Kräuterbutter, dann Butter
+    if _als_wortteil(t, flach(passend), einordnung):
+        return False
     if any(
         m.wort_passt(w) for m in suche.nicht if m.wort for w in t.alle_woerter
     ) or any(m.text_passt(t.alle_flach) for m in suche.nicht if m.text):
@@ -1315,7 +1446,13 @@ def _einordnung_glaubhaft(
     if suche.begriff:
         for w in t.name_woerter:
             hit = wb.nachschlagen(w)
-            if hit and hit[0].name != suche.begriff and not wb.ignoriert(w):
+            if (
+                hit
+                and hit[0].name != suche.begriff
+                and not wb.ignoriert(w)
+                # „JACOBS Ganze Bohnen“ sind keine Bohnen, also kein Einwand gegen Kaffee
+                and not any(m.text_passt(t.name_flach) for m in hit[0].nicht)
+            ):
                 return False
         gattung = _begriff_von(einordnung[0], wb)
         if (
@@ -1492,6 +1629,8 @@ def angebot_pruefen(
         g2, w2 = _bester_treffer(
             suche.modifikator_terme, t.name_woerter, t.name_flach, suche, wb
         )
+        if g2 and w2 and not _nennt_produkt(suche, t, w2, wb):
+            g2 = 0  # „Börekstangen …, gefüllt mit Rinderhackfleisch“
         if g2 and any(
             w.startswith(v)
             for v in suche.modifikatoren
@@ -1514,12 +1653,28 @@ def angebot_pruefen(
             suche.terme if suche.art == "unterart" else suche.ki_begriffe + suche.terme
         )
         ziel = {stamm(flach(x)) for x in quellen if x and " " not in x}
-        passend = [e for e in einordnung if stamm(flach(e)) in ziel]
+        # Unterarten (Fleischwurst für Aufschnitt) nur, wenn das Rig sie als Gattung nennt, nicht weiter hinten
+        haupt = (
+            {stamm(flach(x)) for x in suche.ki_begriffe if x and " " not in x}
+            if suche.art == "wort"
+            else ziel  # „Spaghetti“ ist nicht jede Nudel
+        )
+        passend = [
+            e
+            for i, e in enumerate(einordnung)
+            if stamm(flach(e)) in (ziel if i == 0 else haupt)
+        ]
         if passend and _einordnung_glaubhaft(suche, t, einordnung, passend[0], wb):
             g, wort, staerke, quelle = 2, flach(passend[0]), 2, "einordnung"
     if not g:
         return None
-    if suche.art == "kompositum" and staerke == 2 and quelle == "text":
+    if (
+        suche.art == "kompositum"
+        and staerke == 2
+        and quelle == "text"
+        # „Rin der-Hackfleisch“ (Zeilenumbruch im PDF): Das ganze Wort ist gefunden, nur steht es zerrissen da
+        and wort not in suche.terme
+    ):
         # Bestimmungswort muss im Namen stehen (Schweinehack ist kein Rinderhack)
         if not any(
             w.startswith(v)
@@ -1536,7 +1691,14 @@ def angebot_pruefen(
         or andere_produktart(suche, t, wb)
         or fremdes_gericht(suche, t, wb, angebot)
         or (staerke == 1 and _nur_zutat(suche, t))
-        or (quelle == "text" and _marke_mit_anderem_produkt(suche, wort, angebot, wb))
+        or _andere_tierart(suche, angebot)
+        or (
+            quelle == "text"
+            and staerke == 2
+            and _rig_widerspricht(
+                suche, t, wort or "", getattr(angebot, "suchbegriffe", None) or [], wb
+            )
+        )
     ):
         return None
     return Treffer(
@@ -1848,6 +2010,7 @@ def auswaehlen(
         return (
             0 if t.ki else 1,
             1 if kommt_noch(a) else 0,
+            1 if a.status == "unsicher" else 0,
             0 if v is not None else 1,
             v or a.preis_cent,
             a.preis_cent,

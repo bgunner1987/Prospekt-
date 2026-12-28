@@ -252,6 +252,39 @@ def lesen(pfad: str | Path) -> list[Angebot]:
     return aus_bytes(pfad.read_bytes(), pfad.name)
 
 
+_PACKUNG = re.compile(
+    r"(?<![\d.,x×-])(\d{1,4}(?:[.,]\d{1,3})?)[\s-]*(kg|g|ml|l|liter)\b", re.IGNORECASE
+)
+
+
+# Mehrere Größen oder ein Gerät („für ca. 500 ml Inhalt“, „Typ SKMB 1000“, „max. 2 l“)
+_KEINE_PACKUNG = re.compile(
+    r"\d\s*[x×]|\d\s*[-–/]\s*\d|\boder\b|\bca\.|\bmax\.|\bmodell\b|\btyp\b|\binhalt\b|passend|leistung|dose mit",
+    re.IGNORECASE,
+)
+
+
+def grundpreis_berechnen(text: str, preis_cent: int) -> tuple[int | None, str | None]:
+    """Grundpreis aus der Packungsgröße: („Rougette Ofenkäse 320 g“, 399) -> (1247, 'kg').
+
+    Nur wenn genau eine Größe genannt ist und nichts dagegen spricht (Bereich „320 -400 g“, „2 x 100 g“, „oder“).
+    """
+    if preis_cent > 5000 or _KEINE_PACKUNG.search(text):
+        return None, None
+    groessen = {
+        (m[1].replace(",", "."), m[2].casefold()) for m in _PACKUNG.finditer(text)
+    }
+    if len(groessen) != 1:
+        return None, None
+    zahl, einheit = groessen.pop()
+    if einheit in ("g", "ml") and "." in zahl and len(zahl.split(".")[1]) == 3:
+        zahl = zahl.replace(".", "")  # „1.170 ml“
+    menge = float(zahl) / (1000 if einheit in ("g", "ml") else 1)
+    if not 0.01 <= menge <= 50:
+        return None, None
+    return round(preis_cent / menge), "kg" if einheit in ("g", "kg") else "l"
+
+
 PRUEFEN = re.compile(r"\s*[–-]\s*bitte prüfen\s*$", re.IGNORECASE)
 
 
@@ -299,6 +332,10 @@ def aus_bytes(raw: bytes, name: str = "angebotstabelle.csv") -> list[Angebot]:
             g_cent, g_einheit = (
                 euro_cent(get("grundpreis_wert")),
                 (get("grundpreis_einheit") or None),
+            )
+        if g_cent is None:
+            g_cent, g_einheit = grundpreis_berechnen(
+                f"{artikel} {get('variante')} {get('beschreibung')}", preis
             )
         bis = datum(get("gueltig_bis")) or wochen_ende(get("woche"))
         out.append(

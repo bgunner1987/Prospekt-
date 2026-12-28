@@ -362,6 +362,27 @@ class Wochenwahl(unittest.TestCase):
         self.assertEqual(pick('2026-11-29'), [2, 4, 6])      # Sonntag: B endet heute -> Folgewoche; C nur der jüngste abgelaufene
 
 
+class Jahreswechsel(unittest.TestCase):
+    """0.9.34: ALDI „28.12. – 2.1.“ galt am 28.12.2026 als 2025/26, war damit abgelaufen und fehlte in KW53 ganz."""
+
+    def test_jahr_ohne_jahreszahl(self):
+        import datetime as d
+        from beschaffung.woche import validity
+        for text, heute, soll in (
+                ('Angebote ab Montag 28.12. bis Samstag, 2.1.', d.date(2026, 12, 28), ('2026-12-28', '2027-01-02')),
+                ('gültig vom 28.12. bis 2.1.', d.date(2027, 1, 2), ('2026-12-28', '2027-01-02')),
+                ('gültig vom 4.1. bis 9.1.', d.date(2026, 12, 30), ('2027-01-04', '2027-01-09')),
+                ('gültig vom 24.11. bis 29.11.2026', d.date(2026, 11, 20), ('2026-11-24', '2026-11-29'))):
+            self.assertEqual(validity(text, heute), soll, text)
+
+    def test_falsch_gespeicherte_prospekte_werden_berichtigt(self):
+        from beschaffung.woche import fix_year
+        self.assertEqual(fix_year({'n': 1, 'valid_from': '2025-12-28', 'valid_to': '2026-01-02'}, '2026-KW53'),
+                         {'n': 1, 'valid_from': '2026-12-28', 'valid_to': '2027-01-02'})
+        for seite in ({'valid_from': '2026-12-21', 'valid_to': '2026-12-26'}, {'valid_from': None, 'valid_to': None}, {}):
+            self.assertEqual(fix_year(seite, '2026-KW53'), seite)
+
+
 class BildseiteOhneTextebene(unittest.TestCase):
     def test_image_only_page_in_text_flyer_is_not_selected(self):
         import fitz

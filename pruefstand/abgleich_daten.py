@@ -27,7 +27,8 @@ for p in ("/run/s6/container_environment/SUPERVISOR_TOKEN", "/var/run/s6/contain
         t = open(p).read().strip()
 r = urllib.request.Request("http://supervisor/core/api/states", headers={"Authorization": "Bearer " + (t or "")})
 s = json.load(urllib.request.urlopen(r, timeout=60))
-print("DATEN" + json.dumps([x for x in s if {"im_angebot", "rezepte_gelesen"} & set(x["attributes"])]))
+print("DATEN" + json.dumps([x for x in s if {"im_angebot", "rezepte_gelesen", "gewaehlt_text"} & set(x["attributes"])
+                           or "angebote_wunschliste" in x["entity_id"]]))
 '''
 
 

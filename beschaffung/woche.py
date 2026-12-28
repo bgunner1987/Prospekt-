@@ -78,11 +78,30 @@ def validity(text, today=None):
             return datetime.date(year, int(d[2]), int(d[1]))
         except ValueError:
             return None
-    end = parse(m[2], today.year)
-    start = parse(m[1], end.year if end else today.year)
+    def nearest(value):
+        """Ohne Jahreszahl das Jahr, das dem heutigen Tag am nächsten liegt: Am 28.12.2026 endet „28.12. – 2.1.“ 2027."""
+        years = [parse(value, today.year + i) for i in (-1, 0, 1)]
+        return min((d for d in years if d), key=lambda d: abs((d - today).days), default=None)
+    end = nearest(m[2])
+    start = parse(m[1], end.year) if end else nearest(m[1])
     if start and end and start > end:
         start = start.replace(year=start.year - 1)
     return (start.isoformat() if start else None), (end.isoformat() if end else None)
+
+
+def fix_year(page, week):
+    """Bis 0.9.33 ein Jahr zu früh gespeicherte Gültigkeit berichtigen (ALDI „28.12. – 2.1.“ galt als 2025/26 und fehlte in
+    KW53 ganz). week = Abrufwoche ('2026-KW53'); Prospekte gelten nie ein Jahr vor ihrem Abruf."""
+    try:
+        fetched = datetime.date.fromisocalendar(int(week[:4]), int(week[-2:]), 1)
+        end = datetime.date.fromisoformat(page.get('valid_to') or '')
+        if (fetched - end).days < 180:
+            return page
+        moved = {k: datetime.date.fromisoformat(page[k]).replace(year=int(page[k][:4]) + 1).isoformat()
+                 for k in ('valid_from', 'valid_to') if page.get(k)}
+    except (ValueError, TypeError):
+        return page
+    return dict(page, **moved)
 
 
 # Preise wie 1.89, 2,29, -.99, 5.- ; kein Datum (24.11. / 24.11.2026) und keine Versionsnummern.
