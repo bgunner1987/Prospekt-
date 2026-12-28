@@ -151,8 +151,22 @@ class Wochentabelle(unittest.TestCase):
         self.assertIn('Skyr Natur', csv_text)
         self.assertIn('1,11', csv_text)
         self.assertIn('2,22 €/kg', csv_text)
-        self.assertIn('Bestätigt (1)', (self.state / 'angebotstabelle.html').read_text())
-        self.assertIn('Wahrscheinlich (1)', (self.state / 'angebotstabelle.html').read_text())
+        page = (self.state / 'angebotstabelle.html').read_text()
+        self.assertIn('2 Angebote', page)  # nur verlässliche Zeilen, keine Abschnitte "unsicher"/"offen"
+        self.assertNotIn('Unsicher', page)
+        # 0.9.9: Unsichere Zeilen ohne klaren Widerspruch erscheinen mit „bitte prüfen“ hinter dem Artikel
+        data['angebote'][0]['status'] = 'unsicher'
+        from angebote.wochentabelle import write_outputs
+        write_outputs(self.state, data)
+        csv_text = (self.state / 'angebotstabelle.csv').read_text(encoding='utf-8-sig')
+        self.assertIn(data['angebote'][0]['artikel'] + ' – bitte prüfen', csv_text)
+        self.assertIn('bitte prüfen', (self.state / 'angebotstabelle.html').read_text())
+        # Vermutlich falsch (beide Bildmodelle sehen einen anderen Artikel): weder Tabelle noch CSV, nur Diagnose-CSV
+        data['angebote'][0]['gruende'] = ['bildpruefung_anderer_artikel']
+        write_outputs(self.state, data)
+        self.assertNotIn(data['angebote'][0]['artikel'][:12], (self.state / 'angebotstabelle.csv').read_text(encoding='utf-8-sig'))
+        self.assertIn(data['angebote'][0]['artikel'][:12], (self.state / 'angebotstabelle-alle.csv').read_text(encoding='utf-8-sig'))
+        build(self.state, fitz)
         import datenbank
         with datenbank.connect(self.state) as db:
             got = {r['artikel'][:10]: (r['preis_cent'], r['status'], r['quelle']) for r in db.execute('SELECT * FROM angebote')}
@@ -175,6 +189,35 @@ class FundeAusDerPiTabelle(unittest.TestCase):
         items += [(20, 700 + i * 8, 'Kleingedrucktes ' * 8, 5, False) for i in range(12)]
         (o,) = offers(page_with(items))
         self.assertEqual((o['preis_cent'], o['streichpreis_cent']), (229, 479))
+
+    def test_diagonal_strike_marks_old_price(self):
+        # 0.9.31, REWE KW52 S. 30: alter Preis „8.99“ schräg rot durchgestrichen über „Aktion 7.99“. Bisher galten beide als
+        # Angebote; die Leuchte bekam 8,99, und die 7,99 wanderte zu den Karaffen daneben.
+        def page(strike):
+            doc = page_with([(30, 100, 'Hedura Akku-Wandleuchte', 9, True), (30, 112, 'je St.', 8, False),
+                             (150, 60, '8.99', 25, True), (140, 110, 'Aktion', 13, True), (140, 160, '7.99', 41, True),
+                             (330, 100, 'sodastream Glas-Karaffen', 9, True), (330, 112, 'je Pckg.', 8, False),
+                             (450, 160, '17.99', 41, True)])
+            if strike:
+                doc[0].draw_line((142, 62), (210, 40), color=(.8, .08, .09), width=1.5)
+            return doc
+        self.assertEqual(sorted(o['preis_cent'] for o in offers(page(False))), [799, 899, 1799])   # ohne Linie: zwei Preise
+        got = {o['name'].split()[0]: (o['preis_cent'], o.get('streichpreis_cent')) for o in offers(page(True))}
+        self.assertEqual(got, {'Hedura': (799, 899), 'sodastream': (1799, None)})
+
+    def test_diagonal_line_beside_a_price_is_no_strike(self):
+        segs = [(100, 160, 50, 100, 60, 160, 40)]                    # schräge Linie oberhalb des Betrags
+        self.assertFalse(L.is_struck([110, 55, 150, 80], segs))
+        self.assertTrue(L.is_struck([110, 40, 150, 62], segs))
+        self.assertFalse(L.is_struck([110, 40, 130, 62], [(40, 300, 51, 40, 60, 300, 40)]))   # viel länger als der Betrag
+
+    def test_imprint_is_no_description(self):
+        for text in ('REWE Markt GmbH, Domstr. 20 in 50668 Köln, Namen und Anschrift der Partnermärkte findest du unter',
+                     'Unser Unternehmen ist Bio-zertifiziert durch DE-ÖKO-006.',
+                     'Vertragspartner: Vodafone GmbH („Vodafone“; Ferdinand-Braun-Platz 1, 40549 Düsseldorf'):
+            self.assertTrue(L.LEGAL.search(text), text)
+        for text in ('Tupperware Gefrierdosen-Set 2x ca. 400 ml je Set', 'Kerrygold Original Irische Butter 250 g'):
+            self.assertFalse(L.LEGAL.search(text), text)
 
     def test_multibuy_hint_is_no_item(self):
         doc = page_with([(30, 100, 'BÄCKERKRÖNUNG Karottenkrüstchen', 9, True), (30, 112, 'je 3 Stück', 8, False),
@@ -411,3 +454,89 @@ class FundeAusDerSechstenPiTabelle(unittest.TestCase):
                          (200, 135, '3.99', 30, True)])
         (o,) = offers(doc)
         self.assertIn('Chicken-Wings', o['name'])
+
+
+@unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+class FundeAusDerSiebtenPiTabelle(unittest.TestCase):
+    """Fehlerbilder aus der Pi-Tabelle 0.9.1 (Prospekte ab 30.11.)."""
+
+    def test_one_price_for_two_articles_confirmed_by_unit_prices(self):
+        # ALDI: Orangen 1-kg-Netz (kg = 1.99) und Clementinen 750-g-Netz (kg = 2.65) teilen sich 1.99
+        doc = page_with([(30, 100, 'Orangen', 10, True), (30, 112, 'Klasse 2; Spanien; 1-kg-Netz', 7, False), (30, 122, '(kg = 1.99)', 7, False),
+                         (30, 180, 'Clementinen', 10, True), (30, 192, 'Klasse 2; Spanien; 750-g-Netz', 7, False), (30, 202, '(kg = 2.65)', 7, False),
+                         (150, 200, '1.99', 30, True)])
+        got = {o['name']: (o['preis_cent'], o['status']) for o in offers(doc)}
+        self.assertEqual(got.get('Orangen'), (199, 'bestaetigt'))
+        self.assertEqual(got.get('Clementinen'), (199, 'bestaetigt'))
+
+    def test_coincidental_unit_price_match_is_not_a_shared_price(self):
+        # REWE: Milchschnitte 5 x 28 g (1 kg = 14.21) ergibt zufällig 1.99 – den Preis des Mandeldrinks daneben
+        doc = page_with([(30, 100, 'Alpro Mandeldrink', 10, True), (30, 112, 'Ungesüßt, je 1-l-Packg.', 7, False),
+                         (150, 120, '1.99', 30, True),
+                         (30, 180, 'Kinder Milchschnitte', 10, True), (30, 192, 'je 5 x 28-g-Pckg. (1 kg = 14.21)', 7, False)])
+        rows = [o for o in offers(doc) if o['preis_cent'] == 199]
+        self.assertEqual(len(rows), 1)
+        self.assertNotIn('gemeinsamer_preis', rows[0]['pruefungen'])
+
+    def test_badge_lines_are_no_product_names(self):
+        lines = [{'text': 'Weitere', 'size': 9, 'bold': True, 'box': [30, 90, 60, 98]},
+                 {'text': 'Varianten erhältlich', 'size': 9, 'bold': True, 'box': [30, 100, 90, 108]},
+                 {'text': 'CRIVIT', 'size': 9, 'bold': True, 'box': [30, 112, 60, 120]},
+                 {'text': 'Winter-Funktionsstrümpfe', 'size': 9, 'bold': True, 'box': [30, 122, 120, 130]},
+                 {'text': 'Je Paar', 'size': 7, 'bold': False, 'box': [30, 132, 60, 138]}]
+        name, details = L.split_name(lines)
+        self.assertTrue(name.startswith('CRIVIT Winter-Funktionsstrümpfe'))
+        self.assertTrue(L.BADGE_BLOCK.match('Im Aufsteller in der Filiale und an der Kasse erhältlich.'))
+        self.assertTrue(L.BADGE_BLOCK.match('Gutes für alle.'))
+        self.assertFalse(L.BADGE_BLOCK.match('Multimedia-Zubehör Versch. Modelle; Stück'))
+
+    def test_second_size_below_price_becomes_variant(self):
+        doc = page_with([(30, 100, 'GARDENLINE', 8, False), (30, 112, 'Nordmanntanne', 12, True), (30, 124, 'Pyramidal gewachsen; Stück', 7, False),
+                         (30, 136, 'Ca. 150–175 cm hoch', 7, False), (30, 170, '16.99', 30, True),
+                         (30, 182, 'Ca. 175–200 cm hoch', 7, False), (30, 214, '23.99', 30, True)])
+        got = {o['preis_cent']: o['name'] for o in offers(doc)}
+        self.assertIn('Nordmanntanne', got[1699] + ' ' + next(o['beschreibung'] for o in offers(doc) if o['preis_cent'] == 1699))
+        self.assertIn('Nordmanntanne', got[2399] + ' ' + next(o['beschreibung'] for o in offers(doc) if o['preis_cent'] == 2399))
+        self.assertIn('200 cm', got[2399])
+
+    def test_price_without_text_does_not_displace_a_good_match(self):
+        # Ablehnungsoption der Zuordnung: Ein Preis ohne eigenen Text (Grafik "ab 3.99") darf "Knusperlen 2.99" nicht auf einen fernen Text schieben
+        doc = page_with([(30, 300, 'FERRERO Duplo', 8, True), (30, 310, 'Knusperlen', 8, True), (30, 320, 'je 97,5 g', 7, False),
+                         (30, 360, '2.99', 30, True), (450, 60, '3.99', 30, True),
+                         (30, 600, 'Ritter Sport Tanne', 8, True), (30, 610, 'je 115 g (1 kg = 34.70)', 7, False)], width=600, height=800)
+        got = {o['preis_cent']: o['name'] for o in offers(doc)}
+        self.assertIn('Knusperlen', got.get(299, ''))
+
+
+@unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+class FundeAusDerNeuntenPiTabelle(unittest.TestCase):
+    """Ausgeblendete, aber richtige Zeilen der Pi-Tabelle 0.9.6 (Rig-Prüfung, 30.11.)."""
+
+    def test_quantity_range_is_not_a_variant_price(self):
+        # EDEKA Maggi: "für 0,75 - 1 L" ist eine Mengenspanne, kein Preis 0.75 (sonst ab_preis_passt_nicht_zu_varianten)
+        doc = page_with([(30, 100, 'Maggi Guten Appetit-Suppe', 10, True), (30, 112, 'versch. Sorten, für 0,75 - 1 L', 7, False),
+                         (30, 122, '1 L = 1,05 - 0,79', 7, False), (150, 130, '0.79', 30, True)])
+        row = next(o for o in offers(doc) if o['preis_cent'] == 79)
+        self.assertEqual(row['varianten'], [])
+        self.assertEqual(row['status'], 'bestaetigt')
+
+    def test_lidl_kg_price_is_a_unit_price(self):
+        # Lidl, Ware nach Gewicht: "Ca. 500 g, kg-Preis = 5.98" ist der Grundpreis (Rechenprobe), keine Variante
+        doc = page_with([(30, 100, 'Bergkäse am Stück', 10, True), (30, 112, 'Gekühlt. Ca. 500 g', 7, False),
+                         (30, 122, 'kg-Preis = 5.98', 7, False), (150, 130, '2.99', 30, True)])
+        row = next(o for o in offers(doc) if o['preis_cent'] == 299)
+        self.assertEqual(row['varianten'], [])
+        self.assertIn('rechenprobe', row['pruefungen'])
+        self.assertAlmostEqual(row['grundpreis'][0][0], 5.98)
+
+    def test_far_text_in_same_row_is_proposed_for_the_image_check(self):
+        # PENNY Silikonartikel: Name links unten, Preis rechts unten, breites Bild dazwischen, keine Zuordnung gefunden
+        block = lambda box, text: {'box': box, 'text': text, 'named': True, 'lines': []}  # noqa: E731
+        group = lambda box: {'price': {'box': box, 'cents': 399}}  # noqa: E731
+        blocks = [block([17, 753, 111, 800], 'Silikonartikel für Kinder • 6-teiliges Strohhalme-Set je Stück/Set'),
+                  block([420, 600, 520, 640], 'LED-Lampe LAVA Tornado-Glitter')]
+        self.assertEqual(L.row_partners([group([402, 757, 446, 784])], blocks, {}), {0: 0})
+        # ein anderer Preis dazwischen: der nähere Preis bekommt den Text, der fernere nicht
+        self.assertEqual(L.row_partners([group([402, 757, 446, 784]), group([200, 760, 240, 790])], blocks, {}), {1: 0})
+        # Text schon vergeben: kein Vorschlag
+        self.assertEqual(L.row_partners([group([402, 757, 446, 784])], blocks, {5: [blocks[0]]}), {})

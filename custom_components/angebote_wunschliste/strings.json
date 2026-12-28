@@ -1,0 +1,218 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Offer wish list",
+        "description": "Wishes from the wish list are added to the shopping list as \"W: …\" while they are on offer; regular shopping list items get the matching offer appended. The wish stays on the wish list.",
+        "data": {
+          "url": "Offer table URL (Pi)",
+          "wunschliste": "Wish list",
+          "einkaufsliste": "Shopping list (e.g. Cookidoo additional purchases)",
+          "praefix": "Prefix for wishes",
+          "max_vorschlaege": "Offers per wish (max.)",
+          "einkauf_ergaenzen": "Add offers to shopping list items (\"Butter\" -> \"Butter / Kerrygold Penny 2,22\")",
+          "zutatenliste": "Cookidoo ingredient list (optional): move ingredients on offer to the shopping list",
+          "rig_steckdose": "Rig smart plug (optional)",
+          "sortieren": "Sort shopping list by aisle (\"03. Butter\")",
+          "nach_maerkten": "Shop by store (\"203. Rolls\" below \"200 —— EDEKA ——\")",
+          "reihenfolge": "Aisle order (one per line)",
+          "ki_aufgabe": "AI task for unknown items (optional)"
+        },
+        "data_description": {
+          "url": "Link to angebotstabelle.csv from the progress page of the offer finder, including the key in the path.",
+          "einkaufsliste": "List that receives the \"W: …\" entries. For Cookidoo use the additional purchases list (the ingredient list does not accept new items).",
+          "einkauf_ergaenzen": "Regular shopping list items get the matching offer appended; when the offer ends the item is restored. Synced every 15 minutes and shortly after every change to the lists.",
+          "zutatenliste": "Recipe ingredients on offer are added to the shopping list with the price and checked off in the ingredient list so nothing appears twice. When the offer ends the item stays on the shopping list. Requires \"Add offers to shopping list items\".",
+          "rig_steckdose": "Smart plug of the GPU rig: switched on when the offer finder needs the rig and off after it has shut the rig down safely.",
+          "sortieren": "Prefixes each item with its aisle number; Cookidoo sorts alphabetically.",
+          "nach_maerkten": "Pick the stores you will visit on the dashboard (\"Markt …\" switches). Each item goes to the cheapest chosen store: store and aisle in front, a heading per store, \"egal wo\" (anywhere) on top. Same price: the first store, the others in brackets. All stores are switched on again on Sunday after the new flyers are processed. Turning this off restores the previous display with prices.",
+          "reihenfolge": "Reorder the lines to match your store. Missing aisles go to the end.",
+          "ki_aufgabe": "Assigns items unknown to the vocabulary and the rig (\"Badeschaum\") to an aisle once, e.g. Google Gemini (Google Generative AI integration → \"Add AI task\"). Only the item text is sent to the provider. A number changed by hand is remembered for that item.",
+          "wunschliste": "To-do list with your wishes (e.g. a local to-do list). Wishes stay on it.",
+          "praefix": "Text in front of wishes on the shopping list, e.g. \"W: \".",
+          "max_vorschlaege": "How many offers are shown per wish (1–5). Long entries are shortened to 100 characters."
+        }
+      },
+      "reconfigure": {
+        "title": "Offer table and lists",
+        "description": "Change the address of the offer table or use other lists. All other settings and everything learned are kept. After a change of the shopping list, entries already on the old list stay there.",
+        "data": {
+          "url": "Offer table URL (Pi)",
+          "wunschliste": "Wish list",
+          "einkaufsliste": "Shopping list (e.g. Cookidoo additional purchases)"
+        },
+        "data_description": {
+          "url": "Link to angebotstabelle.csv from the progress page of the offer finder, including the key in the path.",
+          "wunschliste": "To-do list with your wishes (e.g. a local to-do list). Wishes stay on it.",
+          "einkaufsliste": "List that receives the \"W: …\" entries. For Cookidoo use the additional purchases list (the ingredient list does not accept new items)."
+        }
+      }
+    },
+    "error": {
+      "keine_verbindung": "Offer table not reachable. Check the address (is the Pi on and the offer finder running?).",
+      "keine_tabelle": "No readable offer table (CSV) at this address.",
+      "gleiche_liste": "Wish list, shopping list and ingredient list must differ.",
+      "unknown": "Unexpected error, see the log."
+    },
+    "abort": {
+      "already_configured": "This combination of lists is already configured.",
+      "reconfigure_successful": "The settings were changed."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Offer wish list",
+        "description": "The offer table address and the wish list and shopping list are changed with \"Reconfigure\".",
+        "data": {
+          "praefix": "Prefix for wishes",
+          "max_vorschlaege": "Offers per wish (max.)",
+          "einkauf_ergaenzen": "Add offers to shopping list items (\"Butter\" -> \"Butter / Kerrygold Penny 2,22\")",
+          "zutatenliste": "Cookidoo ingredient list (optional): move ingredients on offer to the shopping list",
+          "rezeptlisten": "Cookidoo lists for recipe suggestions (bookmarks, own lists, collections)",
+          "vorrat": "Pantry (ignored in recipe suggestions)",
+          "rig_steckdose": "Rig smart plug (optional)",
+          "sortieren": "Sort shopping list by aisle (\"03. Butter\")",
+          "nach_maerkten": "Shop by store (\"203. Rolls\" below \"200 —— EDEKA ——\")",
+          "reihenfolge": "Aisle order (one per line)",
+          "ki_aufgabe": "AI task for unknown items (optional)"
+        },
+        "data_description": {
+          "einkauf_ergaenzen": "Regular shopping list items get the matching offer appended; when the offer ends the item is restored. Synced every 15 minutes and shortly after every change to the lists.",
+          "zutatenliste": "Recipe ingredients on offer are added to the shopping list with the price and checked off in the ingredient list so nothing appears twice. When the offer ends the item stays on the shopping list. Requires \"Add offers to shopping list items\".",
+          "rezeptlisten": "Recipes from these lists are ranked by this week's offers (sensor \"Recipe suggestions\"). Shown only when the Cookidoo integration is set up.",
+          "vorrat": "Ingredients you always have, comma separated, e.g. \"Wasser, Salz, Pfeffer, Öl\".",
+          "rig_steckdose": "Smart plug of the GPU rig: switched on when the offer finder needs the rig and off after it has shut the rig down safely.",
+          "sortieren": "Prefixes each item with its aisle number; Cookidoo sorts alphabetically.",
+          "nach_maerkten": "Pick the stores you will visit on the dashboard (\"Markt …\" switches). Each item goes to the cheapest chosen store: store and aisle in front, a heading per store, \"egal wo\" (anywhere) on top. Same price: the first store, the others in brackets. All stores are switched on again on Sunday after the new flyers are processed. Turning this off restores the previous display with prices.",
+          "reihenfolge": "Reorder the lines to match your store. Missing aisles go to the end.",
+          "ki_aufgabe": "Assigns items unknown to the vocabulary and the rig (\"Badeschaum\") to an aisle once, e.g. Google Gemini (Google Generative AI integration → \"Add AI task\"). Only the item text is sent to the provider. A number changed by hand is remembered for that item.",
+          "praefix": "Text in front of wishes on the shopping list, e.g. \"W: \".",
+          "max_vorschlaege": "How many offers are shown per wish (1–5). Long entries are shortened to 100 characters."
+        }
+      }
+    },
+    "error": {
+      "gleiche_liste": "Wish list, shopping list and ingredient list must differ."
+    }
+  },
+  "entity": {
+    "button": {
+      "rezept_einkaufen": {
+        "name": "Add recipe to shopping list"
+      }
+    },
+    "select": {
+      "rezept_wahl": {
+        "name": "Choose recipe"
+      }
+    },
+    "sensor": {
+      "einkauf_nach_maerkten": {
+        "name": "Shopping by store"
+      },
+      "rezeptvorschlaege": {
+        "name": "Recipe suggestions"
+      },
+      "rig": {
+        "name": "Rig"
+      },
+      "wuensche_im_angebot": {
+        "name": "Wishes on offer"
+      }
+    },
+    "switch": {
+      "markt_aldi": {
+        "name": "Store Aldi"
+      },
+      "markt_edeka": {
+        "name": "Store Edeka"
+      },
+      "markt_rewe": {
+        "name": "Store Rewe"
+      },
+      "markt_lidl": {
+        "name": "Store Lidl"
+      },
+      "markt_penny": {
+        "name": "Store Penny"
+      },
+      "markt_netto": {
+        "name": "Store Netto"
+      },
+      "markt_kaufland": {
+        "name": "Store Kaufland"
+      },
+      "markt_andere": {
+        "name": "Other stores"
+      }
+    }
+  },
+  "issues": {
+    "wunschliste_fehlt": {
+      "title": "Wish list no longer exists",
+      "description": "The to-do list `{entitaet}` that was chosen as wish list no longer exists, so nothing is synced.\n\nChoose another list with **Reconfigure** in the integration, or restore the list."
+    },
+    "einkaufsliste_fehlt": {
+      "title": "Shopping list no longer exists",
+      "description": "The to-do list `{entitaet}` that was chosen as shopping list no longer exists, so nothing is synced.\n\nChoose another list with **Reconfigure** in the integration, or restore the list."
+    },
+    "zutatenliste_fehlt": {
+      "title": "Ingredient list no longer exists",
+      "description": "The to-do list `{entitaet}` that was chosen as ingredient list no longer exists. Ingredients on offer are not moved to the shopping list.\n\nChoose another list in the options of the integration or clear the field."
+    },
+    "ki_aufgabe_fehlt": {
+      "title": "AI task no longer exists",
+      "description": "The AI task `{entitaet}` no longer exists. Unknown items are not assigned to an aisle.\n\nChoose another AI task in the options of the integration or clear the field."
+    },
+    "rig_steckdose_fehlt": {
+      "title": "Rig smart plug no longer exists",
+      "description": "The switch `{entitaet}` that was chosen as smart plug of the rig no longer exists. The rig is not switched on for the weekly run.\n\nChoose another switch in the options of the integration or clear the field."
+    }
+  },
+  "services": {
+    "abgleichen": {
+      "name": "Sync now",
+      "description": "Matches the wish list and the shopping list against the offers right away."
+    },
+    "rezept_einkaufen": {
+      "name": "Add recipe to shopping list",
+      "description": "Adds the ingredients of a Cookidoo recipe to the Cookidoo shopping list; ingredients on offer are then moved up with their price.",
+      "fields": {
+        "rezept_id": {
+          "name": "Recipe ID",
+          "description": "ID from the \"Recipe suggestions\" sensor, for example r123456."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "nicht_geladen": {
+      "message": "Angebote-Wunschliste is not loaded."
+    },
+    "abgleich_fehlgeschlagen": {
+      "message": "Sync failed: {fehler}"
+    },
+    "kein_rezept": {
+      "message": "No recipe suggestion selected."
+    },
+    "kein_cookidoo": {
+      "message": "The Cookidoo integration is not set up or not loaded."
+    },
+    "rezept_fehlgeschlagen": {
+      "message": "Recipe not added to the shopping list: {fehler}"
+    },
+    "tabelle_nicht_erreichbar": {
+      "message": "Offer table not reachable: {fehler}"
+    },
+    "tabelle_unlesbar": {
+      "message": "Offer table not readable: {fehler}"
+    },
+    "liste_nicht_verfuegbar": {
+      "message": "To-do list not available: {listen}"
+    },
+    "liste_nicht_lesbar": {
+      "message": "To-do list not readable: {fehler}"
+    }
+  }
+}

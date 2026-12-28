@@ -20,7 +20,9 @@ from pathlib import Path
 REQUEST = 'neue-auswahl-angefordert'
 KEEP = {'archiv', 'auftraege', 'verwendete-seiten.json', 'angebotsdichte.json', 'uploads', 'sources', 'download-cache',
         'fresh-checkpoints', 'preview-060.json', 'server.log', 'preview-server.lock', 'ssh.json', 'fruehere-laeufe',
-        'client.lock', 'process-client.json', REQUEST, 'angebote.db', 'angebote.csv', 'prospektart.json', 'quellen-eigene.json'}
+        'client.lock', 'process-client.json', REQUEST, 'angebote.db', 'angebote.csv', 'prospektart.json', 'quellen-eigene.json',
+        'rig', 'rig.log', 'rig.lock', 'process-rig.json',  # Rig-Messung läuft über Laufwechsel hinweg weiter
+        'wochenlauf.json', 'wochenlauf.log', 'rig-strom.json'}  # Steckdose des Rigs (rigstrom.py)  # Wochenlauf (0.9.13): welche Woche mit welchen Prospekten ausgewertet ist
 KEEP_PREFIX = ('pdf-runtime', 'python-pakete', '.quellen-')
 
 
@@ -88,7 +90,7 @@ def archive_run(state, reason='Neue Seitenauswahl angefordert', force=False, mar
     state = Path(state)
     if not (force or requested(state)):
         return None
-    stopped = [role for role in ('cpu', 'collect', 'finish') if _stop(state, role)]
+    stopped = [role for role in ('cpu', 'collect', 'finish', 'rigcheck') if _stop(state, role)]
     dest = state / 'fruehere-laeufe' / time.strftime('%Y%m%d-%H%M%S')
     dest.mkdir(parents=True, exist_ok=True)
     moved = []

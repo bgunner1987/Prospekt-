@@ -21,41 +21,9 @@ from common import atomic, read, digest, decode_reply
 APP = Path(__file__).resolve().parent
 OUT = h.VAR / 'results'
 CACHE = h.VAR / 'checkpoints-zuordnung'
-VERSION = '0.9.0'
+VERSION = '0.9.5'
 
-SYSTEM = {
-    'preis': ('You check one advertisement in a German supermarket flyer. In the image, exactly one PRICE is marked '
-              'with a thick MAGENTA frame. Decide which of the listed product descriptions this price belongs to. '
-              'In flyers a price belongs to the product description in the same box or tile, usually directly beside, '
-              'above or below it, and not to a neighbouring product in another box. Picture labels and slogans are not '
-              'product descriptions. Answer X if none of the listed descriptions belongs to the marked price or if you '
-              'cannot tell. Return JSON only: {"answer": "<letter>"}'),
-    'name': ('You check one advertisement in a German supermarket flyer. In the image, exactly one PRODUCT DESCRIPTION '
-             'is marked with a thick MAGENTA frame. Decide which of the listed prices is the selling price of this '
-             'product: the main price in the same box or tile. Crossed-out old prices, unit prices (per kg or litre) and '
-             'prices of neighbouring products are not the answer. Answer X if none of the listed prices belongs to the '
-             'marked product or if you cannot tell. Return JSON only: {"answer": "<letter>"}'),
-}
-
-
-def question(q):
-    head = 'Which description belongs to the price in the magenta frame?' if q['art'] == 'preis' else \
-        'Which price belongs to the product in the magenta frame?'
-    lines = [f"{o['key']}: {o['text']}" for o in q['optionen']] + ['X: none of these / cannot tell']
-    return head + '\nOptions:\n' + '\n'.join(lines) + '\nAnswer with the letter only.'
-
-
-def schema(q):
-    return {'type': 'object', 'properties': {'answer': {'type': 'string', 'enum': [o['key'] for o in q['optionen']] + ['X']}},
-            'required': ['answer'], 'additionalProperties': False}
-
-
-def parse(raw, q):
-    value = decode_reply(raw)
-    answer = value.get('answer')
-    if set(value) != {'answer'} or answer not in [o['key'] for o in q['optionen']] + ['X']:
-        raise ValueError('Ungültige Auswahlantwort')
-    return answer
+from fragen import SYSTEM, FREE, question, schema, parse  # noqa: E402,F401  (auch vom Pi für das Rig benutzt)
 
 
 def ask(state, guard, model, task, q):
@@ -80,7 +48,7 @@ def ask(state, guard, model, task, q):
     payload = {'model': model['name'], 'stream': False, 'think': False, 'keep_alive': '5m', 'format': schema(q),
                'messages': [{'role': 'system', 'content': system},
                             {'role': 'user', 'content': user, 'images': [base64.b64encode(raw_image).decode()]}],
-               'options': {'num_ctx': 4096, 'num_predict': 24, 'temperature': 0, 'top_p': .9}}
+               'options': {'num_ctx': 4096, 'num_predict': 80 if q['art'] in FREE else 24, 'temperature': 0, 'top_p': .9}}
     state['current_request'] = {}
     reply, minimum, proof = h.monitored_request(state, guard, 'current_request',
                                                 'Bildprüfung · ' + model['name'] + ' · ' + task['id'] + '/' + q['id'], '/api/chat', payload, 900)
@@ -97,8 +65,15 @@ def ask(state, guard, model, task, q):
     return record
 
 
+def agreed(task, answers, models):
+    """Alle bisherigen Antworten der Runde 0 dieser Zeile (der genannten Modelle) entsprechen der Textebene."""
+    expected = {q['id']: q.get('erwartet') for q in task['fragen'] if q['runde'] == 0}
+    got = [a for a in answers if a['aufgabe'] == task['id'] and a['frage'] in expected and a['modell'] in models]
+    return len(got) == len(expected) * len(models) and all(a['status'] == 'observed' and a['antwort'] == expected[a['frage']] for a in got)
+
+
 def second_round(task, answers, models):
-    expected = {q['id']: q['erwartet'] for q in task['fragen']}
+    expected = {q['id']: q.get('erwartet') for q in task['fragen']}
     first = [q['id'] for q in task['fragen'] if q['runde'] == 0]
     got = [a for a in answers if a['aufgabe'] == task['id'] and a['frage'] in first]
     agree = len(got) == len(first) * len(models) and all(a['status'] == 'observed' and a['antwort'] == expected[a['frage']] for a in got)
@@ -107,6 +82,19 @@ def second_round(task, answers, models):
     if task['weiter'] == 'uneinig':
         return not agree
     return False
+
+
+def phase(state, answers):
+    """Fortschritt mit gemessener Dauer je Antwort und grober Restzeit (der Bildteil rechnet auf der CPU)."""
+    done, total = state['progress']['done'], state['progress']['total']
+    times = [a['stats']['total_duration'] / 1e9 for a in answers if (a.get('stats') or {}).get('total_duration')]
+    text = f'Bildprüfung · {done}/{total} Antworten'
+    if times:
+        mean = sum(times[-20:]) / len(times[-20:])
+        rest = max(0, total - done) * mean
+        state['progress'].update(sekunden_je_antwort=round(mean, 1), restzeit_minuten=round(rest / 60))
+        text += f' · {mean:.0f} s je Antwort · noch etwa {rest / 3600:.1f} h (bis zu, Runde 2 nur bei Einigkeit)'
+    return text
 
 
 def publish(state, answers, plan):
@@ -145,15 +133,22 @@ def run():
             raise ValueError('Modellrevision weicht ab')
         h.acquire_gpu(state, guard, control, schedule, stack)
         h.enable_vision_override(state, cpu_encoder=True)
+        # Gemma zuerst: doppelt so schnell (gemessen 39 s gegenüber 84 s je Antwort); Qwen fragt dann nur noch Zeilen,
+        # denen Gemma zugestimmt hat.
+        models = sorted(models, key=lambda m: not m['name'].startswith('gemma'))
         names = [m['name'] for m in models]
         first = [(t, q) for t in plan['tasks'] for q in t['fragen'] if q['runde'] == 0]
         state['progress'] = {'done': 0, 'total': len(first) * len(models), 'total_is_upper_bound': False}
         for rnd in (0, 1):
-            todo = first if rnd == 0 else [(t, q) for t in plan['tasks'] if second_round(t, answers, names)
-                                           for q in t['fragen'] if q['runde'] == 1]
+            later = [(t, q) for t in plan['tasks'] if second_round(t, answers, names) for q in t['fragen'] if q['runde'] == 1]
             if rnd:
-                state['progress']['total'] += len(todo) * len(models)
-            for model in models:
+                state['progress']['total'] += len(later) * len(models)
+            for mi, model in enumerate(models):
+                # Runde 0: Das zweite Modell fragt eine hochstufbare Zeile nur, wenn das erste der Textebene zugestimmt hat
+                # (sonst ist keine Hochstufung mehr möglich) – spart Jetson-Zeit.
+                todo = later if rnd else [(t, q) for t, q in first if mi == 0 or t['weiter'] != 'einig' or agreed(t, answers, names[:mi])]
+                if rnd == 0 and mi:
+                    state['progress']['total'] -= len(first) - len(todo)
                 base.unload_between(state)
                 h.MODEL = model['name']
                 if rnd == 0:
@@ -169,7 +164,7 @@ def run():
                     if not any(a['key'] == record['key'] for a in answers):
                         answers.append(record)
                     state['progress']['done'] += 1
-                    h.save(state, f"Bildprüfung · {state['progress']['done']}/{state['progress']['total']} Antworten")
+                    h.save(state, phase(state, answers))
                     if state['progress']['done'] % 10 == 0:
                         publish(state, answers, plan)
         base.unload_between(state)

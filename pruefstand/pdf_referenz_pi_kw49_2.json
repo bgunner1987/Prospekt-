@@ -1,0 +1,869 @@
+{
+ "beschreibung": "Achte Pi-Auswahl (0.9.2, Prospekte ab 30.11.; Kaufland noch KW48) mit erster echter Bildprüfung auf dem Jetson. 16 Seiten mit Textebene (Lidl S. 19 und 38 reine Bilder), am Seitenbild geprüft.",
+ "satz": "pi_kw49_2",
+ "dateien": {},
+ "seiten": [
+  {
+   "haendler": "ALDI_NORD",
+   "datei": "ALDI-49.pdf",
+   "seite": 12,
+   "angebote": [
+    {
+     "name": "räucherlachs",
+     "preis": 259
+    },
+    {
+     "name": "lachsrückenfilet",
+     "preis": 379
+    },
+    {
+     "name": "entenbrust",
+     "preis": 649
+    },
+    {
+     "name": "wildschwein",
+     "preis": 599
+    },
+    {
+     "name": "festtags",
+     "preis": 119,
+     "alt": 169
+    },
+    {
+     "name": "nussöl",
+     "preis": 349
+    },
+    {
+     "name": "olivenöl",
+     "preis": 599
+    },
+    {
+     "name": "ragout fin",
+     "preis": 349
+    },
+    {
+     "name": "königinpasteten",
+     "preis": 119
+    },
+    {
+     "name": "senfsoße",
+     "preis": 199
+    }
+   ]
+  },
+  {
+   "haendler": "ALDI_NORD",
+   "datei": "ALDI-49.pdf",
+   "seite": 22,
+   "angebote": [
+    {
+     "name": "dekoaufhänger",
+     "preis": 149
+    },
+    {
+     "name": "glas-weihnachtsanhänger",
+     "preis": 299
+    },
+    {
+     "name": "weihnachtsanhänger stoff",
+     "preis": 199
+    },
+    {
+     "name": "brenndauer: ca. 25",
+     "preis": 399
+    },
+    {
+     "name": "raumduft",
+     "preis": 149
+    },
+    {
+     "name": "brenndauer: ca. 10",
+     "preis": 149
+    },
+    {
+     "name": "brenndauer: ca. 12",
+     "preis": 399
+    }
+   ]
+  },
+  {
+   "haendler": "ALDI_NORD",
+   "datei": "ALDI-49.pdf",
+   "seite": 32,
+   "angebote": [
+    {
+     "name": "paulaner",
+     "preis": 79,
+     "alt": 119
+    },
+    {
+     "name": "großtafel",
+     "preis": 279,
+     "alt": 499
+    },
+    {
+     "name": "snack-sauce",
+     "preis": 179
+    },
+    {
+     "name": "yogurette",
+     "preis": 499
+    },
+    {
+     "name": "b-ready",
+     "preis": 299,
+     "alt": 359
+    },
+    {
+     "name": "kakao",
+     "preis": 149,
+     "alt": 219
+    },
+    {
+     "name": "riesen-ei",
+     "preis": 1199
+    },
+    {
+     "name": "pflegedusche",
+     "preis": 499,
+     "alt": 599
+    },
+    {
+     "name": "antitranspirant",
+     "preis": 249,
+     "alt": 299
+    }
+   ]
+  },
+  {
+   "haendler": "EDEKA",
+   "datei": "EDEKA-5483622.pdf",
+   "seite": 1,
+   "angebote": [
+    {
+     "name": "toffifee",
+     "preis": 99,
+     "alt": 149
+    },
+    {
+     "name": "lindt weihnachtsmann",
+     "preis": 219,
+     "app": 199,
+     "alt": 369
+    },
+    {
+     "name": "rinderfilet",
+     "preis": 449,
+     "alt": 599
+    },
+    {
+     "name": "riesenorangen",
+     "preis": 399,
+     "alt": 499
+    },
+    {
+     "name": "delverde",
+     "preis": 88,
+     "alt": 189
+    },
+    {
+     "name": "dallmayr",
+     "preis": 699,
+     "alt": 999
+    },
+    {
+     "name": "grünländer",
+     "preis": 149,
+     "alt": 269
+    },
+    {
+     "name": "müllermilch",
+     "preis": 69,
+     "app": 59,
+     "alt": 149
+    },
+    {
+     "name": "wagner",
+     "preis": 199,
+     "app": 179,
+     "alt": 349
+    }
+   ]
+  },
+  {
+   "haendler": "EDEKA",
+   "datei": "EDEKA-5483622.pdf",
+   "seite": 11,
+   "angebote": [
+    {
+     "name": "hoeve",
+     "preis": 79,
+     "alt": 139
+    },
+    {
+     "name": "buko",
+     "preis": 99,
+     "alt": 199
+    },
+    {
+     "name": "cambozola",
+     "preis": 179,
+     "alt": 269
+    },
+    {
+     "name": "finello",
+     "preis": 149,
+     "alt": 259
+    },
+    {
+     "name": "camembert",
+     "preis": 279,
+     "alt": 429
+    },
+    {
+     "name": "baldauf",
+     "preis": 249,
+     "alt": 319
+    },
+    {
+     "name": "gruyère",
+     "preis": 279,
+     "alt": 349
+    },
+    {
+     "name": "salakis",
+     "preis": 222,
+     "alt": 399
+    },
+    {
+     "name": "président",
+     "preis": 249,
+     "alt": 449
+    }
+   ]
+  },
+  {
+   "haendler": "EDEKA",
+   "datei": "EDEKA-5483622.pdf",
+   "seite": 22,
+   "angebote": [
+    {
+     "name": "christkindl",
+     "preis": 179,
+     "alt": 199
+    },
+    {
+     "name": "albi",
+     "preis": 149,
+     "alt": 249
+    },
+    {
+     "name": "kunzmann",
+     "preis": 399,
+     "alt": 449
+    },
+    {
+     "name": "romanza",
+     "preis": 599,
+     "alt": 699
+    },
+    {
+     "name": "rotwild",
+     "preis": 299,
+     "alt": 549
+    },
+    {
+     "name": "wikinger",
+     "preis": 549,
+     "alt": 649
+    },
+    {
+     "name": "trinkbecher",
+     "preis": 99
+    },
+    {
+     "name": "glühwein-becher",
+     "preis": 199
+    }
+   ]
+  },
+  {
+   "haendler": "KAUFLAND",
+   "datei": "Kaufland-82.pdf",
+   "seite": 11,
+   "angebote": [
+    {
+     "name": "spekulatius",
+     "preis": 149,
+     "alt": 169
+    },
+    {
+     "name": "schnittgrün menge 1 kg",
+     "preis": 444
+    },
+    {
+     "name": "schnittgrün menge 2,5",
+     "preis": 799
+    },
+    {
+     "name": "waffelnüsse",
+     "preis": 169,
+     "alt": 229
+    },
+    {
+     "name": "holzkreuz",
+     "preis": 1999
+    },
+    {
+     "name": "größe m",
+     "preis": 2399
+    },
+    {
+     "name": "größe l",
+     "preis": 3499
+    },
+    {
+     "name": "größe xl",
+     "preis": 4299
+    },
+    {
+     "name": "premium",
+     "preis": 4799
+    },
+    {
+     "name": "meistersinger",
+     "preis": 299,
+     "alt": 459
+    },
+    {
+     "name": "ferrero stern",
+     "preis": 222,
+     "app": 199,
+     "alt": 299
+    }
+   ]
+  },
+  {
+   "haendler": "KAUFLAND",
+   "datei": "Kaufland-82.pdf",
+   "seite": 25,
+   "angebote": [
+    {
+     "name": "hähnchenbrustfilet",
+     "preis": 799,
+     "alt": 999
+    },
+    {
+     "name": "entrecôte",
+     "preis": 1999
+    },
+    {
+     "name": "unterschenkel",
+     "preis": 299
+    },
+    {
+     "name": "schweinebraten",
+     "preis": 399
+    },
+    {
+     "name": "burgunder",
+     "preis": 1499
+    },
+    {
+     "name": "putenhacksteaks",
+     "preis": 449
+    },
+    {
+     "name": "ente",
+     "preis": 449
+    },
+    {
+     "name": "hackepeter",
+     "preis": 499
+    },
+    {
+     "name": "fischfiguren",
+     "preis": 199
+    }
+   ]
+  },
+  {
+   "haendler": "KAUFLAND",
+   "datei": "Kaufland-82.pdf",
+   "seite": 47,
+   "angebote": [
+    {
+     "name": "handmixer",
+     "preis": 1299
+    },
+    {
+     "name": "schneide",
+     "preis": 799
+    },
+    {
+     "name": "glaswasserkocher",
+     "preis": 999
+    },
+    {
+     "name": "messer-set",
+     "preis": 1499
+    },
+    {
+     "name": "besteck-set",
+     "preis": 1499
+    },
+    {
+     "name": "crêpes",
+     "preis": 999
+    },
+    {
+     "name": "ø 16 x 4",
+     "preis": 799
+    },
+    {
+     "name": "ø 20 x 4",
+     "preis": 999
+    },
+    {
+     "name": "ø 24 x 5",
+     "preis": 1299
+    },
+    {
+     "name": "ø 28 x 5,5",
+     "preis": 1499
+    },
+    {
+     "name": "sandwichmaker",
+     "preis": 1499
+    },
+    {
+     "name": "wokpfanne",
+     "preis": 1999
+    },
+    {
+     "name": "2,4 l",
+     "preis": 1999
+    },
+    {
+     "name": "4,3 l",
+     "preis": 2499
+    },
+    {
+     "name": "6,9 l",
+     "preis": 2999
+    },
+    {
+     "name": "panini",
+     "preis": 1499
+    },
+    {
+     "name": "bratpfanne",
+     "preis": 799,
+     "sammel": true
+    },
+    {
+     "name": "kochtopf",
+     "preis": 1999,
+     "sammel": true
+    }
+   ]
+  },
+  {
+   "haendler": "LIDL",
+   "datei": "LIDL-5466939.pdf",
+   "seite": 40,
+   "angebote": [
+    {
+     "name": "weihnachts-stern",
+     "preis": 99
+    },
+    {
+     "name": "orchidee",
+     "preis": 699
+    },
+    {
+     "name": "amaryllis",
+     "preis": 499,
+     "app": 399
+    }
+   ]
+  },
+  {
+   "haendler": "PENNY",
+   "datei": "PENNY-5483694.pdf",
+   "seite": 13,
+   "angebote": [
+    {
+     "name": "actimel",
+     "preis": 349,
+     "app": 333,
+     "alt": 698
+    },
+    {
+     "name": "vollmilch",
+     "preis": 99,
+     "app": 88
+    },
+    {
+     "name": "flammkuchen",
+     "preis": 359,
+     "app": 339,
+     "alt": 678
+    },
+    {
+     "name": "sahnepudding",
+     "preis": 39,
+     "alt": 49
+    },
+    {
+     "name": "feinjoghurt",
+     "preis": 69,
+     "app": 49,
+     "alt": 99
+    },
+    {
+     "name": "müller-milch",
+     "preis": 79,
+     "alt": 149
+    },
+    {
+     "name": "ironmaxx",
+     "preis": 159,
+     "alt": 199
+    },
+    {
+     "name": "sanella",
+     "preis": 219,
+     "app": 129
+    },
+    {
+     "name": "gemüse-pfanne",
+     "preis": 222
+    }
+   ]
+  },
+  {
+   "haendler": "PENNY",
+   "datei": "PENNY-5483694.pdf",
+   "seite": 20,
+   "angebote": [
+    {
+     "name": "forellen-kaviar",
+     "preis": 399
+    },
+    {
+     "name": "kaviar vom stör",
+     "preis": 999
+    },
+    {
+     "name": "tête de moine",
+     "preis": 399
+    },
+    {
+     "name": "le rosé",
+     "preis": 279
+    },
+    {
+     "name": "raclette",
+     "preis": 249
+    },
+    {
+     "name": "trüffeltraum",
+     "preis": 349
+    },
+    {
+     "name": "käsespezialität",
+     "preis": 329
+    },
+    {
+     "name": "bresaola",
+     "preis": 329
+    },
+    {
+     "name": "roasted beef",
+     "preis": 349
+    },
+    {
+     "name": "serrano",
+     "preis": 179
+    },
+    {
+     "name": "tapas-trio",
+     "preis": 249
+    }
+   ]
+  },
+  {
+   "haendler": "PENNY",
+   "datei": "PENNY-5483694.pdf",
+   "seite": 41,
+   "angebote": [
+    {
+     "name": "spannbetttuch",
+     "preis": 1299
+    },
+    {
+     "name": "spannbetttuch",
+     "preis": 1499
+    },
+    {
+     "name": "spannbetttuch",
+     "preis": 1799
+    },
+    {
+     "name": "bettwäsche",
+     "preis": 1299
+    },
+    {
+     "name": "bettwäsche",
+     "preis": 1599
+    },
+    {
+     "name": "kissenbezüge",
+     "preis": 599
+    },
+    {
+     "name": "tischlampe",
+     "preis": 599
+    },
+    {
+     "name": "led-tischleuchte",
+     "preis": 699
+    },
+    {
+     "name": "sitzgelegenheit",
+     "preis": 999
+    },
+    {
+     "name": "sitzgelegenheit",
+     "preis": 1999
+    },
+    {
+     "name": "damen-ledergeldbörse",
+     "preis": 1299
+    },
+    {
+     "name": "herren-ledergeldbörse",
+     "preis": 999
+    },
+    {
+     "name": "geldbörse",
+     "preis": 599
+    },
+    {
+     "name": "steckdosenleiste",
+     "preis": 799
+    },
+    {
+     "name": "steckdosenleiste",
+     "preis": 1299
+    },
+    {
+     "name": "deko-kissen",
+     "preis": 699
+    }
+   ]
+  },
+  {
+   "haendler": "REWE",
+   "datei": "REWE-5476536.pdf",
+   "seite": 8,
+   "angebote": [
+    {
+     "name": "schweine-schnitzel",
+     "preis": 79,
+     "grafik": true
+    },
+    {
+     "name": "schweine-braten",
+     "preis": 69
+    },
+    {
+     "name": "kasseler nacken",
+     "preis": 89
+    },
+    {
+     "name": "kasseler kotelett",
+     "preis": 79
+    },
+    {
+     "name": "roastbeef",
+     "preis": 299
+    },
+    {
+     "name": "tafelspitz",
+     "preis": 199
+    },
+    {
+     "name": "rinder-gulasch",
+     "preis": 169
+    },
+    {
+     "name": "kalbs-bäckchen",
+     "preis": 299
+    },
+    {
+     "name": "cevapcici",
+     "preis": 119
+    },
+    {
+     "name": "lamm-lachs",
+     "preis": 399
+    },
+    {
+     "name": "hähnchen-brustfilet",
+     "preis": 109
+    }
+   ]
+  },
+  {
+   "haendler": "REWE",
+   "datei": "REWE-5476536.pdf",
+   "seite": 16,
+   "angebote": [
+    {
+     "name": "pizza tradizionale",
+     "preis": 179,
+     "alt": 369,
+     "grafik": true
+    },
+    {
+     "name": "nuii",
+     "preis": 222
+    },
+    {
+     "name": "mälzer",
+     "preis": 499
+    },
+    {
+     "name": "mccain",
+     "preis": 199
+    },
+    {
+     "name": "coppenrath",
+     "preis": 349
+    },
+    {
+     "name": "gnocchi",
+     "preis": 179
+    },
+    {
+     "name": "pasta rustica",
+     "preis": 299
+    },
+    {
+     "name": "wagner pizzeria",
+     "preis": 299
+    },
+    {
+     "name": "frosta",
+     "preis": 449
+    },
+    {
+     "name": "garden gourmet",
+     "preis": 249
+    },
+    {
+     "name": "taifun",
+     "preis": 249
+    },
+    {
+     "name": "knack",
+     "preis": 169
+    },
+    {
+     "name": "youcook",
+     "preis": 379
+    },
+    {
+     "name": "oliven trio",
+     "preis": 299
+    },
+    {
+     "name": "meistersalat",
+     "preis": 159
+    },
+    {
+     "name": "arcticfish",
+     "preis": 339
+    }
+   ]
+  },
+  {
+   "haendler": "REWE",
+   "datei": "REWE-5476536.pdf",
+   "seite": 24,
+   "angebote": [
+    {
+     "name": "disaronno",
+     "preis": 1299
+    },
+    {
+     "name": "pott",
+     "preis": 899
+    },
+    {
+     "name": "jim beam",
+     "preis": 999,
+     "alt": 1599
+    },
+    {
+     "name": "tullamore",
+     "preis": 1199
+    },
+    {
+     "name": "kilbeggan",
+     "preis": 1099
+    },
+    {
+     "name": "lorch",
+     "preis": 899
+    },
+    {
+     "name": "fernet",
+     "preis": 1199
+    },
+    {
+     "name": "standard vodka",
+     "preis": 999
+    },
+    {
+     "name": "puschkin",
+     "preis": 749
+    },
+    {
+     "name": "heidsieck",
+     "preis": 2399
+    },
+    {
+     "name": "scavi",
+     "preis": 599
+    },
+    {
+     "name": "mm extra",
+     "preis": 299
+    },
+    {
+     "name": "rasgón",
+     "preis": 299
+    },
+    {
+     "name": "stemmari",
+     "preis": 399
+    },
+    {
+     "name": "mucho mas",
+     "preis": 499
+    },
+    {
+     "name": "rothschild",
+     "preis": 499
+    },
+    {
+     "name": "grauburgunder",
+     "preis": 399
+    }
+   ]
+  }
+ ]
+}

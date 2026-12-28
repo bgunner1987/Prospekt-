@@ -13,6 +13,7 @@ import csv
 import html
 import io
 import json
+import re
 import time
 from pathlib import Path
 
@@ -102,6 +103,7 @@ def build(state, fitz, progress=None):
                'artikel': len(table), 'bestaetigt': sum(r['status'] == 'bestaetigt' for r in table),
                'wahrscheinlich': sum(r['status'] == 'wahrscheinlich' for r in table),
                'unsicher': sum(r['status'] == 'unsicher' for r in table), 'offen_fuer_bildpruefung': len(open_items),
+               'bitte_pruefen': sum(tier(r) == 'pruefen' for r in table), 'ausgeblendet': sum(tier(r) == 'nein' for r in table),
                'seiten': page_info}
     write_outputs(state, {'zusammenfassung': summary, 'angebote': table, 'offen_fuer_bildpruefung': open_items})
     return summary
@@ -111,15 +113,28 @@ def write_outputs(state, data):
     """Schreibt JSON, CSV, HTML und überträgt in die Datenbank (auch nach der Bildprüfung)."""
     state = Path(state)
     summary, table, open_items = data['zusammenfassung'], data['angebote'], data.get('offen_fuer_bildpruefung', [])
+    try:  # Suchbegriffe früherer Wochen (vom Rig) gelten weiter, auch wenn das Rig diese Woche aus ist
+        from .rig import suchbegriffe_aus_cache
+        suchbegriffe_aus_cache(state, table)
+    except Exception:  # noqa: BLE001 – Zusatznutzen
+        pass
     try:
         import datenbank
-        datenbank.import_pdf_offers(state, table, lauf=summary.get('plan_id'))
+        datenbank.import_pdf_offers(state, [r for r in table if visible(r)], lauf=summary.get('plan_id'),
+                                    seiten={(r['prospekt_pdf'], r['seite']) for r in table if r.get('prospekt_pdf')})
         summary.pop('datenbank_fehler', None)
     except Exception as exc:  # Datenbank ist Zusatznutzen; die Tabelle steht trotzdem
         summary['datenbank_fehler'] = str(exc)[:200]
     _atomic(state / 'angebotstabelle.json', json.dumps(data, ensure_ascii=False, indent=1))
-    _atomic(state / 'angebotstabelle.csv', to_csv(table))
+    _atomic(state / 'angebotstabelle.csv', to_csv([r for r in table if visible(r)]))
+    _atomic(state / 'angebotstabelle-alle.csv', to_csv(table))  # nur für Messung und Diagnose, nicht verlinkt
     _atomic(state / 'angebotstabelle.html', to_html(table, open_items, summary))
+    try:  # Preisverlauf aus der Datenbank (Zusatznutzen; die Tabelle steht trotzdem)
+        from .preisverlauf import schreiben
+        schreiben(state)
+        summary.pop('preisverlauf_fehler', None)
+    except Exception as exc:  # noqa: BLE001
+        summary['preisverlauf_fehler'] = str(exc)[:200]
 
 
 def grundpreis_text(r):
@@ -134,63 +149,105 @@ def to_csv(table):
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=';')
     w.writerow(['Händler', 'Seite', 'Artikel', 'Variante', 'Beschreibung', 'Preis €', 'App-/Kartenpreis €', 'Streichpreis/UVP €',
-                'Rabatt %', 'Grundpreis', 'gültig von', 'gültig bis', 'Status', 'Prüfungen', 'Gründe für unsicher', 'Bildprüfung'])
+                'Rabatt %', 'Grundpreis', 'gültig von', 'gültig bis', 'Status', 'Prüfungen', 'Gründe für unsicher', 'Bildprüfung', 'Anzeige',
+                'Suchbegriffe'])
     for r in table:
-        w.writerow([r['haendler'], r['seite'], r['artikel'], r['variante'] or '', r['beschreibung'], euro(r['preis_cent']),
+        w.writerow([r['haendler'], r['seite'], r['artikel'] + (' – bitte prüfen' if tier(r) == 'pruefen' else ''), r['variante'] or '', r['beschreibung'], euro(r['preis_cent']),
                     euro(r['app_preis_cent']), euro(r['streichpreis_cent']), r['rabatt_prozent'] or '', grundpreis_text(r),
                     r['gueltig_von'] or '', r['gueltig_bis'] or '', r['status'], ', '.join(r['pruefungen']), ', '.join(r['gruende']),
-                    r.get('bildpruefung') or ''])
+                    r.get('bildpruefung') or '', {'ja': 'verlässlich', 'pruefen': 'bitte prüfen', 'nein': 'ausgeblendet'}[tier(r)],
+                    '|'.join(r.get('suchbegriffe') or [])])
     return '﻿' + buf.getvalue()
 
 
 CHECKS = {'rechenprobe': 'Menge × Grundpreis = Preis', 'eindeutige_lage': 'eindeutige Lage', 'rabatt_passt': 'Rabatt passt',
           'preis_und_name_in_einer_zeile': 'Preis und Name in einer Zeile', 'ab_preis_gleich_guenstigster_variante': 'ab-Preis = günstigste Variante',
-          'preis_im_variantentext': 'Preis im Variantentext', 'bildpruefung': 'Bildprüfung: Qwen und Gemma einig'}
+          'preis_im_variantentext': 'Preis im Variantentext', 'bildpruefung': 'Bildprüfung: Qwen und Gemma einig',
+          'seitenblick': 'Seitenblick: ganze Seite, beide Modelle einig'}
 REASONS = {'zuordnung_knapp': 'Zuordnung nicht eindeutig', 'rechenprobe_widerspricht': 'Grundpreis passt nicht',
            'rabatt_passt_nicht': 'Rabatt passt nicht', 'streichpreis_nicht_hoeher': 'Streichpreis nicht höher',
            'keine_beschreibung': 'keine Beschreibung gefunden', 'normalpreis_fehlt': 'nur App-/Kartenpreis gelesen',
            'variante_ueber_beschriftung': 'Variante aus Bildbeschriftung', 'app_hinweis_nicht_zugeordnet': 'App-Preis-Hinweis nicht zugeordnet', 'ab_preis_passt_nicht_zu_varianten': 'ab-Preis passt nicht zu Varianten',
-           'bildpruefung_widerspricht': 'Bildprüfung widerspricht'}
+           'bildpruefung_widerspricht': 'Bildprüfung widerspricht',
+           'bildpruefung_anderer_artikel': 'Bildmodelle sehen einen anderen Artikel'}
+
+
+HIDE_REASONS = {'keine_beschreibung', 'bildpruefung_anderer_artikel'}
+
+
+def tier(r):
+    """Drei Stufen der Anzeige (0.9.9, Wunsch: Zwischenstufe statt alles Unsichere auszublenden):
+    'ja'      bestätigt oder wahrscheinlich – verlässlich;
+    'pruefen' nicht bestätigt, aber nichts spricht klar dagegen – angezeigt mit „bitte prüfen“ hinter dem Artikel
+              (Referenzmessung mit gemma4 + qwen3.5: 52 von 54 solcher Zeilen richtig);
+    'nein'    vermutlich falsch – ausgeblendet: beide Bildmodelle wählen in beiden Reihenfolgen dieselbe andere
+              Beschreibung (3 der 5 wirklich falschen Referenzzeilen, aber auch 8 richtige), oder kein Artikeltext."""
+    if r['status'] in ('bestaetigt', 'wahrscheinlich'):
+        return 'ja'
+    if HIDE_REASONS & set(r.get('gruende') or []) or ohne_artikel(r.get('artikel') or ''):
+        return 'nein'
+    return 'pruefen'
+
+
+FUELLWOERTER = re.compile(r'\b(je|ca|x|g|kg|mg|ml|cl|l|ltr|liter|cm|mm|m|st|stk|stück|set|dose|dosen|packung|packg|pckg|pack|'
+                          r'beutel|btl|flasche|fl|becher|glas|rabatt|euro|eur|cent|oder|und|bzw|z|b|uvp|statt|nur|ab|bis|'
+                          r'gültig|aktion|preis)\b', re.I)
+
+
+def ohne_artikel(name):
+    """Kein Artikelname erkannt: Nach Abzug von Zahlen, Einheiten, Verpackungs- und Rabattwörtern bleibt kein Wort
+    übrig („1,00 € Rabatt2)“, „Ø: ca. 24 cm, ca. 7 L“, „4 x je 150-180-g-Dose (1 kg = 7.50)“). Solche Zeilen haben
+    in der Tabelle keinen Nutzen und werden ausgeblendet (Prüfprotokoll: „kein Artikelname erkannt“)."""
+    rest = FUELLWOERTER.sub(' ', re.sub(r'[\d.,%€Ø:=()\-–/*+]+', ' ', name))
+    return not re.search(r'[A-Za-zÄÖÜäöüß]{2,}', rest)
+
+
+def visible(r):
+    return tier(r) != 'nein'
 
 
 def to_html(table, open_items, summary):
     e = html.escape
+    shown = [r for r in table if visible(r)]
+    hidden = len(table) - len(shown)
+    check = sum(tier(r) == 'pruefen' for r in shown)
 
     def row(r):
-        name = e(r['artikel']) + (f"<br><small>{e(r['variante'])}</small>" if r['variante'] else '')
-        info = ', '.join(CHECKS.get(c, c) for c in r['pruefungen']) if r['status'] != 'unsicher' else \
-            ', '.join(REASONS.get(c, c) for c in r['gruende'])
-        if r.get('bildpruefung'):
-            info += ' · Bild: ' + r['bildpruefung']
-        return (f"<tr class='{e(r['status'])}'><td>{e(r['haendler'])}</td><td>{r['seite']}</td><td>{name}"
-                f"<br><small>{e(r['beschreibung'][:140])}</small></td><td class=n>{euro(r['preis_cent'])}</td>"
+        name = e(r['artikel']) + (' <b class=p>· bitte prüfen</b>' if tier(r) == 'pruefen' else '') \
+            + (f"<br><small>{e(r['variante'])}</small>" if r['variante'] else '')
+        return (f"<tr><td>{e(r['haendler'])}</td><td>{name}"
+                f"<br><small>{e(r['beschreibung'][:140])}</small>"
+                + (f"<br><small class=s>Suchbegriffe: {e(', '.join(r['suchbegriffe']))}</small>" if r.get('suchbegriffe') else '')
+                + f"</td><td class=n>{euro(r['preis_cent'])}</td>"
                 f"<td class=n>{euro(r['app_preis_cent'])}</td><td class=n>{euro(r['streichpreis_cent'])}</td>"
-                f"<td>{e(grundpreis_text(r))}</td><td><small>{e(info)}</small></td></tr>")
-    sure = [r for r in table if r['status'] == 'bestaetigt']
-    likely = [r for r in table if r['status'] == 'wahrscheinlich']
-    unsure = [r for r in table if r['status'] == 'unsicher']
-    head = ("<tr><th>Händler</th><th>Seite</th><th>Artikel</th><th>Preis €</th><th>App/Karte €</th><th>statt €</th>"
-            "<th>Grundpreis</th><th>Beleg</th></tr>")
-    b = summary.get('bildpruefung')
-    bild = (f"<p>Bildprüfung auf dem Jetson ({e(', '.join(b.get('modelle', [])))}): {b['geprueft']} Zeilen geprüft, {b['hochgestuft']} dadurch bestätigt, "
-            f"{b['bestaetigt_durch_bild']} bestätigte Zeilen zusätzlich vom Bild bestätigt, {b['herabgestuft']} wegen Widerspruch herabgestuft.</p>") if b else ''
-    opened = ''.join(f"<li>{e(o['haendler'])} S. {o['seite']}: {e(o['grund'])}{(' – ' + e(o['beschreibung'][:90])) if o.get('beschreibung') else ''}</li>"
-                     for o in open_items)
+                f"<td>{e(grundpreis_text(r))}</td><td><small>{e(str(r.get('gueltig_von') or ''))} – {e(str(r.get('gueltig_bis') or ''))}</small></td></tr>")
+    head = ("<tr><th>Händler</th><th>Artikel</th><th>Preis €</th><th>App/Karte €</th><th>statt €</th>"
+            "<th>Grundpreis</th><th>gültig</th></tr>")
+    offen = [r for r in table if tier(r) != 'ja']
+
+    def grund(r):
+        g = [REASONS.get(x, x) for x in r.get('gruende') or []] or ['nicht bestätigt (keine Rechenprobe, Lage nicht eindeutig)']
+        if ohne_artikel(r.get('artikel') or ''):
+            g = ['kein Artikelname erkannt'] + g
+        return '; '.join(g)
+    debug = ''.join(
+        f"<tr><td>{e(r['haendler'])} S.{e(str(r['seite']))}</td><td>{e(r['artikel'] or '(kein Artikeltext)')}"
+        f"<br><small>{e((r.get('beschreibung') or '')[:100])}</small></td><td class=n>{euro(r['preis_cent'])}</td>"
+        f"<td>{'<b class=p>bitte prüfen</b>' if tier(r) == 'pruefen' else 'ausgeblendet'}</td><td>{e(grund(r))}</td>"
+        f"<td><small>{e(r.get('bildpruefung') or '–')}</small></td></tr>"
+        for r in sorted(offen, key=lambda r: (tier(r) != 'nein', r['haendler'], r['seite'])))
+    debug_block = (f"<details><summary>Warum nicht bestätigt? ({len(offen)} Zeilen: {hidden} ausgeblendet, {check} bitte prüfen)</summary>"
+                   "<table><thead><tr><th>Händler</th><th>Artikel</th><th>Preis €</th><th>Anzeige</th><th>Grund</th>"
+                   f"<th>Bildprüfung (Antworten der Modelle)</th></tr></thead><tbody>{debug}</tbody></table></details>") if offen else ''
     return f"""<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Angebote der Woche</title><style>body{{font:15px/1.45 system-ui;margin:16px;max-width:1200px}}table{{border-collapse:collapse;width:100%}}
 th,td{{border-bottom:1px solid #ddd;padding:5px 6px;text-align:left;vertical-align:top}}th{{position:sticky;top:0;background:#f4f4f4}}
-td.n{{text-align:right;white-space:nowrap}}tr.unsicher{{background:#fff7e0}}tr.wahrscheinlich{{background:#f4f8ff}}small{{color:#555}}input{{font:inherit;padding:6px;width:100%;max-width:420px}}</style>
-<h1>Angebote der Woche {e(str(summary.get('woche') or ''))}</h1>
-<p>{summary['artikel']} Artikel aus der Textebene der Prospekte: <b>{summary['bestaetigt']} bestätigt</b> (Menge × Grundpreis
-ergibt den Preis oder beide Bildmodelle bestätigen die Zuordnung), {summary['wahrscheinlich']} wahrscheinlich (eindeutige Lage, noch ohne zweite Prüfung), {summary['unsicher']} unsicher,
-{summary['offen_fuer_bildpruefung']} Stellen ohne Text (Grafikpreise). <a href="angebotstabelle.csv" download>Als CSV herunterladen</a></p>
+td.n{{text-align:right;white-space:nowrap}}small{{color:#555}}b.p{{color:#b45309;font-weight:600}}input{{font:inherit;padding:6px;width:100%;max-width:420px}}</style>
+<h1>Angebote der Woche</h1>
+<p>{len(shown)} Angebote aus den Prospekten: {len(shown) - check} verlässlich erkannt (Preis und Artikel unabhängig bestätigt
+oder eindeutig zugeordnet), {check} mit <b class=p>bitte prüfen</b> markiert (nicht bestätigt, nach Messung meist trotzdem
+richtig). {hidden} weitere Stellen sind vermutlich falsch und ausgeblendet. <a href="angebotstabelle.csv" download>Als CSV herunterladen</a>
+· <a href="preisverlauf.html">Preisverlauf</a></p>
 <p><input id=q placeholder="Suchen, z. B. Butter, Kaffee, REWE" oninput="for(const t of document.querySelectorAll('tbody tr'))t.hidden=!t.textContent.toLowerCase().includes(this.value.toLowerCase())"></p>
-{bild}<h2>Bestätigt ({len(sure)})</h2><p><small>Preis und Artikel sind unabhängig verbunden: über die Rechenprobe Menge × Grundpreis = Preis
-oder über die Bildprüfung (Qwen und Gemma wählen auf dem Jetson bei allen Fragen dieselbe Zuordnung wie die Textebene).</small></p>
-<table><thead>{head}</thead><tbody>{''.join(row(r) for r in sure)}</tbody></table>
-<h2>Wahrscheinlich ({len(likely)})</h2><p><small>Preis exakt aus dem PDF, Zuordnung über die Lage eindeutig, aber ohne zweite unabhängige Prüfung
-(meist Non-Food ohne Grundpreis). Auf bisher geprüften neuen Seiten waren rund 9 von 10 richtig; die Bildprüfung prüft sie nach.</small></p>
-<table><thead>{head}</thead><tbody>{''.join(row(r) for r in likely)}</tbody></table>
-<h2>Unsicher ({len(unsure)})</h2><p><small>Zuordnung knapp oder Prüfung widersprüchlich.</small></p>
-<table><thead>{head}</thead><tbody>{''.join(row(r) for r in unsure)}</tbody></table>
-<h2>Offen für die Bildprüfung ({len(open_items)})</h2><ul>{opened}</ul></html>"""
+<table><thead>{head}</thead><tbody>{''.join(row(r) for r in shown)}</tbody></table>
+<h2>Prüfprotokoll</h2>{debug_block}</html>"""

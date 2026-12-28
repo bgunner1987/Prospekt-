@@ -159,10 +159,12 @@ def import_analysis(state, report, lauf=None):
     return len(records)
 
 
-def import_pdf_offers(state, table, lauf=None):
-    """Zeilen der Wochentabelle (PDF-Textebene) übernehmen. Sie ersetzen frühere Stände derselben Prospektseite."""
+def import_pdf_offers(state, table, lauf=None, seiten=None):
+    """Zeilen der Wochentabelle (PDF-Textebene) übernehmen. Sie ersetzen frühere Stände derselben Prospektseite.
+    seiten: alle Seiten der Tabelle (auch solche, deren Zeilen inzwischen alle ausgeblendet sind)."""
     with connect(state) as db:
-        for page in {(r['prospekt_pdf'], r['seite']) for r in table if r.get('prospekt_pdf')}:
+        pages = {(r['prospekt_pdf'], r['seite']) for r in table if r.get('prospekt_pdf')} | set(seiten or ())
+        for page in pages:
             db.execute("DELETE FROM angebote WHERE quelle IN ('prospekt_pdf','prospekt') AND prospekt_pdf=? AND prospekt_seite=?", page)
         for r in table:
             g = r.get('grundpreis') or []
@@ -171,7 +173,7 @@ def import_pdf_offers(state, table, lauf=None):
                         'variante': r.get('variante'), 'menge': None, 'preis_cent': r['preis_cent'], 'app_preis_cent': r.get('app_preis_cent'),
                         'streichpreis_cent': r.get('streichpreis_cent'), 'grundpreis_cent': round(g[0][0] * 100) if g else None,
                         'grundpreis_einheit': (r.get('grundpreis_einheit') or 'kg') if g else None,
-                        'status': 'bestaetigt' if r['status'] == 'bestaetigt' else 'offen', 'quelle': 'prospekt_pdf',
+                        'status': {'bestaetigt': 'bestaetigt', 'unsicher': 'pruefen'}.get(r['status'], 'offen'), 'quelle': 'prospekt_pdf',
                         'quelle_url': r.get('quelle_url'), 'prospekt_pdf': r.get('prospekt_pdf'), 'prospekt_seite': r['seite'],
                         'beleg': json.dumps({'pruefungen': r['pruefungen'], 'gruende': r['gruende'], 'preis_box': r.get('preis_box'),
                                              'text_box': r.get('text_box')}, ensure_ascii=False), 'lauf': lauf,

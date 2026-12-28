@@ -1,0 +1,62 @@
+{
+  "entity": {
+    "button": {
+      "rezept_einkaufen": {
+        "default": "mdi:cart-plus"
+      }
+    },
+    "select": {
+      "rezept_wahl": {
+        "default": "mdi:book-open-variant"
+      }
+    },
+    "sensor": {
+      "einkauf_nach_maerkten": {
+        "default": "mdi:store-marker-outline"
+      },
+      "rezeptvorschlaege": {
+        "default": "mdi:chef-hat"
+      },
+      "rig": {
+        "default": "mdi:server"
+      },
+      "wuensche_im_angebot": {
+        "default": "mdi:gift-outline"
+      }
+    },
+    "switch": {
+      "markt_aldi": {
+        "default": "mdi:alpha-a-box"
+      },
+      "markt_edeka": {
+        "default": "mdi:alpha-e-box"
+      },
+      "markt_rewe": {
+        "default": "mdi:alpha-r-box"
+      },
+      "markt_lidl": {
+        "default": "mdi:alpha-l-box"
+      },
+      "markt_penny": {
+        "default": "mdi:alpha-p-box"
+      },
+      "markt_netto": {
+        "default": "mdi:alpha-n-box"
+      },
+      "markt_kaufland": {
+        "default": "mdi:alpha-k-box"
+      },
+      "markt_andere": {
+        "default": "mdi:store-outline"
+      }
+    }
+  },
+  "services": {
+    "abgleichen": {
+      "service": "mdi:refresh"
+    },
+    "rezept_einkaufen": {
+      "service": "mdi:cart-plus"
+    }
+  }
+}

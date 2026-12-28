@@ -1,9 +1,9 @@
 {
  "software": "Angebotsfinder",
- "version": "0.9.0",
- "date": "2026-11-28",
+ "version": "0.9.20",
+ "date": "2026-11-29",
  "validation": "automated_checks_required_before_delivery",
- "test_count": 264,
+ "test_count": 367,
  "tests_command": "python3 -W ignore::DeprecationWarning -B -m unittest discover -s tests -q",
  "previous_version_tests_passing": true,
  "recorded_real_pages_anchor_oracle": "35/35 (sechs echte Altseiten PENNY/REWE/EDEKA)",
@@ -61,7 +61,9 @@
    "pruefstand/pdf_referenz_pi_kw48_3.json",
    "pruefstand/pdf_referenz_pi_kw48_4.json",
    "pruefstand/pdf_referenz_pi_kw48_5.json",
-   "pruefstand/pdf_referenz_pi_kw48_6.json"
+   "pruefstand/pdf_referenz_pi_kw48_6.json",
+   "pruefstand/pdf_referenz_pi_kw49.json",
+   "pruefstand/pdf_referenz_pi_kw49_2.json"
   ],
   "pi_kw48_erste_tabelle_080": {
    "angebote": 70,
@@ -145,6 +147,20 @@
     "angebote": 151,
     "bestaetigt_falsch": 0,
     "bestaetigt": 94
+   },
+   {
+    "paket": "0.9.1",
+    "richtig": 132,
+    "angebote": 139,
+    "bestaetigt_falsch": 0,
+    "bestaetigt": 66
+   },
+   {
+    "paket": "0.9.2",
+    "richtig": 167,
+    "angebote": 171,
+    "bestaetigt_falsch": 0,
+    "bestaetigt": 103
    }
   ],
   "pi_kw48_4_erste_tabelle_083": {
@@ -198,7 +214,148 @@
    "werkzeuge": [
     "pruefstand/csv_messung.py",
     "pruefstand/bild_messung.py"
+   ],
+   "erster_lauf_0_9_0": {
+    "ergebnis": "nicht gestartet: eine Bildseite ohne Textebene schickte den Lauf in den alten OCR-Weg",
+    "jetson_messung": {
+     "kontrollbild_896px_sekunden": 275,
+     "alte_bildanfrage_sekunden": [
+      70,
+      280
+     ],
+     "bildteil": "CPU (LLAMA_ARG_MMPROJ_OFFLOAD=0)"
+    }
+   },
+   "lauf_0_9_1": {
+    "ergebnis": "Tabelle fertig, Bildprüfung nicht gestartet: SSH-Anmeldung wartete 6 min auf Passwort und brach ab"
+   }
+  },
+  "pi_kw49_erste_tabelle_091": {
+   "angebote": 139,
+   "richtig": 132,
+   "bestaetigt": 66,
+   "stille_fehler": 0,
+   "falsch_wahrscheinlich": 1,
+   "fehlend": 6,
+   "fehlend_grafik": 1,
+   "automatisch_bestaetigt_prozent": 47.5
+  },
+  "pi_kw49_nach_korrektur_092": {
+   "angebote": 139,
+   "gefunden": 136,
+   "bestaetigt": 67,
+   "stille_fehler": 0,
+   "falsch_wahrscheinlich": 0
+  },
+  "pi_kw49_2_erste_tabelle_092": {
+   "angebote": 171,
+   "richtig": 167,
+   "bestaetigt": 103,
+   "stille_fehler": 0,
+   "falsch_wahrscheinlich": 0,
+   "fehlend_grafik": 2,
+   "bildpruefung": {
+    "zeilen": 56,
+    "antworten": 234,
+    "stunden": 4.3,
+    "hochgestuft": 14,
+    "hochgestuft_falsch": 0,
+    "uneinig_richtig": 22,
+    "uneinig_echter_fehler": 1,
+    "treffer_einzeln": {
+     "qwen_p1": 0.77,
+     "qwen_p2": 0.79,
+     "qwen_n1": 0.9,
+     "gemma_p1": 0.68,
+     "gemma_p2": 0.68,
+     "gemma_n1": 0.67
+    },
+    "sekunden_je_antwort": {
+     "qwen": 84,
+     "gemma": 39
+    }
+   }
+  },
+  "rig_messung_096": {
+   "datum": "2026-11-30",
+   "rig": "3 Grafikkarten (RTX 3060 12 GB, 2× RTX 3070 8 GB bzw. 2× 3060 + 3070), Ollama 0.40.19, Ubuntu 26.04",
+   "referenz": "alle 10 Referenzsätze, 144 Seiten, 600 Angebote, davon 414 offene Zeilen (409 laut Referenz richtig, 5 falsch, 3 Sammelzeilen nicht gezählt)",
+   "regel_woche": "beide Reihenfolgen der Preisfrage eigene Beschreibung, Gegenfrage kein anderer Preis (X erlaubt)",
+   "qwen3.5:27b": {
+    "bestaetigt_richtig": 357,
+    "bestaetigt_falsch": 0,
+    "falsche_zeilen": 5,
+    "obergrenze_95": 0.008,
+    "sekunden_je_antwort": 2.9
+   },
+   "gemma4:31b": {
+    "bestaetigt_richtig": 368,
+    "bestaetigt_falsch": 0,
+    "falsche_zeilen": 5,
+    "obergrenze_95": 0.008,
+    "sekunden_je_antwort": 4.3
+   },
+   "mistral-small3.2:24b": {
+    "bestaetigt_richtig": 324,
+    "bestaetigt_falsch": 1,
+    "falsche_zeilen": 5,
+    "obergrenze_95": 0.015,
+    "sekunden_je_antwort": 1.9
+   },
+   "qwen3-vl:32b-instruct": "abgebrochen: cudaMalloc out of memory bzw. leere Antworten (20 von 20 ungültig)",
+   "paar_qwen3.5_gemma4": {
+    "bestaetigt_richtig": 349,
+    "bestaetigt_falsch": 0
+   }
+  },
+  "pi_kw49_3_rig_096": {
+   "datum": "2026-11-30",
+   "seiten": 18,
+   "artikel": 140,
+   "angezeigt": 131,
+   "bestaetigt": 125,
+   "davon_bildpruefung_rig": 26,
+   "wahrscheinlich": 6,
+   "unsicher_ausgeblendet": 9,
+   "modell": "qwen3.5:27b",
+   "am_seitenbild_geprueft": "9 Seiten (EDEKA 3, 23; LIDL 24; PENNY 12, 21, 42; REWE 7, 18, 26): 78 angezeigte Zeilen, alle richtig, darunter 8 vom Rig bestätigte und 6 wahrscheinliche; 6 ausgeblendete Zeilen dieser Seiten wären richtig gewesen (Maggi 0,79, Bioland 3,09, Knollensellerie 0,99, Salattrio 1,19, Silikonartikel ohne Beschreibung). Nicht geprüft: ALDI (3 Seiten), Kaufland (3 Seiten), LIDL 34/66, EDEKA 13 – Prospekte liegen hier nicht vor.",
+   "fehlend": "REWE 7 Mini-Cherry-Rispentomaten 2,59 (Grafikpreis)"
+  },
+  "stand_097_alle_saetze": {
+   "referenzen": 10,
+   "angebote": 1251,
+   "falsch_bestaetigt": 0,
+   "falsch_wahrscheinlich": 0,
+   "aenderung": "pi_kw48_4: 3 Zeilen mehr bestätigt (Mengenspanne kein Variantenpreis); übrige Sätze unverändert"
+  },
+  "stufen_099": {
+   "grundlage": "Referenzmessung gemma4:31b + qwen3.5:27b, 414 offene Zeilen",
+   "verlaesslich_rig": [
+    349,
+    349
+   ],
+   "bitte_pruefen_richtig_von": [
+    52,
+    54
+   ],
+   "ausgeblendet_wirklich_falsch_von": [
+    3,
+    11
    ]
+  },
+  "pi_kw49_4_rig_097": {
+   "datum": "2026-11-30",
+   "artikel": 140,
+   "angezeigt": 123,
+   "rig_hochgestuft": 7,
+   "rig_geprueft": 40,
+   "befund": "zweites Modell nur zu 9 von ~30 Zeilen gefragt (Programmfehler, 0.9.10 behoben)",
+   "am_seitenbild": "PENNY S. 43: 7 von 7 Zeilen richtig, 5 davon ausgeblendet"
   }
+ },
+ "homeassistant_tests": {
+  "befehl": "pytest -c tests_ha/pytest.ini tests_ha",
+  "anzahl": 4,
+  "homeassistant": "2026.2.3"
  }
 }

@@ -30,13 +30,24 @@ MONEY = re.compile(r'(?<![\d,])(?<!\d\.)(\d{1,4}|[-–])\s?[.,]\s?(\d{2}|[-–]{
 PERCENT = re.compile(r'^\s*[-–]?\s*\d{1,2}\s*%\s*$')
 QTY = re.compile(r'(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?\s*[- ]?\s*(kg|g|mg|l|ml|cl|L|Liter|Gramm)\b', re.I)
 MULTI = re.compile(r'(\d+)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*[- ]?\s*(kg|g|l|ml|cl|L)\b', re.I)
+KG_PRICE = re.compile(r'\b(kg|liter|l)[-‑ ]?preis\s*[:=]?\s*=?\s*$', re.I)  # Lidl: "kg-Preis = 16.49"
 UNIT = re.compile(r'(\d+(?:[.,]\d+)?)?\s*(kg|g|l|L|ml|m|m²|St(?:ück|k)?\.?|WL|Stück|Paar|Rolle|Blatt)\s*=\s*$', re.I)
 BADGE_WORDS = re.compile(r'^\s*(aktion|ab|je|bis zu|uvp|statt|nur|super|preis|knaller|tiefpreis|app-preis|neu|bonus|'
                          r'mit|ohne|aktivieren|coupon|gratis|\*|kg|l)\s*[:.!]?\s*$', re.I)
+BADGE_PHRASE = re.compile(r'^\s*(weitere\b|varianten erhältlich|farbvariante\b|auch online\b|nur online\b|im aufsteller\b|'
+                          r'in der filiale\b|an der kasse\b|gutes für alle|für drinnen\b|für draußen\b)', re.I)
+BADGE_BLOCK = re.compile(r'^(?:\s*(?:im aufsteller|in der filiale|und|an der kasse|erhältlich|gutes für alle|weitere|farben?|varianten|'
+                         r'ausführung(?:en)?|farbvariante|auch|nur|online)[\s.,!:]*)+$', re.I)
 LEGAL = re.compile(r'haushaltsüblich|irrtum|druckfehler|vorrat reicht|abbildung(en)? ähnlich|teilnahme|datenschutz|'
                    r'gleichzeitig niedrigster|niedrigster (gesamt)?preis|registrierte|nutzungsbedingungen|'
                    r'ohne deko|zzgl\. versandkosten|versandkostenpauschale|kreditaufnahme|sollzins|finanzierung|'
-                   r'filialangebote|produktsiegeln|aktionsware|letzter preis|zum drucktermin|einschränkungen', re.I)
+                   r'filialangebote|produktsiegeln|aktionsware|letzter preis|zum drucktermin|einschränkungen|'
+                   r'^\W*aktionsartikel stehen nur in begrenzter anzahl|©|alle rechte vorbehalten|'
+                   # 0.9.31: Impressum (REWE KW52 S. 30: „REWE Markt GmbH, Domstr. 20 in 50668 Köln, Namen und Anschrift
+                   # der Partnermärkte …“ bekam einen Preis)
+                   r'namen und anschrift|partnermärkte|zertifiziert durch|\bde-öko-\d|öko-kontrollstelle|vertragspartner|preisverzeichnis|'
+                   r'sitz der gesellschaft|'
+                   r'\b(gmbh|ag|kg|se)\b[^.]{0,60}\b\d{5}\s+[a-zäöüß]', re.I)
 
 
 def _cents(m):
@@ -131,7 +142,10 @@ def join_lines(lines):
 
 
 def strike_segments(page):
-    """Waagerechte dünne Linien/Rechtecke (Durchstreichungen)."""
+    """Dünne Linien/Rechtecke, die einen Preis durchstreichen können: waagerecht (x0, x1, y) und – seit 0.9.31 –
+    schräg (x0, x1, y_mitte, x_a, y_a, x_b, y_b). REWE streicht den alten Preis mit einer schrägen roten Linie durch
+    (KW52 S. 30: „7.99“ über „Aktion 5.99“); bisher galt er als eigenes Angebot, und die Zuordnungen der Seite
+    verschoben sich (Wandleuchte 8,99 statt 7,99, Karaffen-Preis beim Partyspiel, 7,99 beim Impressum)."""
     segs = []
     try:
         drawings = page.get_drawings()
@@ -143,6 +157,9 @@ def strike_segments(page):
                 p, q = item[1], item[2]
                 if abs(p.y - q.y) < 1.2 and abs(p.x - q.x) > 4:
                     segs.append((min(p.x, q.x), max(p.x, q.x), (p.y + q.y) / 2))
+                elif d.get('type') == 's' and abs(p.x - q.x) > 8 and 1.2 <= abs(p.y - q.y) <= abs(p.x - q.x) \
+                        and (d.get('width') or 1) <= 4:
+                    segs.append((min(p.x, q.x), max(p.x, q.x), (p.y + q.y) / 2, p.x, p.y, q.x, q.y))
             elif item[0] == 're':
                 r = item[1]
                 if 0 < r.height < 2.2 and r.width > 4:
@@ -181,10 +198,32 @@ def tiles(page):
     return out
 
 
+def label_boxes(page):
+    """Kleine gefüllte Kästchen (Bildbeschriftungen wie "Hosen gewebt, Flanell", "Kälteisolierend bis max. -10 °C")."""
+    W, H = page.rect.width, page.rect.height
+    try:
+        drawings = page.get_drawings()
+    except Exception:
+        return []
+    return [[d['rect'].x0, d['rect'].y0, d['rect'].x1, d['rect'].y1] for d in drawings
+            if d.get('fill') is not None and d['rect'].width * d['rect'].height < W * H * .02 and d['rect'].height < H * .06]
+
+
 def is_struck(box, segs):
     h, w = box[3] - box[1], box[2] - box[0]
-    for x0, x1, y in segs:
-        if box[1] + h * .3 <= y <= box[3] - h * .25 and min(x1, box[2]) - max(x0, box[0]) >= w * .6 and (x1 - x0) <= w * 1.6:
+    for seg in segs:
+        x0, x1, y = seg[:3]
+        if len(seg) == 3:
+            if box[1] + h * .3 <= y <= box[3] - h * .25 and min(x1, box[2]) - max(x0, box[0]) >= w * .6 and (x1 - x0) <= w * 1.6:
+                return True
+            continue
+        # schräg: deckt den Betrag in der Breite, schneidet die Mitte des Betrags, nicht viel länger oder höher als er
+        xa, ya, xb, yb = seg[3:]
+        cx = (box[0] + box[2]) / 2
+        if not (x0 <= cx <= x1) or min(x1, box[2]) - max(x0, box[0]) < w * .8 or x1 - x0 > w * 2.2 or abs(yb - ya) > h * 1.3:
+            continue
+        yc = ya + (cx - xa) * (yb - ya) / (xb - xa)
+        if box[1] + h * .25 <= yc <= box[3] - h * .2:
             return True
     return False
 
@@ -329,6 +368,8 @@ def amount_roles(line, segs):
         before, after = text[:a], text[b:]
         if re.match(r'\s*[-–]?\s*(%|kg\b|g\b|ml\b|cl\b|l\b|cm\b|mm\b|m\b|m²|w\b|watt|x\b|×|liter|stück|st\.|er\b)', after, re.I) or re.search(r'\d\s*$', before):
             continue  # Menge, Maß oder Teil einer längeren Zahl
+        if re.match(r'\s*[-–]\s*\d+(?:[.,]\d+)?\s*(kg|g|ml|cl|l|liter)\b', after, re.I):
+            continue  # Mengenspanne "für 0,75 - 1 L" (EDEKA Maggi 0.9.6: als Variantenpreis 0.75 gelesen)
         if re.search(r'(\d{1,2}\.\d{1,2}\.?\s*[-–]\s*)$', before) or re.match(r'\s*\.\d{2,4}', after):
             continue  # Datum
         date_like = cents // 100 <= 31 and 1 <= cents % 100 <= 12
@@ -338,7 +379,7 @@ def amount_roles(line, segs):
             continue  # Datum ohne Schlusspunkt ("Ab So. 15.11")
         role = 'betrag'
         prev = line.get('prev_text', '')
-        if UNIT.search(before) or re.search(r'=\s*[\d.,]+\s*[-–]\s*$', before) or re.search(r'=\s*(?:[-–]?[\d.,]+\s*/\s*)+$', before) or \
+        if UNIT.search(before) or KG_PRICE.search(before) or re.search(r'=\s*[\d.,]+\s*[-–]\s*$', before) or re.search(r'=\s*(?:[-–]?[\d.,]+\s*/\s*)+$', before) or \
                 (not before.strip() and re.search(r'=\s*$', prev)) or (re.match(r'\s*\)', after) and '=' in prev + before):
             role = 'grundpreis'
         elif re.search(r'pfand', text, re.I) or re.search(r'zzgl\.?\s*$', before, re.I) or \
@@ -410,6 +451,10 @@ def build_blocks(lines, body, page_h, page_w=None):
         if re.fullmatch(r'[\d\s.,\-–*%€]+', line['text']):
             continue
         by_block.setdefault(line['block'], []).append(line)
+    for line in lines:
+        # Umbrochener Grundpreis "(1 kg =" / "666.00)": die Zahlenzeile gehört zum Text darüber (sonst keine Rechenprobe)
+        if re.fullmatch(r'\s*[\d.,]+\s*\)?\s*', line['text']) and re.search(r'=\s*$', line.get('prev_text', '')) and line['block'] in by_block:
+            by_block[line['block']].append(line)
     for line in lines:
         # Kakaoanteil o. Ä. als eigene Zeile ("85 %/90 %"): kein Rabatt (ohne Minus), gehört zum Namen
         if re.fullmatch(r'\s*\d{1,3}(?:[.,]\d)?\s*%(?:\s*/\s*\d{1,3}(?:[.,]\d)?\s*%)*\s*', line['text']) and line['block'] in by_block:
@@ -529,6 +574,7 @@ def _slash_lists(text):
 
 def unit_prices(text):
     text = _slash_lists(text)
+    text = re.sub(r'\b(kg|liter|l)[-‑ ]?preis\s*[:=]?\s*=?\s*(?=\d)', r'1 \1 = ', text, flags=re.I)  # "kg-Preis = 16.49"
     out = []
     for m in re.finditer(r'(\d+(?:[.,]\d+)?)?\s*(kg|l|L|g|ml|m|Liter|Stück|St\.?|WL)\s*=\s*(\d{1,4}[.,]\d{2})(?:\s*[-–]\s*(\d{1,4}[.,]\d{2}))?', text):
         base = _dec(m.group(1)) if m.group(1) else Decimal(1)
@@ -586,6 +632,8 @@ def price_groups(prices, amounts, lines, body):
              'percent': None, 'kind': 'preis', 'app': False}
         if any(re.fullmatch(r'\s*ab\s*\*?', l['text'], re.I) or re.match(r'\s*ab\s*$', l['text'], re.I) for l in near):
             g['kind'] = 'ab'
+        if p['cents'] <= 300 and len(p['spans']) == 1 and ',' in p['text'] and re.search(r'€\s*bonus', g['labels'], re.I):
+            g['bonus'] = True  # REWE "0,50 € Bonus" (Guthaben in der App), kein Preis; Preise daneben ("0.99") bleiben
         pct = [(gap(l['box'], p['box']), int(m.group(1))) for l in near for m in [re.search(r'[-–]\s*(\d{1,2})\s*%', l['text'])] if m]
         if pct:
             g['percent'] = min(pct)[1]
@@ -599,8 +647,11 @@ def price_groups(prices, amounts, lines, body):
         # Die Plakette steht vor dem App-Preis (darüber oder links davon): "Mit Lidl Plus" über 9.99, nicht unter 12.99
         after = [x for x in near if center(groups[x[1]]['price']['box'])[1] >= center(l['box'])[1] or
                  groups[x[1]]['price']['box'][0] >= l['box'][2] - 2]
+        # Liegt ein Preis direkt unter der Plakette (EDEKA-Kasten "APP-PREIS" über 1.99), hat er Vorrang vor einem
+        # gleich nahen Preis daneben (Lindt 2.19 links vom Kasten).
+        below = [x for x in after if overlap_x(l['box'], groups[x[1]]['price']['box']) >= .5]
         if after or near:
-            groups[min(after or near)[1]]['app'] = True
+            groups[min(below or after or near)[1]]['app'] = True
     # Zweistufiger Preis (Kaufland XTRA): kleiner Normalpreis + durchgestrichener Preis neben großem Kartenpreis
     for g in groups:
         p = g['price']
@@ -811,6 +862,8 @@ def pair_cost(group, block, tiles_on_page, prior):
         cost += 1.5  # ohne fett/groß gesetzten Produktnamen: Bildbeschriftung ("Gusseisentopf ca. Ø 26,5 …")
     if len(re.findall(r'[A-Za-zÄÖÜäöüß]', block['text'])) < 15 and not QTY.search(block['text']):
         cost += 1.5  # kurze Bildbeschriftung ("18er-Packung", "Weitere Farbe")
+    if block.get('label'):
+        cost += 3.0  # Bildbeschriftung im Kästchen ("Hosen gewebt, Flanell", "Im Alu-Rahmen-Koffer 59-teilig")
     if not block.get('style_ok', True):
         cost += 1.5  # anderer Absatzstil als die Produktbeschreibungen der Seite (Bildaufschrift, Hinweis)
     if len(block['lines']) <= 2 and not re.search(r'\bje\b|=', block['text'], re.I):
@@ -855,6 +908,11 @@ def split_name(lines):
     badge = re.compile(r'^\s*[\d.,\s/-]+\s*(g|kg|ml|l|cl|stück|st\.|er|er-set|er-packung|x\s*\d+.*)?\s*$', re.I)
     if len(ls) > 1 and badge.match(ls[0]['text']):
         ls = ls[1:] + ls[:1]  # Mengenplakette über dem Namen (ALDI "240 g") ans Ende der Beschreibung
+    lead = 0
+    while lead < len(ls) - 1 and (BADGE_PHRASE.match(ls[lead]['text']) or (lead and BADGE_BLOCK.match(ls[lead]['text']))):
+        lead += 1
+    if lead:
+        ls = ls[lead:] + ls[:lead]  # "Weitere / Varianten erhältlich", "Farbvariante" über dem Namen sind Plaketten
     top = max(l['size'] for l in ls)
     name, rest = [], []
     for l in ls:
@@ -958,6 +1016,12 @@ def read_page(page, retailer='', page_no=None, notes=None):
     amounts = [a for l in lines for a in amount_roles(l, segs)]
     blocks = split_blocks(build_blocks(lines, body, page.rect.height, page.rect.width), amounts)
     attach_item_price_lines(blocks, lines, amounts)
+    labels = label_boxes(page)
+    for b in blocks:
+        boxed = lambda bx: any(r[0] - 1.5 <= bx[0] and r[1] - 1.5 <= bx[1] and r[2] + 1.5 >= bx[2] and r[3] + 1.5 >= bx[3]
+                               and (r[2] - r[0]) * (r[3] - r[1]) <= max(1.0, area(bx)) * 3 for r in labels)
+        if len(b['lines']) <= 3 and (boxed(b['box']) or all(boxed(l['box']) for l in b['lines'])):
+            b['label'] = True  # Text in eng anliegendem gefülltem Kästchen: Bildbeschriftung, keine Artikelbeschreibung
     mark_headings(blocks)
     groups = price_groups(prices, amounts, lines, body)
     for b in blocks:
@@ -981,8 +1045,13 @@ def read_page(page, retailer='', page_no=None, notes=None):
             b['headline'] = True
     seen = Counter(re.sub(r'\W+', ' ', b['text'].casefold()).strip() for b in blocks)
     for b in blocks:
-        if len(b['lines']) <= 3 and seen[re.sub(r'\W+', ' ', b['text'].casefold()).strip()] >= 2:
-            b['headline'] = True  # mehrfach gleich gesetzte Plakette ("Aus Schleswig-Holstein", "Kühlregal", "Nur online")
+        if len(b['lines']) <= 3 and seen[re.sub(r'\W+', ' ', b['text'].casefold()).strip()] >= 2 and \
+                not re.search(r'\bje\b|stück|packung|\bpaar\b|\bset\b|versch\.|=', b['text'], re.I):
+            b['headline'] = True  # mehrfach gleich gesetzte Plakette ("Aus Schleswig-Holstein", "Kühlregal", "Nur online"),
+            # nicht aber gleichlautende Beschreibungen ("Multimedia-Zubehör / Versch. Modelle; Stück" bei ALDI)
+    for b in blocks:
+        if BADGE_BLOCK.match(b['text']):
+            b['headline'] = True  # "Im Aufsteller in der Filiale … erhältlich", "Gutes für alle.", "Weitere Farbe online"
     for b in blocks:
         if len(b['lines']) <= 3 and re.search(r'\b\d+\s*(x\s*)?kaufen\b|\bentspricht\b|\bnur mit (der )?app\b|\bcoupon\b|\baktivieren\b', b['text'], re.I):
             b['headline'] = True  # Preisplakette ("3 KAUFEN – ENTSPRICHT 0.33 JE STÜCK"), keine Artikelbeschreibung
@@ -1069,8 +1138,11 @@ def mark_repeated_item_prices(page):
             g['repeats_item'] = b
 
 
+REJECT = 9.0
+
+
 def assign(page, prior):
-    groups = [g for g in page['groups'] if 'app_of' not in g and 'repeats_item' not in g]
+    groups = [g for g in page['groups'] if 'app_of' not in g and 'repeats_item' not in g and not g.get('bonus')]
     blocks = [b for b in page['blocks'] if not b.get('heading')]
     raw = {}
     if not groups or not blocks:
@@ -1082,9 +1154,44 @@ def assign(page, prior):
             c = pair_cost(g, b, page['tiles'], prior)
             raw[(gi, bi)] = c
             row.append(c if c is not None else 1e5)
+        # Ablehnungsspalte je Preis: Lieber ohne Beschreibung als einen passenden Preis von seinem Text verdrängen
+        # (PENNY: "ab 3.99" als Grafik ohne eigenen Text schob "Knusperlen 2.99" auf die Ritter-Tanne).
+        row += [REJECT if k == gi else 1e5 for k in range(len(groups))]
         costs.append(row)
     pairs = hungarian(costs)
-    return groups, blocks, {gi: bi for gi, bi in pairs.items() if raw.get((gi, bi)) is not None}, raw
+    return groups, blocks, {gi: bi for gi, bi in pairs.items() if bi < len(blocks) and raw.get((gi, bi)) is not None}, raw
+
+
+def row_partners(groups, blocks, chains):
+    """Preise ohne Beschreibung, für die in derselben Zeile genau ein freier Artikeltext steht und kein anderer Preis
+    dazwischen (PENNY Silikonartikel 3.99: Name links unten, Preis rechts unten, ein breites Bild dazwischen).
+    Liefert {Preisgruppe: Textrahmen}; die Zuordnung bleibt 'unsicher' (Grund zuordnung_knapp), bis die Bildprüfung
+    sie bestätigt."""
+    used = {id(b) for chain in chains.values() for b in chain}
+
+    def overlap_y(a, b):
+        inter = min(a[3], b[3]) - max(a[1], b[1])
+        return inter / max(1e-6, min(a[3] - a[1], b[3] - b[1]))
+    out = {}
+    for gi, g in enumerate(groups):
+        if gi in chains or g.get('app'):
+            continue
+        pb = g['price']['box']
+        free = []
+        for bi, b in enumerate(blocks):
+            if id(b) in used or not b.get('named', True) or b.get('headline') or b.get('item_prices') \
+                    or len(re.findall(r'[A-Za-zÄÖÜäöüß]', b['text'])) < 6 or overlap_y(b['box'], pb) < .5:
+                continue
+            x0, x1 = (b['box'][2], pb[0]) if b['box'][2] <= pb[0] else (pb[2], b['box'][0])
+            if x1 <= x0:
+                continue  # liegt nicht neben dem Preis (überlappt waagerecht): das hätte die normale Zuordnung gefunden
+            between = [o for oi, o in enumerate(groups) if oi != gi and overlap_y(o['price']['box'], pb) >= .3
+                       and o['price']['box'][0] < x1 and o['price']['box'][2] > x0]
+            if not between:
+                free.append(bi)
+        if len(free) == 1 and all(free[0] != bi for bi in out.values()):
+            out[gi] = free[0]
+    return out
 
 
 def freigabe(checks, reasons):
@@ -1136,6 +1243,23 @@ def candidates(page, groups, blocks, raw, gi, bi, name, details, k=2):
     return texts, prices
 
 
+def shared_price(page, groups, block, chains):
+    """Ein Preis für zwei Artikel (ALDI: Orangen 1-kg-Netz (kg = 1.99) und Clementinen 750-g-Netz (kg = 2.65), beide 1.99):
+    Ein Text ohne eigenen Preis bekommt den nahen Preis nur, wenn die Rechenprobe Menge x Grundpreis ihn bestätigt
+    und es genau einen solchen Preis gibt."""
+    if not unit_prices(block['text']) or not quantities(block['text']):
+        return None
+    if re.search(r'\boder\s*$', block['text'], re.I) or re.match(r'\s*oder\b', block['text'], re.I):
+        return None  # Teil einer "A oder B"-Beschreibung desselben Angebots, kein zweiter Artikel
+    # Der Preis muss auch zu seinem eigenen Artikel rechnerisch passen (Clementinen 750 g x 2.65 = 1.99); sonst ist ein
+    # rechnerischer Zufallstreffer möglich (REWE: Milchschnitte 5 x 28 g x 14.21 = 1.99 = Preis des Mandeldrinks daneben).
+    hits = [g for gi, g in enumerate(groups) if not g.get('app') and chains.get(gi)
+            and gap(block['box'], g['box']) <= (g['price']['box'][3] - g['price']['box'][1]) * 5
+            and arithmetic(g['price']['cents'], block['text']) is True
+            and arithmetic(g['price']['cents'], join_lines([l for b in chains[gi] for l in b['lines']])) is True]
+    return hits[0] if len(hits) == 1 else None
+
+
 def offers_from(page, prior):
     mark_repeated_item_prices(page)
     groups, blocks, pairs, raw = assign(page, prior)
@@ -1156,11 +1280,33 @@ def offers_from(page, prior):
     # Nur wenn sich mindestens zwei beschriftete Preise denselben Beschreibungstext teilen, sind die Beschriftungen
     # Varianten (Lidl "Gusseisenbräter" / "Gusseisentopf, Servierpfanne"); eine einzelne Bildbeschriftung
     # ("Espressolöffel, 6 Stück" über dem Spezialbesteck-Preis) benennt nur ein Beispiel.
+    # Zweiter Preis direkt unter einem zugeordneten Preis, mit eigener Größenbeschriftung darüber
+    # (ALDI Nordmanntanne: "Ca. 150–175 cm hoch 16.99" / "Ca. 175–200 cm hoch 23.99") ist eine Variante desselben Artikels.
+    is_cap = lambda b: len(b['lines']) <= 2 and len(re.findall(r'[A-Za-zÄÖÜäöüß]', b['text'])) < 30 and not b.get('item_prices') \
+        and not QTY.search(b['text']) and not re.search(r'\bje\b|=', b['text'], re.I)
+    for gi, g in enumerate(groups):
+        if gi in chains and not (len(chains[gi]) == 1 and is_cap(chains[gi][0])):
+            continue
+        pb = g['price']['box']
+        h = pb[3] - pb[1]
+        above = [q for q in chains if q != gi and not (len(chains[q]) == 1 and is_cap(chains[q][0]))
+                 and overlap_x(groups[q]['price']['box'], pb) >= .3 and -h * .2 <= pb[1] - groups[q]['price']['box'][3] <= h * 2.5]
+        caps = [b for b in blocks if is_cap(b) and overlap_x(b['box'], pb) >= .3 and -h * .4 <= pb[1] - b['box'][3] <= h * .8]
+        shape = lambda t: re.sub(r'[\d.,\s–—-]+', '#', t.casefold()).strip('#')
+        if len(above) == 1 and len(caps) == 1 and re.search(r'\d', caps[0]['text']) and \
+                any(shape(l['text']) == shape(caps[0]['text']) for b in chains[above[0]] for l in b['lines']):
+            # nur wenn der Text darüber eine gleich gebaute Größenangabe hat ("Ca. 150–175 cm hoch" / "Ca. 175–200 cm hoch")
+            chains[gi] = list(chains[above[0]])
+            groups[gi]['caption'] = caps[0]['text']
+            pairs.pop(gi, None)
     shared = Counter(id(parent) for parent, _ in parent_of.values())
     for gi, (parent, cap) in parent_of.items():
         if shared[id(parent)] >= 2:
             chains[gi] = [parent]
             groups[gi]['caption'] = cap['text']
+    far = row_partners(groups, blocks, chains)
+    for gi, bi in far.items():
+        chains[gi] = [blocks[bi]]
     offers = []
     for gi, g in enumerate(groups):
         p = g['price']
@@ -1173,6 +1319,10 @@ def offers_from(page, prior):
             app_price = p['cents']
             normal = g.get('normal_small') or next((a['cents'] for a in page['amounts'] if a['role'] == 'preis_ohne_app'
                                                    and chain and any(a['line'] is l for l in lines)), None)
+            if normal is None and g.get('old') and g.get('old_basis') == 'neben_preis' and g['old'] > p['cents']:
+                # Lidl: "4.99*" über "Mit Lidl Plus -20% 3.99" – der nicht durchgestrichene Betrag ist der Normalpreis
+                normal = g['old']
+                g = dict(g, old=None, old_basis=None)
             price = normal
         for other in page['groups']:
             if other.get('app_of') is g:
@@ -1208,6 +1358,13 @@ def offers_from(page, prior):
             old_price, old_kind = None, None  # durchgestrichen ist hier der Preis ohne App, kein Streichpreis
         if not chain:
             reasons.append('keine_beschreibung')
+        elif gi in far:
+            # Text weit entfernt in derselben Zeile: nur ein Vorschlag, den erst die Bildprüfung bestätigen kann
+            reasons.append('zuordnung_knapp')
+            if (arithmetic(price, text) if price else None) is True:
+                checks.append('rechenprobe')
+        elif gi not in pairs:
+            reasons.append('variante_ueber_beschriftung')  # zweite Größe unter dem zugeordneten Preis (eigene Beschriftung)
         else:
             bi = pairs[gi]
             mine = raw[(gi, bi)]
@@ -1239,10 +1396,12 @@ def offers_from(page, prior):
             name = group_name.title() + ' – ' + name
         if g.get('caption') and g['caption'] not in name:
             name = name + ' – ' + re.sub(r'\s+', ' ', g['caption']).strip()
-            reasons.append('variante_ueber_beschriftung') if 'rechenprobe' not in checks else None
+            if 'rechenprobe' not in checks and 'variante_ueber_beschriftung' not in reasons:
+                reasons.append('variante_ueber_beschriftung')
         variants = item_rows(lines, page['amounts'])
         units = unit_prices(text)
-        cands, price_cands = (candidates(page, groups, blocks, raw, gi, pairs[gi], name, details) if chain else ([], []))
+        own_bi = pairs.get(gi, far.get(gi))
+        cands, price_cands = (candidates(page, groups, blocks, raw, gi, own_bi, name, details) if chain and own_bi is not None else ([], []))
         offer = {'haendler': page['retailer'], 'seite': page['page'], 'name': name, 'beschreibung': details,
                  'preis_cent': price, 'app_preis_cent': app_price, 'preis_art': g['kind'],
                  'streichpreis_cent': old_price, 'streichpreis_art': old_kind, 'rabatt_prozent': g.get('percent'),
@@ -1291,7 +1450,20 @@ def offers_from(page, prior):
             continue  # Fußnote mit Vergleichspreisen ("... Junge Pute, 3,0 - 5,4 kg: 31.23 €"), kein Angebot
         rows = item_rows(b['lines'], page['amounts'])
         if not rows:
-            lonely.append(b)
+            shared = shared_price(page, groups, b, chains) if not b.get('headline') and b.get('named', True) else None
+            if shared is None:
+                lonely.append(b)
+                continue
+            g = shared
+            name, details = split_name(b['lines'])
+            units = unit_prices(b['text'])
+            offers.append({'haendler': page['retailer'], 'seite': page['page'], 'name': name, 'beschreibung': details,
+                           'preis_cent': g['price']['cents'], 'app_preis_cent': None, 'preis_art': g['kind'],
+                           'streichpreis_cent': None, 'streichpreis_art': None, 'rabatt_prozent': None,
+                           'grundpreis': [[float(a), float(c)] for a, c in units], 'grundpreis_einheit': unit_name(b['text']),
+                           'mengen': [[float(a), float(c)] for a, c in quantities(b['text'])], 'preis_box': g['price']['box'],
+                           'text_box': b['box'], 'pruefungen': ['rechenprobe', 'gemeinsamer_preis'], 'gruende': [], 'varianten': [],
+                           'quelle': 'pdf_text', 'status': 'bestaetigt', 'kandidaten': [], 'preis_kandidaten': []})
             continue
         priced = {id(a['line']) for a in page['amounts'] if a['role'] == 'artikelpreis'}
         plain = [l for l in b['lines'] if id(l) not in priced]
@@ -1309,8 +1481,9 @@ def offers_from(page, prior):
     return offers, lonely
 
 
-def read_document(doc, page_numbers, retailer=''):
-    """Liest ausgewählte Seiten eines Prospekts; die Lage-Verteilung wird über alle Seiten gelernt."""
+def read_document(doc, page_numbers, retailer='', preisfelder=False):
+    """Liest ausgewählte Seiten eines Prospekts; die Lage-Verteilung wird über alle Seiten gelernt.
+    preisfelder (0.9.32, Seitenblick): je Seite zusätzlich alle großen Preise mit Lage, auch durchgestrichene."""
     notes = app_footnotes(doc)
     pages = [read_page(doc[n - 1], retailer, n, notes) for n in page_numbers]
     prior = learn_prior(pages)
@@ -1321,5 +1494,8 @@ def read_document(doc, page_numbers, retailer=''):
                        'beschreibungen_ohne_preis': [{'text': b['text'][:160], 'box': b['box'],
                                                       'mit_menge': bool(quantities(b['text']) or unit_prices(b['text']))} for b in lonely],
                        'grundschrift': page['body']})
+        if preisfelder:
+            result[-1]['preisfelder'] = [{'cents': p['cents'], 'box': [round(v, 1) for v in p['box']], 'gestrichen': bool(p['struck'])}
+                                         for p in page['prices']]
     return {'version': VERSION, 'haendler': retailer, 'lage_verteilung': {str(k): round(v, 3) for k, v in (prior or {}).items()},
             'seiten': result}

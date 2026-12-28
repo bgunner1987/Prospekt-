@@ -47,7 +47,7 @@ class PruefplanUndAuswertung(unittest.TestCase):
         from angebote.wochentabelle import build
         build(self.state, fitz)
         self.table = json.loads((self.state / 'angebotstabelle.json').read_text())
-        self.job, self.files = B.plan(self.state, fitz)
+        self.job, self.files = B.plan(self.state, fitz, gegenpruefung=True)
         self.saved = json.loads((self.state / 'bildpruefung-plan.json').read_text())
 
     def tearDown(self):
@@ -67,7 +67,8 @@ class PruefplanUndAuswertung(unittest.TestCase):
     def test_plan_has_marked_crops_and_three_questions(self):
         self.assertEqual(self.row_of(199)['status'], 'bestaetigt')
         task = self.task_of(1999)
-        self.assertEqual([(q['id'], q['runde']) for q in task['fragen']], [('p1', 0), ('p2', 1), ('n1', 1)])
+        self.assertEqual([(q['id'], q['runde']) for q in task['fragen']], [('p1', 0), ('p2', 0), ('n1', 1)])
+        self.assertEqual([(q['id'], q['runde']) for q in self.task_of(199)['fragen']], [('p1', 0), ('p2', 1), ('n1', 1)])
         p1, p2 = task['fragen'][0], task['fragen'][1]
         own = lambda q: next(o['text'] for o in q['optionen'] if o['key'] == q['erwartet'])
         self.assertIn('Bratpfanne', own(p1))
@@ -93,8 +94,8 @@ class PruefplanUndAuswertung(unittest.TestCase):
         self.assertEqual(summary['bildpruefung']['hochgestuft'], 1)
         text = (self.state / 'angebotstabelle.csv').read_text(encoding='utf-8-sig')
         header, *lines = list(csv.reader(io.StringIO(text), delimiter=';'))
-        self.assertEqual(header[-1], 'Bildprüfung')
-        self.assertTrue(any('6 von 6 Antworten bestätigen' in l[-1] for l in lines))
+        self.assertEqual(header[-3:], ['Bildprüfung', 'Anzeige', 'Suchbegriffe'])
+        self.assertTrue(any('6 von 6 Antworten bestätigen' in l[-3] for l in lines))
 
     def test_position_bias_does_not_promote(self):
         task = self.task_of(1999)
@@ -102,6 +103,16 @@ class PruefplanUndAuswertung(unittest.TestCase):
         table = json.loads((self.state / 'angebotstabelle.json').read_text())
         row = next(r for r in table['angebote'] if r['preis_cent'] == 1999)
         self.assertNotEqual(row['status'], 'bestaetigt')
+
+    def test_disagreement_only_annotates(self):
+        task = self.task_of(1999)
+        before = self.row_of(1999)
+        other = lambda q: next(o['key'] for o in q['optionen'] if o['key'] != q['erwartet'])
+        B.apply(self.state, {'antworten': self.answers(task, other)})
+        table = json.loads((self.state / 'angebotstabelle.json').read_text())
+        row = next(r for r in table['angebote'] if r['preis_cent'] == 1999)
+        self.assertEqual((row['status'], row['gruende']), (before['status'], before['gruende']))
+        self.assertIn('widersprechen', row['bildpruefung'])
 
     def test_one_missing_model_does_not_promote(self):
         task = self.task_of(1999)
@@ -126,10 +137,115 @@ class PruefplanUndAuswertung(unittest.TestCase):
         self.assertEqual(row['status'], 'unsicher')
         self.assertIn('bildpruefung_widerspricht', row['gruende'])
 
+    def test_confirmed_rows_are_skipped_without_cross_check(self):
+        (self.state / 'bildpruefung-plan.json').unlink()
+        job, _ = B.plan(self.state, fitz, gegenpruefung=False)
+        index = json.loads((self.state / 'bildpruefung-plan.json').read_text())['index']
+        self.assertEqual({v['preis_cent'] for v in index.values()}, {1999, 2499})
+        self.assertTrue(all(t['weiter'] == 'einig' for t in job['tasks']))
+
     def test_changed_table_is_rejected(self):
         (self.state / 'angebotstabelle.json').write_text(json.dumps(self.table) + ' ')
         with self.assertRaises(ValueError):
             B.apply(self.state, {'antworten': []})
+
+
+@unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+class RigRegeln(unittest.TestCase):
+    """0.9.30: Regeln der Rig-Prüfung und der eigene App-Preis in der Gegenfrage."""
+
+    task = {'id': 'z0000', 'fragen': [{'id': 'p1', 'erwartet': 'A', 'runde': 0, 'optionen': []},
+                                      {'id': 'p2', 'erwartet': 'B', 'runde': 0, 'optionen': []},
+                                      {'id': 'n1', 'erwartet': 'C', 'runde': 1, 'auch': ['A'], 'optionen': []}]}
+
+    @staticmethod
+    def said(model, p1, p2, n1):
+        return [{'modell': model, 'frage': q, 'antwort': a, 'status': 'observed'} for q, a in (('p1', p1), ('p2', p2), ('n1', n1))]
+
+    def test_app_price_counts_as_own_price(self):
+        # PENNY 4,44 (App 3,99): wer zur Beschreibung 3,99 nennt, nennt keinen fremden Preis
+        prices = [{'cents': 444, 'eigen': True}, {'cents': 399, 'eigen': False}, {'cents': 199, 'eigen': False}]
+        self.assertEqual(B.app_keys(prices, 399), ['B'])
+        self.assertEqual(B.app_keys(prices, None), [])
+        self.assertEqual(B.app_keys(prices, 444), [])                 # der eigene Preis ist schon „erwartet“
+        self.assertTrue(B.verdict(self.task, self.said('a', 'A', 'B', 'A') + self.said('b', 'A', 'B', 'X'), ['a', 'b'])['rig_ok'])
+        self.assertFalse(B.verdict(self.task, self.said('a', 'A', 'B', 'B') + self.said('b', 'A', 'B', 'C'), ['a', 'b'])['rig_ok'])
+
+    def test_rules(self):
+        n_wrong = self.said('a', 'A', 'B', 'B') + self.said('b', 'A', 'B', 'C')     # a nennt einen fremden Preis
+        p_wrong = self.said('a', 'A', 'C', 'C') + self.said('b', 'A', 'B', 'C')     # a wählt in p2 eine fremde Beschreibung
+        self.assertFalse(B.verdict(self.task, n_wrong, ['a', 'b'])['rig_ok'])
+        self.assertTrue(B.verdict(self.task, n_wrong, ['a', 'b'], regel='gegenfrage_einer')['rig_ok'])
+        self.assertFalse(B.verdict(self.task, self.said('a', 'A', 'B', 'B') + self.said('b', 'A', 'B', 'B'), ['a', 'b'],
+                                   regel='gegenfrage_einer')['rig_ok'])
+        self.assertFalse(B.verdict(self.task, p_wrong, ['a', 'b'], regel='gegenfrage_einer')['rig_ok'])
+        self.assertFalse(B.verdict(self.task, p_wrong, ['a', 'b', 'c'], regel='zwei_von_drei')['rig_ok'])   # c hat nicht geantwortet
+        three = p_wrong + self.said('c', 'A', 'B', 'X')
+        self.assertTrue(B.verdict(self.task, three, ['a', 'b', 'c'], regel='zwei_von_drei')['rig_ok'])
+        self.assertEqual(B.verdict(self.task, three, ['a', 'b', 'c'])['rig_einzeln'],
+                         {'a': (False, True), 'b': (True, True), 'c': (True, True)})
+        self.assertFalse(B.rig_rule([]))
+        self.assertEqual([B.rig_rule([(True, True)], r) for r in B.RULES], [True, True, False])
+
+
+class Ausschnitt(unittest.TestCase):
+    """0.9.28: Auf dem Rig steht jede Antwortmöglichkeit im Bild, große Ausschnitte bleiben lesbar."""
+
+    def test_keep_puts_far_options_into_the_crop(self):
+        mark = [100, 100, 140, 120]                       # 20 pt hoch: Reichweite 90 pt
+        near, far = [150, 100, 200, 120], [400, 300, 480, 330]
+        before = B.region(mark, [near, far], 1000, 1000)
+        self.assertLess(before[2], far[0])                # bisher fehlte die weit entfernte Beschreibung (REWE)
+        after = B.region(mark, [near, far], 1000, 1000, keep=[near, far])
+        self.assertTrue(after[0] <= mark[0] and after[1] <= mark[1] and after[2] >= far[2] and after[3] >= far[3])
+        self.assertEqual(B.region(mark, [near], 1000, 1000, keep=[near]), B.region(mark, [near], 1000, 1000))
+
+    def test_min_zoom_enlarges_only_large_crops(self):
+        doc = fitz.open()
+        page = doc.new_page(width=1000, height=1000)
+        width = lambda raw: fitz.Pixmap(raw).width  # noqa: E731
+        big, small, mark = [0, 0, 800, 400], [0, 0, 300, 200], [10, 10, 50, 30]
+        self.assertEqual(width(B.crop(fitz, page, big, mark, edge=896)), 896)
+        self.assertEqual(width(B.crop(fitz, page, big, mark, edge=896, min_zoom=2.0, max_edge=1344)), 1344)
+        self.assertEqual(width(B.crop(fitz, page, [0, 0, 600, 300], mark, edge=896, min_zoom=2.0, max_edge=1344)), 1200)
+        self.assertEqual(B.crop(fitz, page, small, mark, edge=896, min_zoom=2.0, max_edge=1344),
+                         B.crop(fitz, page, small, mark, edge=896))   # kleine Ausschnitte unverändert (Antworten bleiben gültig)
+
+
+class JetsonAnmeldung(unittest.TestCase):
+    """Unbeaufsichtigter Start: Passwort nur aus der Umgebung, nie in Befehlszeile oder Datei."""
+
+    def test_password_goes_via_askpass_and_sudo_stdin(self):
+        import os
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'AF060_STATE': tmp, 'AF_JETSON_PASSWORT': 'geheim-123'}):
+            import importlib
+            import util
+            importlib.reload(util)
+            import client
+            importlib.reload(client)
+            calls = []
+
+            def run(args, **kw):
+                calls.append((args, kw))
+                return subprocess.CompletedProcess(args, 0, 'ok', '')
+            admin = types.SimpleNamespace(options=['-o', 'BatchMode=yes', '-o', 'ControlPath=/tmp/x'])
+            zipf = Path(tmp) / 'auftrag.zip'
+            zipf.write_bytes(b'zip')
+            with patch.object(client.subprocess, 'run', side_effect=run), patch.object(client, 'launch'):
+                client.start_jetson(None, admin, zipf, 'a' * 64)
+            self.assertTrue(all('geheim-123' not in ' '.join(map(str, a)) for a, _ in calls))
+            self.assertTrue(all('BatchMode=yes' not in a for a, _ in calls))
+            self.assertTrue(all(kw['env']['SSH_ASKPASS_REQUIRE'] == 'force' for _, kw in calls))
+            sudo = [(a, kw) for a, kw in calls if any('sudo -S' in str(x) for x in a)]
+            self.assertEqual(len(sudo), 1)
+            self.assertEqual(sudo[0][1]['input'], 'geheim-123\n')
+            helper = Path(tmp) / '.jetson-askpass'
+            self.assertNotIn('geheim-123', helper.read_text())
+            out = subprocess.run([str(helper)], capture_output=True, text=True, env={'AF_JETSON_PASSWORT': 'geheim-123'}).stdout
+            self.assertEqual(out, 'geheim-123\n')
+        importlib.reload(util)  # Zustandspfad der übrigen Tests wiederherstellen
+        importlib.reload(client)
 
 
 class JetsonFragen(unittest.TestCase):
@@ -157,7 +273,9 @@ class JetsonFragen(unittest.TestCase):
         tasks = [{'id': 'z0000', 'weiter': 'einig', 'fragen': [q('p1', 0, 'preis', 'z0000-p.jpg', 'A'), q('p2', 1, 'preis', 'z0000-p.jpg', 'B'),
                                                                q('n1', 1, 'name', 'z0000-n.jpg', 'A')]},
                  {'id': 'z0001', 'weiter': 'uneinig', 'fragen': [q('p1', 0, 'preis', 'z0000-p.jpg', 'B'), q('p2', 1, 'preis', 'z0000-p.jpg', 'A'),
-                                                                 q('n1', 1, 'name', 'z0000-n.jpg', 'B')]}]
+                                                                 q('n1', 1, 'name', 'z0000-n.jpg', 'B')]},
+                 {'id': 'z0002', 'weiter': 'einig', 'fragen': [q('p1', 0, 'preis', 'z0000-p.jpg', 'B'), q('p2', 1, 'preis', 'z0000-p.jpg', 'A'),
+                                                               q('n1', 1, 'name', 'z0000-n.jpg', 'B')]}]
         atomic(self.app / 'vision-plan.json', {'art': 'zuordnung', 'tasks': tasks})
         self.statefile = self.var / 'report.json'
         atomic(self.statefile, {'id': 'job-1', 'restoration': {'needed': False}, 'status': 'queued'})
@@ -199,7 +317,11 @@ class JetsonFragen(unittest.TestCase):
         self.assertEqual(report['status'], 'done')
         asked = sorted((a['aufgabe'], a['frage'], a['modell'][:4]) for a in report['antworten'])
         # z0000 ('einig'): Runde 0 passt -> p2 und n1 folgen. z0001 ('uneinig'): Runde 0 widerspricht -> p2, n1 folgen auch.
-        self.assertEqual(len(asked), 12)
+        self.assertEqual(len(asked), 13)
+        # z0002 ('einig'): das erste Modell widerspricht -> das zweite wird nicht mehr gefragt, keine zweite Runde
+        self.assertEqual([a for a in asked if a[0] == 'z0002'], [('z0002', 'p1', sorted(m['name'] for m in self.models)[0][:4])]
+                         if self.models[0]['name'] < self.models[1]['name'] else [a for a in asked if a[0] == 'z0002'])
+        self.assertEqual(len([a for a in asked if a[0] == 'z0002']), 1)
         by = {(a['aufgabe'], a['frage'], a['modell'][:4]): a['antwort'] for a in report['antworten']}
         self.assertEqual(by[('z0000', 'p2', 'qwen')], 'B')  # dieselbe Pfanne an anderer Stelle
         prompts = [c['messages'][1]['content'] for c in self.calls if c['messages'][0]['content'] != self.z.lifecycle.CONTROL]
@@ -223,3 +345,38 @@ class JetsonFragen(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+@unittest.skipIf(fitz is None, 'PyMuPDF fehlt')
+class Messlauf(unittest.TestCase):
+    def test_plan_from_archived_reference_pages(self):
+        import hashlib
+        from angebote import messlauf as M
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            pdf = state / 'x.pdf'
+            flyer(pdf)
+            sha = hashlib.sha256(pdf.read_bytes()).hexdigest()
+            target = state / 'archiv' / '2026-KW49' / 'TEST' / (sha[:16] + '.pdf')
+            target.parent.mkdir(parents=True)
+            pdf.rename(target)
+            job, files = M.plan(state, fitz, pages=[{'haendler': 'TEST', 'seite': 1, 'sha256': sha}])
+            self.assertTrue(job['messlauf'])
+            arts = {q['art'] for t in job['tasks'] for q in t['fragen']}
+            self.assertEqual(arts, {'foto', 'lesen', 'name'})
+            self.assertTrue(all(t['weiter'] == 'nie' for t in job['tasks']))
+            confirmed = [t for t in job['tasks'] if len(t['fragen']) == 2]  # Butter (Rechenprobe): ohne 896er-Frage
+            self.assertEqual(len(confirmed), 1)
+            saved = json.loads((state / 'messlauf-plan.json').read_text())
+            self.assertEqual(set(saved['index']), {t['id'] for t in job['tasks']})
+            # Foto-Ausschnitt: Text ist abgedeckt (überwiegend weiß, keine dunklen Schriftzeichen mehr)
+            pix = fitz.Pixmap(files[job['tasks'][0]['id'] + '-f.jpg'])
+            dark = sum(1 for i in range(0, len(pix.samples), 3) if pix.samples[i] < 80)
+            self.assertLess(dark, 50)
+            self.assertEqual(M.plan(state, fitz, pages=[{'haendler': 'TEST', 'seite': 1, 'sha256': '0' * 64}]), (None, {}))
+
+    def test_free_answer_parsing(self):
+        import zuordnung as z
+        self.assertEqual(z.parse('{"antwort": " Lindt Weihnachtsmann "}', {'art': 'lesen', 'optionen': []}), 'Lindt Weihnachtsmann')
+        self.assertRaises(ValueError, z.parse, '{"antwort": ""}', {'art': 'foto', 'optionen': []})
+        self.assertEqual(z.schema({'art': 'foto', 'optionen': []})['required'], ['antwort'])

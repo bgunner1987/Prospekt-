@@ -96,8 +96,8 @@ def install_job(manifest,staging):
             if dest.is_symlink():raise ValueError('Verknüpfte Programmdatei.')
             shutil.copyfile(staging/name,dest);dest.chmod(0o644)
         # Seitenbilder früherer Aufträge, die dieser Auftrag nicht enthält, entfernen (Speicherplatz).
-        for old in [*APP.glob('seite-*.jpg'),*APP.glob('z*-*.jpg')]:
-            if old.name not in manifest and not old.is_symlink() and __import__('re').fullmatch(r'seite-\d+\.jpg|z\d{4}-[pn]\.jpg',old.name):old.unlink()
+        for old in [*APP.glob('seite-*.jpg'),*APP.glob('z*-*.jpg'),*APP.glob('m*-*.jpg')]:
+            if old.name not in manifest and not old.is_symlink() and __import__('re').fullmatch(r'seite-\d+\.jpg|[zm]\d{4}-[pnfl]\.jpg',old.name):old.unlink()
         sys.path.insert(0,str(APP));import handoff as h
         h.modules()
         for unit in ('jetson-whisper.service','ollama.service','paperless-guard.service'):

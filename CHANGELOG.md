@@ -1,3 +1,821 @@
+# Home-Assistant-Integration 0.14.0 → 0.14.1
+
+Gemeldet: „Rinderhackfleisch“ fand REWE „Börekstangen – Strudelteigrolle, gefüllt mit Rinderhackfleisch“. Auf die Listen
+kommen nur Treffer im Artikelnamen oder über die Suchbegriffe vom Rig; das Rig hatte die Füllung als Suchbegriff
+vergeben, und der Abgleich glaubte ihm. Gemessen an den 249 Aldi-Angeboten der KW53 mit absichtlich schlechten
+Suchbegriffen (jedes erwähnte Lebensmittel): 16 falsche Treffer fallen weg, kein richtiger geht verloren.
+
+* **Zutaten und Füllungen zählen nicht:** Kommt das Gesuchte im Angebot nur nach „mit …“, „gefüllt mit …“, „belegt“ usw.
+  vor, gilt auch der Suchbegriff vom Rig nicht. „aus dem Hähnchenbrustfilet“ bleibt ein Treffer für Hähnchen.
+* **Geschmacksrichtungen:** „Feinkostsauce, versch. Sorten, z. B. Knoblauch“ ist kein Knoblauch.
+* **Gerichte:** Börek, Lasagne, Pizza, Suppe, Nuggets … passen nur, wenn der Eintrag selbst ein Gericht ist.
+* **Marke mit anderem Produkt:** Kokett-Servietten sind kein Toilettenpapier, Krombacher Fassbrause ist kein Bier (wenn
+  Suchbegriffe vom Rig da sind und keiner das Gesuchte nennt).
+* „Wein-/Cocktailzubehör“ ist kein Wein.
+* Angebotsfinder (wirkt ab dem nächsten Paket): Die Anweisung ans Rig verbietet Zutaten und Füllungen als Suchbegriff.
+  Schon vergebene Begriffe bleiben gespeichert; ihre Fehler fängt der Abgleich ab.
+* `pruefstand/abgleich_daten.py` sammelt auf dem Pi die Daten, um die Trefferquote an der echten Liste zu messen.
+
+# Home-Assistant-Integration 0.13.2 → 0.14.0
+
+Alle vier Stufen der Integration Quality Scale (Stand je Regel in `quality_scale.yaml`), geprüft gegen Home Assistant
+2026.12.3. **Braucht Home Assistant ab 2026.12.** Entitäten, IDs, Attribute, Aktionen und gespeicherte Daten bleiben.
+
+Behoben:
+
+* **Abgelaufene Cookidoo-Anmeldung:** Das Erneuern rief eine Funktion auf, die es in der Cookidoo-Bibliothek von Home
+  Assistant 2026.12 nicht gibt, und scheiterte deshalb immer. Einträge pausierten dann, bis die Cookidoo-Integration
+  sich selbst neu anmeldete.
+* **Leere Angebotstabelle** (0 Bytes, etwa weil der Pi gerade schreibt) gilt als unlesbar. Bisher wären alle „W:“-Einträge
+  und Angebote von der Einkaufsliste verschwunden. Eine Tabelle nur mit Kopfzeile heißt weiter „keine Angebote“.
+* **„Konfigurieren“ löschte die Rezeptlisten**, wenn die Cookidoo-Integration gerade nicht lief, und gewählte Listen,
+  die Cookidoo gerade nicht lieferte. Beides bleibt jetzt; solche Listen stehen mit „zurzeit nicht lesbar“ zur Auswahl.
+* **Andere Einkaufsliste gewählt:** Alle Wünsche galten auf der neuen Liste als abgehakt und kamen für die laufenden
+  Angebote nicht darauf.
+* **Preis 0** in der Tabelle brach den Abgleich ab (Division durch null), ebenso eine Antwort zum Rig, die kein Objekt ist.
+* Neue Einträge nicht zurücklesbar: Der Abgleich brach ab, ohne sich die geschriebenen Einträge zu merken. Er erkennt sie
+  jetzt wieder, auch wenn sich das Angebot inzwischen geändert hat oder sie abgehakt sind.
+* **Änderungen von Hand während des Abgleichs** (das Rechnen dauert auf dem Pi bis zu einer Minute) gelten: Umbenannte,
+  abgehakte oder gelöschte Einträge werden nicht mehr überschrieben, entfernt oder noch einmal gekauft.
+* **Einkaufsliste mitten im Schreiben nicht verfügbar** (Cookidoo) oder noch ohne Einträge („unbekannt“): Home Assistant
+  überspringt solche Listen ohne Fehler. Das galt als geschrieben; jetzt holt es der nächste Abgleich nach.
+* **Neu laden während eines Abgleichs:** Der alte und der neue Abgleich schrieben beide, Einträge standen doppelt da.
+  Begonnenes Schreiben wird jetzt zu Ende gebracht und gemerkt, danach schreibt nur der neu geladene Eintrag.
+* Wunsch gelöscht und gleich wieder angelegt: Sein Eintrag wurde entfernt und galt danach als abgehakt.
+* **Steckdose des Rigs:** Meldete sie beim Einschalten einen Fehler, ging aber doch an, oder startete Home Assistant in
+  dem Moment neu, blieb sie für immer an.
+* Fehlermeldungen zeigen die Adresse der Tabelle nicht mehr (sie enthält den Schlüssel).
+
+Neu und geändert:
+
+* **Neu konfigurieren:** Adresse, Wunschliste und Einkaufsliste ändern, ohne neu einzurichten. Sie stehen nicht mehr
+  unter „Konfigurieren“; bestehende Einträge werden beim ersten Start umgestellt.
+* **Kein Feld „Abgleich alle … Minuten“ mehr** (Regel „appropriate-polling“): Es gelten 15 Minuten, ein früher
+  eingestellter Wert bleibt.
+* **Reparaturhinweis**, wenn eine gewählte Liste, KI-Aufgabe oder Steckdose nicht mehr existiert. **Diagnosedaten** ohne
+  Schlüssel und ohne Listeneinträge. **Eigenes Symbol** in `brand/`.
+* Namen, Symbole und Fehlermeldungen übersetzt (Deutsch, Englisch). „Wünsche im Angebot“ ist vor dem ersten Abgleich
+  „unbekannt“ statt 0. Der Zeitpunkt `stand` wird nicht mehr in der Datenbank aufgezeichnet.
+* Beim Löschen verschwindet auch der Ordner mit der Angebotsdatenbank unter `/tmp`. Neu angelegt ist er nur für Home Assistant lesbar.
+* Alles mit Typangaben; `abgleich.py` und `angebotsdatei.py` auch in `angebote/einkauf` (gleiches Verhalten, auf 900
+  erzeugten Angeboten verglichen). Der Rechenprozess liegt in `rechner.py`. Tests: 89 mit echtem Home Assistant.
+
+# Angebotsfinder 0.9.32 → 0.9.33
+
+Seitenblick in der Sonntagsprüfung. Ergebnis der Messung vom 22.12. auf 146 Referenzseiten: Mit beiden Modellen
+(qwen3-vl:32b-instruct, gemma4:31b) bestätigt der Seitenblick zusammen mit der Sonntagsregel 405 statt 388 von 409
+richtigen offenen Zeilen. qwen3-vl braucht 10,6 s je Seite, gemma4 83 s. Zwei der sieben falschen offenen Zeilen
+bestätigten beide Modelle, die anderen fünf beantworteten sie mit der richtigen Beschreibung. Nach den Seitenbildern
+sind die zwei bestätigten „ab“-Preise, deren Beschreibung selbst einen anderen Preis nennt (PENNY „ab 1.99“ neben
+„Weihnachtsbaum-Deko … je Stück/Set 2.99“, „ab 6.99“ neben „Kleiderständer … je Stück 14.99“). Solche Zeilen gibt die
+Sonntagsprüfung gar nicht ans Rig. Die Auswertung listet die falschen Zeilen jetzt einzeln auf, damit das am Pi
+nachprüfbar ist.
+
+* **Seitenblick nach der Bildprüfung:** Seiten, auf denen nach der Bildprüfung noch Zeilen nur wegen der Lage offen
+  sind, gehen als ganze Seite ans Rig, genau wie in der Messung. Eine Zeile wird bestätigt, wenn beide Modelle zu ihrem
+  Preis die eigene Beschreibung nennen. Erst fragt das schnellere Modell; das zweite sieht nur die Seiten, auf denen
+  das erste etwas bestätigt hat. Nicht für Zeilen, bei denen die Bildprüfung einhellig einen anderen Artikel sieht.
+* **Eingeschaltet nur nach Messung:** Die Seitenblick-Auswertung rechnet bei jedem Paketstart nach, ob das Modellpaar
+  auf den Referenzseiten zusammen mit der Sonntagsregel eine falsche Zeile zusätzlich bestätigen würde, und zählt
+  Gegenproben (Beschreibung einer Zeile mit dem Preis der nächsten). Eingeschaltet wird nur ohne zusätzliche falsche
+  Bestätigung und mit höchstens 2 % bestätigten Gegenproben (95-%-Obergrenze). Neu in `auswertung.txt`: der Abschnitt
+  „Seitenblick in der Sonntagsprüfung“ und die falschen offenen Zeilen einzeln. Startblock: `AF_RIG_SEITENBLICK_WOCHE=0`
+  schaltet ab, `=1` ein.
+* **Rig-Auswertung:** speichert je offene Zeile das Urteil der Sonntagsregel und ob alle Modelle dieselbe andere
+  Beschreibung sehen. Die Seitenblick-Regel braucht das.
+* Antworten bleiben gespeichert (`zustand/rig/woche/seitenblick-<Modell>.jsonl`). Fällt das Rig aus, setzt der nächste
+  Wochenlauf fort. Jeder andere Fehler lässt die Tabelle so, wie die Bildprüfung sie geschrieben hat.
+* Die Meldung nach der Sonntagsprüfung nennt die Zahl der Zeilen, die der Seitenblick bestätigt hat.
+
+# Angebotsfinder 0.9.31 → 0.9.32
+
+Seitenblick als Messung. Die Bildprüfung fragt je Zeile an einem kleinen Ausschnitt, ob Preis und Beschreibung
+zusammengehören. Damit kann das Rig eine falsche Zuordnung ablehnen, aber nicht die richtige finden (REWE KW52 S. 30:
+„0 von 3 bestätigen“, die Zeilen blieben „bitte prüfen“). Neu ist eine Messung mit der ganzen Seite.
+
+* **Ganze Seite mit Nummern und Buchstaben:** Jeder große Preis der Textebene bekommt einen magentafarbenen Rahmen mit
+  Nummer, auch durchgestrichene. Jede Beschreibung (eigene, benachbarte und solche ohne Preis) bekommt einen blauen
+  Rahmen mit Buchstaben. Das Modell antwortet je Nummer mit Buchstabe, S oder X; Ollama erzwingt das Antwortformat.
+* **Auswertung gegen die Referenzseiten** (`zustand/rig/seitenblick/auswertung.txt`): Bestätigungen und Korrekturen
+  getrennt nach richtigen und falschen offenen Zeilen des Lesers, die durch die Rechenprobe bestätigten Zeilen als
+  Kontrolle, Fehlerquote aller Paare mit 95-%-Obergrenze, beide Modelle zusammen und der Vergleich mit der
+  Sonntagsregel. Dazu je Seite jede Abweichung vom Leser.
+* Start: `AF_RIG_MESSUNG=1 AF_RIG_SEITENBLICK=1` im Startblock. Die Seitenbilder entstehen einmal auf dem Pi (rund
+  70 MB). Antworten werden gespeichert, und nach einer Unterbrechung geht es weiter. Das Rig wird wie bei der Messung ein-
+  und ausgeschaltet.
+* Nur Messung: Die Wochentabelle und die Sonntagsprüfung ändern sich nicht.
+
+# Angebotsfinder 0.9.30 → 0.9.31
+
+Befund aus der Wochentabelle KW52, REWE S. 30. Bei 5 von 11 Angeboten war die Zuordnung falsch, darunter „Billiger
+wird’s nicht!“ für 7,99 und das Impressum („REWE Markt GmbH, Domstr. 20 …“) für 7,99. Die Ursache steht im PDF:
+REWE streicht den alten Preis mit einer **schrägen** roten Linie durch. Der Leser kannte nur waagerechte Linien. Deshalb
+galten die alten Preise „7.99“ (über Aktion 5,99) und „8.99“ (über Aktion 7,99) als eigene Angebote, und die Preise
+der Seite rutschten um eine Stelle weiter: Die Wandleuchte bekam 8,99, die Karaffen 7,99, das Partyspiel 17,99 und das
+Impressum 7,99. Die Bildprüfung hatte richtig widersprochen; die Zeilen standen aber als „bitte prüfen“ in der Tabelle.
+
+* **Schräg durchgestrichene Preise sind Streichpreise:** Eine dünne schräge Linie, die den Betrag in der Breite deckt
+  und durch seine Mitte läuft, gilt als Durchstreichung. Auf REWE S. 30 stimmen damit alle 11 Angebote, mit den
+  Streichpreisen dazu.
+* **Impressum und Vertragstexte sind keine Beschreibung:** „Namen und Anschrift“, „Partnermärkte“, „zertifiziert
+  durch DE-ÖKO-…“, „Vertragspartner“, „Preisverzeichnis“, „Sitz der Gesellschaft“ und Firmenname mit Postleitzahl und Ort
+  gelten wie das übrige Kleingedruckte als rechtlicher Text. Dadurch stimmt auch Lidl KW50 S. 69 (Fotokalender 15,99
+  statt „Entdecke weitere Fotoprodukte …“).
+* Alle von Hand geprüften Referenzseiten ergeben dasselbe wie mit 0.9.30. In neun Prospekten (rund 22 000 Angebote)
+  ändern sich nur REWE S. 30, Lidl S. 69 und Lidl S. 37. Auf Lidl S. 37 bleibt die Zuordnung falsch, denn der Artikel
+  „Starter Paket“ steht nur im Bild; die 1,99 bekommt dort einen anderen Satz aus dem Kleingedruckten.
+* Die geprüfte Woche bleibt beim Paketwechsel stehen. Die Änderung wirkt ab dem nächsten Wochenlauf (Sonntag).
+
+# Angebotsfinder 0.9.29 → 0.9.30
+
+Befund aus der Messung vom 21.12. (Ollama jetzt über CUDA): gemma4:31b bestätigt allein 386 der 409 richtigen offenen
+Zeilen auf den Referenzseiten, qwen3.5:27b 372. Das Paar, das sonntags prüft, bestätigt zusammen aber nur 364, weil
+jedes Modell jede Frage bestehen muss. Von den 45 nicht bestätigten Zeilen scheitern 16 nur an der Gegenfrage
+(Beschreibung → Preis) eines der beiden Modelle. Bei einer Zeile war die Ablehnung sogar falsch: PENNY 4,44 € (App
+3,99 €), beide Modelle nannten 3,99 €. Ob eine lockerere Regel sicher ist, ließ sich bisher nicht messen: Unter den
+offenen Referenzzeilen sind nur 5 falsch zugeordnet.
+
+* **Eigener App-Preis zählt in der Gegenfrage:** Nennt ein Modell zur Beschreibung den App-Preis der Zeile, ist das
+  kein fremder Preis mehr. Gilt sonntags und in der Messung. Die Fragen bleiben gleich, gespeicherte Antworten gelten.
+* **Gegenproben ohne Rig-Zeit:** Die Auswertung baut aus den vorhandenen Antworten künstlich falsche Zeilen. Dafür
+  verbindet sie die Beschreibung einer richtigen Zeile mit dem Preis einer Nachbarzeile derselben Seite, auf den
+  Referenzseiten 413 Stück. Zählt ein Modell eine solche Zeile als bestätigt, würde es auch eine echte
+  Fehlzuordnung durchlassen. Statt 5 echter Fehler gibt es damit über 400 Prüffälle.
+* **Sonntagsregeln nach Messung:** Die Auswertung rechnet für jedes Paar und jede Dreiergruppe fertig gemessener Modelle
+  aus verschiedenen Familien drei Regeln durch:
+  * „jedes Modell alle Fragen“ (bisher),
+  * „jedes Modell beide Preisfragen, Gegenfrage bei einem“,
+  * „zwei von drei Modellen alle Fragen“.
+
+  Sonntags gilt die Regel, die die meisten richtigen Zeilen bestätigt. Bedingungen: höchstens 1 % echte Fehler, und
+  von den Gegenproben höchstens 2 % bestätigt (95-%-Obergrenze), immer mit mindestens zwei Modellen. Ohne solche
+  Werte bleibt es beim bisherigen Paar mit strenger Regel. Steht die Wahl in `auswertung.txt`, ist sie mit „→“
+  markiert. `AF_RIG_PRUEFMODELLE` und `AF_RIG_PRUEFREGEL` legen Modelle und Regel von Hand fest.
+* **Sonntags fragt jedes Modell nur, was die Entscheidung noch ändern kann:** Bei „zwei von drei“ fragen die ersten
+  beiden Modelle alle Zeilen und das dritte nur die Zeilen, bei denen sie uneinig sind. Bei „Gegenfrage bei einem“
+  fragt das zweite Modell alle Zeilen, deren Preisfragen das erste bestanden hat.
+* `nicht_bestaetigt.txt` zählt nach der gewählten Regel. In `auswertung.txt` stehen fertig gemessene Paare jetzt bei
+  den Sonntagsregeln; unter „Paar“ erscheinen nur noch teilweise gemessene.
+* Rig (Hinweis, keine Programmänderung): Ollama 0.40 rechnet sonst über Vulkan, wenn der CUDA-Treiber beim Start noch
+  nicht bereit ist. Auf dem Rig brach das am 21.12. mit „vk::Queue::submit: ErrorDeviceLost“ ab und die Grafikkarte
+  blieb hängen. Die systemd-Ergänzung `/etc/systemd/system/ollama.service.d/zz-cuda.conf` behebt das: Sie lädt
+  `nvidia-uvm`, wartet auf `nvidia-smi` und setzt `OLLAMA_VULKAN=0`. Seitdem läuft Ollama auf allen vier Karten über
+  CUDA, und qwen3.5:27b braucht 2,9 s statt 4,0 s je Antwort.
+
+# Angebotsfinder 0.9.28 → 0.9.29
+
+Befund aus der Rig-Messung vom 21.12.: qwen3.5:27b brach nach 1520 von 2036 Antworten ab. Ollama meldete erst
+„llama-server process has terminated: error loading model: vk::Queue::s…“ und danach bei jedem Versuch „timed out
+waiting for llama-server to start“. Laut Ollama-Protokoll rechnet Ollama auf dem Rig über Vulkan
+(`library=Vulkan`), nicht über CUDA. In der Prüfung der Wochentabelle am Sonntag hätte derselbe Ausfall jede
+übrige Frage der Woche als „ungültige Antwort“ gespeichert. Die stündlichen Wiederholungen hätten diese gespeicherten
+Antworten übernommen und nichts mehr gefragt: Die Zeilen wären für die ganze Woche unbestätigt geblieben.
+
+* **Ausfall des Rigs ist keine Antwort mehr:** HTTP-Fehler außer 400 (llama-server abgestürzt, 5xx) und „dreimal keine
+  Antwort“ speichert die Wochenprüfung nicht. Sie entlädt das Modell, wartet eine Minute und stellt dieselbe Frage
+  noch einmal. Fällt das Modell wieder aus, hält sie an. Die bisherigen Antworten bleiben gespeichert, und der
+  nächste stündliche Wochenlauf fragt die übrigen. Hat der Wochenlauf das Rig eingeschaltet, fährt er es dazwischen
+  herunter und eine Stunde später wieder hoch. Ein Rig, das von Hand eingeschaltet wurde, bleibt an.
+* HTTP 400 („Failed to load image“, nach dem PNG-Versuch) und unlesbare Antworten hängen an Bild und Frage. Sie
+  werden weiter als ungültig gespeichert.
+* Bis 0.9.28 gespeicherte Ausfälle in der Wochenprüfung werden beim nächsten Lauf neu gefragt.
+
+# Angebotsfinder 0.9.27 → 0.9.28
+
+Befund aus `rig/nicht_bestaetigt.txt` (21.12.) und den Ausschnitten der Referenzseiten: Bei 24 der 54 richtigen
+Zeilen, die das Paar gemma4 + qwen3.5 nicht bestätigt, war die richtige Antwort gar nicht im Bild. Bei 19 fehlte die
+richtige Beschreibung im Preisbild, bei 17 der richtige Preis im Namensbild (16 davon REWE, 5 PENNY, 3 EDEKA). Bei 49
+der 54 fehlte mindestens eine der Antwortmöglichkeiten. Der Ausschnitt nahm nur Beschreibungen bzw. Preise bis zum
+Vierfachen der Höhe des markierten Kastens auf; auf den REWE-Fleischseiten steht der Preis aber 170–200 pt neben
+seinem Text. Die Modelle wählten dann die sichtbare Nachbarbeschreibung, lasen „Aktion“ oder antworteten „keine passt“.
+
+* **Auf dem Rig steht jede Antwortmöglichkeit im Bild:** alle Beschreibungen der Preisfrage im Preisbild, alle Preise
+  der Namensfrage im Namensbild. Gilt für die Messung und für die Prüfung der Wochentabelle am Sonntag. Die Modelle
+  sehen damit auch das Muster der Seite (Text links, Preis rechts usw.).
+* **Große Ausschnitte bleiben lesbar:** Sie werden nicht stärker als auf das Doppelte der PDF-Größe verkleinert
+  (8-pt-Schrift rund 16 Bildpunkte hoch); dafür bis 1344 statt 896 Bildpunkte lange Kante. Kleine Ausschnitte bleiben
+  Bildpunkt für Bildpunkt gleich, ihre gespeicherten Antworten gelten weiter.
+* Auf den Referenzseiten bekommen 1293 von 2036 Fragen ein neues Bild; die Messung fragt nur diese neu (gemma4 +
+  qwen3.5 zusammen grob 3,5 Stunden). Der Jetson-Weg bleibt unverändert.
+
+# Angebotsfinder 0.9.26 → 0.9.27
+
+Ergebnis der Messung vom 21.12. (mit PNG-Ausweichweg aus 0.9.26 jetzt alle Modelle auf denselben 409 richtigen offenen
+Zeilen): gemma4:31b bestätigt allein 373, qwen3-vl:32b-instruct 368 (aber 1 der 5 falschen), qwen3.5:27b 363,
+qwen3.5:27b-q8_0 358. Sonntags prüft weiter das Paar gemma4:31b + qwen3.5:27b: 355 von 409 bestätigt, keine falsche
+(30.11.: 349). 54 richtige Zeilen bleiben unbestätigt; die schwächste Frage ist n1 (welcher Preis gehört zur
+Beschreibung, 86 % Treffer gegen 93–95 % bei den Preisfragen).
+
+* **Neu: `zustand/rig/nicht_bestaetigt.txt`.** Für jede richtige offene Zeile, die die Sonntagsmodelle nicht
+  bestätigen, die Antwort jedes Modells auf jede Frage: angenommen, oder welche andere Beschreibung bzw. welchen anderen
+  Preis es gewählt hat, dazu die freie Lesung (l1), Status und Gründe des Lesers, Bildnamen und Prospekt. Vorne die
+  Zählung: welches Modell ablehnt (nur eins oder beide), welche Frage, nach Händler, Status und Grund. Außerdem die
+  laut Referenz falschen Zeilen und ob das Paar sie bestätigt. Wird bei jedem Paketstart aus den gespeicherten Antworten
+  neu gerechnet; das Rig muss dafür nicht laufen. Grundlage, um die Bildausschnitte gezielt zu verbessern.
+* **Korrektur zu 0.9.26:** Ollama lehnt nicht jedes Bild ab, sondern nur rund 17 bestimmte Ausschnitte (2036 Fragen),
+  und zwar bei allen Modellen, auch bei qwen3-vl (Auswertung: „davon 17 ungültig“). Ein paar davon folgten direkt
+  aufeinander, deshalb brachen gemma4 und qwen3.5 nach fünf Ablehnungen in Folge ab. Ollama auf dem Rig hat sich nicht
+  geändert. Mit dem PNG-Ausweichweg haben gemma4 und qwen3.5 jetzt keine ungültige Antwort mehr.
+
+# Angebotsfinder 0.9.25 → 0.9.26
+
+Befund vom 21.12. (Ollama-Protokoll des Rigs): Ollama 0.40.19 lehnt für gemma4:31b und qwen3.5:27b jedes Bild ab:
+„failed to decode buffer as either image/audio/video“. Diese Modelle laufen in Ollama über llama.cpp, und dessen neuer
+Bildleser kann unsere JPEG-Ausschnitte nicht öffnen. Die Ausschnitte schreibt MuPDF als progressives JPEG; ob genau das
+der Grund ist, ist nicht geprüft. qwen3-vl läuft über Ollamas eigenen Weg und liest dieselben Bilder. Am 20.12. morgens
+hatten gemma4 und qwen3.5 die Wochentabelle noch geprüft; Ollama auf dem Rig hat sich also dazwischen geändert.
+
+* **Lehnt ein Modell ein JPEG ab, bekommt es dasselbe Bild als PNG**, verlustfrei aus dem JPEG umgewandelt (gleiche
+  Bildpunkte), und ab dann gleich PNG. Gilt für die Messung und für die Prüfung der Wochentabelle am Sonntag: Dort
+  hätte sonst qwen3.5:27b-q8_0 (ebenfalls llama.cpp) keine Zeile bestätigt. Gespeicherte Antworten bleiben gültig.
+* **Korrektur zu meiner Vermutung vom 20.12.:** Das Rig ist am Abend sehr wohl hochgefahren. Die Messung fand es um
+  21:50, beide Modelle brachen nach fünf abgelehnten Bildern ab, und der Pi fuhr das Rig um 21:55 wieder herunter.
+  Die BIOS-Einstellung war nicht der Grund.
+
+# Angebotsfinder 0.9.24 → 0.9.25
+
+* **Jede Rig-Messung darf das Rig einschalten.** Die Anforderungen der Messung zählten je Tag, höchstens zwei. Am
+  20.12. waren die nach den Messungen von 13:40 und 16:45 verbraucht; die dritte Messung am Abend meldete „Rig diese
+  Woche schon 2-mal angefordert“ und wartete auf ein Rig, das niemand einschaltete. Jetzt hat jeder Start der Messung
+  einen eigenen Zähler. Die Grenze schützt den stündlichen Wochenlauf vor Ein-Aus-Pendeln; Messungen startet nur der
+  Startblock von Hand.
+
+# Angebotsfinder 0.9.23 → 0.9.24
+
+Befund aus der Messung vom 20.12. abends (gemma4:31b und qwen3.5:27b sollten ihre fehlenden Fragen nachholen):
+
+* **Eine abgelehnte Bildfrage bricht kein Modell mehr ab.** Beide Modelle galten nach der ersten Anfrage als
+  „abgebrochen – HTTP 400: Failed to load image or audio file“. Ollama lehnte nur dieses eine Bild ab; dieselbe
+  Ablehnung bei einer späteren Frage wurde schon bisher als ungültige Antwort gespeichert, bei der ersten Frage eines
+  Laufs aber als Ladefehler des Modells gewertet. Jetzt bricht ein Modell erst nach fünf Ablehnungen in Folge ab
+  (z. B. ein Modell ohne Bildverarbeitung). Zeitgrenze für das Laden und die Prüfung des Grafikspeichers gelten für die
+  erste echte Antwort.
+* **Ungültige Antworten in der Auswertung:** je Modell Anzahl, häufigster Fehler und die betroffenen Bilder
+  („davon 3 ungültig (häufigster Fehler, 3×: HTTP 400 …; Bilder r0123-p.jpg, …)“). Gespeicherte Antworten nennen dafür
+  ab jetzt ihr Bild.
+* Ergebnis qwen3-vl:32b-instruct (mit vier Karten ganz im Grafikspeicher, 3,9 s je Antwort): bestätigt 368 von 409
+  richtigen offenen Zeilen, aber 1 der 5 falschen. Das Paar qwen3-vl + qwen3.5:27b-q8_0 bestätigt 352 von 409, keine
+  falsche (30.11. gemma4 + qwen3.5: 349). Größere Modelle bringen also kaum etwas.
+
+# Angebotsfinder 0.9.22 → 0.9.23
+
+Befund aus der neu gerechneten Auswertung vom 20.12.:
+
+* **Nie zwei Fassungen desselben Modells als Paar.** Mit 0.9.22 hätte der Pi sonntags qwen3.5:27b + qwen3.5:27b-q8_0
+  gewählt (307 gemeinsame Bestätigungen). Das ist dasselbe Modell, einmal genauer gespeichert; es irrt an denselben
+  Stellen, und die zweite Meinung wäre keine. Paare und die Ersatzwahl aus Einzelmodellen nehmen jetzt nur Modelle
+  verschiedener Familien (Name vor dem Doppelpunkt: qwen3.5, gemma4, qwen3-vl, mistral-small3.2).
+* **Korrektur zu 0.9.22:** Dort stand, eine Referenzseite mehr im Archiv habe die Aufgabennummern verschoben. Das
+  Archiv ist unverändert. Wahrscheinlich erkennt der Pi seit den Lesekorrekturen vom 30.11. auf den Referenzseiten ein
+  Angebot mehr (601 statt 600, auf 145 statt 144 Seiten), und der Plan wird bei jeder Änderung an Leser oder Messung
+  neu gebaut. Dabei haben sich bei rund 330 Fragen Bildausschnitt oder Wortlaut geändert. Die alten Antworten von
+  gemma4:31b, qwen3.5:27b und mistral-small3.2:24b passen deshalb nur noch zu 347 der 409 richtigen offenen Zeilen.
+* **Folge:** Unter 90 % der offenen Zeilen gilt ein Modell als nicht fertig gemessen. Ohne Nachmessung würde der Pi
+  sonntags nur qwen3.5:27b-q8_0 allein nehmen. Werden gemma4:31b und qwen3.5:27b mit `AF_RIG_MODELLE` erneut gemessen,
+  fragt die Messung nur die fehlenden Fragen (gemma4 etwa 25 Minuten, qwen3.5 etwa 15 Minuten).
+* Stand 20.12. auf den gemeinsamen 347 richtigen offenen Zeilen: gemma4:31b 314, qwen3.5:27b 308, mistral-small3.2 280
+  (1 falsch); Paare gemma4 + q8 302, qwen3.5 + gemma4 301. Ein größeres Kontextfenster hilft nicht: jede Frage ist ein
+  Ausschnitt mit rund 1000 Tokens, `num_ctx` 4096 reicht.
+
+# Angebotsfinder 0.9.21 → 0.9.22
+
+Befund aus der Messung vom 20.12. (qwen3.5:27b-q8_0 neu, qwen3-vl:32b-instruct erneut versucht):
+
+* **Auswertung ordnete alte Antworten fremden Aufgaben zu.** Seit dem 30.11. liegt eine Referenzseite mehr im Archiv
+  des Pi (145 statt 144, 601 statt 600 Angebote). Die Aufgaben sind durchnummeriert, die Nummern dahinter haben sich
+  verschoben, und die Auswertung suchte Antworten über diese Nummer. Gemma4, qwen3.5 und mistral sahen dadurch deutlich
+  schlechter aus (qwen3.5:27b p1 83,9 % statt 91,8 %), die neu gemessene q8-Fassung nicht. Jetzt werden Antworten über
+  Bild und Frage zugeordnet (eine Antwort unter anderer Nummer wird gefunden, wenn Bild und Frage gleich sind). Die
+  Messung fragt solche Antworten auch nicht neu.
+* **Auswertung bei jedem Paketstart neu**, auch ohne Rig („RIG-AUSWERTUNG ERNEUERT: …“). So ist die Modellwahl für
+  Sonntag gleich nach dem Update richtig.
+* **Sonntags das beste Paar:** Die Wochenprüfung bestätigt nur, was beide Modelle bestätigen. Der Pi wählt deshalb das
+  Paar mit den meisten gemeinsamen Bestätigungen (höchstens 1 % falsch) statt der zwei besten Einzelmodelle; bei
+  Gleichstand das Paar der besseren Einzelmodelle.
+* **Beschädigter Download wird wiederholt:** qwen3-vl:32b-instruct scheiterte am 20.12. mit „digest mismatch, file must
+  be downloaded again“. Ollama verwirft die Datei; die Messung lädt jetzt bis zu fünfmal neu, statt das Modell als
+  „nicht geladen“ zu überspringen.
+* Erstes Ergebnis q8: qwen3.5:27b-q8_0 bestätigt 358 von 409 richtigen offenen Zeilen (qwen3.5:27b am 30.11.: 357),
+  keine falsch, 3,9 s je Antwort, ganz im Grafikspeicher. Die genauere Fassung bringt allein also kaum etwas.
+
+# Angebotsfinder 0.9.20 → 0.9.21
+
+Das Rig hat seit dem 19.12. vier Grafikkarten (RTX 3060 12 GB und 3 × RTX 3070 8 GB, 36 GB statt 28 GB). Damit passen
+Bildmodelle, die bisher nicht liefen. Die Messung auf den Referenzseiten entscheidet, ob eins davon die Wochenprüfung
+verbessert (30.11.: gemma4:31b + qwen3.5:27b bestätigen 349 von 409 richtigen offenen Zeilen, keine falsche).
+
+* **Abgebrochene Modelle neu messen:** Steht ein Modell ausdrücklich in `AF_RIG_MODELLE`, wird es nach einem früheren
+  Abbruch neu versucht; ungültige gespeicherte Antworten werden neu gefragt. Gedacht für qwen3-vl:32b-instruct
+  (20,9 GB; mit drei Karten „cudaMalloc failed: out of memory“ auf der ersten Karte) und qwen3.5:27b-q8_0 (30,0 GB,
+  dasselbe Modell genauer gespeichert). Ohne `AF_RIG_MODELLE` bleiben abgebrochene Modelle übersprungen.
+* **Messung schaltet das Rig selbst ein und aus:** Ist es aus, fordert der Pi die Steckdose über Home Assistant an
+  (eigener Zähler „Messung <Datum>“, die zwei Versuche des Wochenlaufs bleiben), hält die Anforderung gültig und fährt
+  das Rig nach der Messung per SSH herunter. Von Hand eingeschaltet: bleibt an. Läuft noch die Prüfung der
+  Wochentabelle, fährt diese es danach herunter.
+* **Teilweise auf der CPU: abbrechen ab unter 90 %** im Grafikspeicher (vorher 50 %). Ein Modell, das nicht ganz auf
+  die Karten passt, wäre für die Wochenprüfung zu langsam.
+* **Laufende Wochenprüfung an der Sperre erkannt** statt an der Prozessdatei. Am 20.12. startete der stündliche
+  Wochenlauf während der Prüfung einen zweiten Prüfprozess, der sofort endete und die Prozessdatei überschrieb.
+* Hinweis zum Protokoll vom 20.12.: „Rig läuft schon (nicht vom Wochenlauf eingeschaltet, bleibt an)“ war der falsche
+  Text von 0.9.19 (in 0.9.20 korrigiert). Heruntergefahren wurde das Rig richtig.
+
+# Home-Assistant-Integration 0.11.1 → 0.12.0
+
+Aus dem Home-Assistant-Protokoll vom 1. bis 13.12.:
+
+* **„Failed to save … to Cookidoo shopping list“ (27-mal):** Einträge haben jetzt höchstens 100 Zeichen. Passt das
+  Angebot nicht ganz, fallen zuerst Kurzname, dann App-Preis, dann „(unsicher)“ weg (der Eintrag aus dem Protokoll hatte
+  102 Zeichen). Lehnt die Liste einen Text trotzdem ab (HTTP 4xx), wird einmal eine einfache Fassung geschrieben
+  (`03. W: LANDLIEBE Haltbare Milch 3,5 Prozent / Kaufland 0,99`; bei eigenen Einträgen ohne Angebot) und für diesen
+  Text gemerkt. Abgelaufene Cookidoo-Anmeldung: erneuern, gleich noch einmal. Andere Fehler: Pause 15 Minuten, dann
+  länger (höchstens 6 Stunden) statt Wiederholung bei jedem Abgleich. Im Protokoll steht einmal der eigentliche Grund
+  (die Fehlerkette unter „Failed to save“, z. B. HTTP-Status). Ob Cookidoo an der Länge oder am „%“ scheiterte, ließ
+  sich ohne Cookidoo-Zugang nicht klären.
+* **„To-do-Liste nicht lesbar: … did not match any entities“ beim Start:** Ist eine Liste noch nicht geladen, wartet
+  der Abgleich still (bis 10 Minuten) und gleicht ab, sobald sie erscheint. Erst danach gilt sie als fehlend.
+* **„Waiting for integrations to complete setup“:** Das Einrichten prüft nur noch die Angebotstabelle (höchstens
+  10 Sekunden; Pi aus: Home Assistant versucht es später erneut). Der erste Abgleich mit Listen, Cookidoo und
+  KI-Aufgabe läuft erst nach dem Start. Die Integration wartet beim Start auch nicht mehr auf die Cookidoo-Integration
+  (`after_dependencies` entfernt; Cookidoo wird erst beim Abgleich gebraucht).
+* **Steckdose des Rigs:** War die Steckdose kurz „nicht verfügbar“ (z. B. beim Neustart), vergaß die Integration,
+  dass sie sie eingeschaltet hatte, und schaltete sie nach dem Herunterfahren nicht mehr aus (vermutlich der Grund,
+  warum sie seit dem 6.12. an war). Jetzt wird in diesem Zustand nichts geschaltet und nichts vergessen.
+* **Entfernen gescheitert:** Ein eigener Eintrag, dessen Entfernen scheiterte, blieb bisher für immer stehen; jetzt
+  wird er beim nächsten Abgleich erneut entfernt.
+* **Integration Quality Scale, Stufen Bronze und Silver** (Stand je Regel in `quality_scale.yaml`): Aktionen in
+  `async_setup` mit klaren Fehlermeldungen (`abgleichen` meldet jetzt, wenn der Abgleich scheitert), `runtime_data`,
+  gemeinsame Basis-Entität mit Gerät „Angebote-Wunschliste“ (Entitäts-IDs und Namen bleiben), `PARALLEL_UPDATES`,
+  Sensor „Rig“ nicht verfügbar, solange der Pi nicht antwortet (einmal protokolliert), Codeowner, Beschreibungen zu
+  allen Feldern, Verbindung in `data` und übrige Einstellungen in `options` (bestehende Einträge bleiben, wie sie sind),
+  gespeicherte Daten werden beim Löschen entfernt. Doku: Felder, Optionen, Aktionen, Entfernen. Tests: 32 mit echtem
+  Home Assistant, Abdeckung über 95 %. Offen: Symbol über home-assistant/brands.
+* Entfernt: ungenutzter Code für Beschreibungen an Listeneinträgen.
+
+# Angebotsfinder 0.9.19 → 0.9.20 und Home-Assistant-Integration 0.11.0 → 0.11.1
+
+* **Stromzyklus, wenn das Rig nicht hochkommt** (13.12.: Steckdose war seit der Vorwoche an, Rig aus; Einschalten
+  änderte nichts, das BIOS startet das Rig nur, wenn der Strom wiederkommt). Antwortet das Rig nach 10 Minuten weder auf
+  Ollama noch auf SSH, bittet der Pi Home Assistant um einen Stromzyklus (`zyklus` in `rig-strom.json`): Steckdose aus,
+  10 Minuten aus lassen, wieder ein. Der Pi wartet danach bis zu 21 Minuten auf das Rig. Danach gilt die Steckdose als
+  „von uns“ eingeschaltet und geht nach dem sicheren Herunterfahren wieder aus. Antwortet SSH (Rig läuft, nur Ollama
+  nicht), nie Strom weg; höchstens zwei Zyklen je Woche. Beide Teile nötig (Pi 0.9.20, Integration 0.11.1); einzeln
+  ändert sich nichts.
+* War das Rig von Hand eingeschaltet, nachdem der Wochenlauf es angefordert hatte, sagt das Protokoll jetzt richtig
+  „wird danach heruntergefahren“ (vorher: „bleibt an“, heruntergefahren wurde es trotzdem).
+* README: Wochenlauf von Hand anstoßen.
+
+# Home-Assistant-Integration 0.10.0 → 0.11.0
+
+* **Unbekannte Einträge sofort einordnen** (gefragt: „Wer klassifiziert Badeschaum als Drogerieartikel?“): Kennen
+  Wörterbuch und Rig einen Eintrag nicht, fragt die Integration die KI-Aufgabe von Home Assistant (`ai_task`, z. B.
+  Google Gemini) einmal nach der Abteilung – noch im selben Abgleich, ohne Rig. Gefragt wird mit einer festen Auswahl
+  der zwölf Abteilungen; die Antwort wird dauerhaft gespeichert (`.storage/angebote_wunschliste.<id>.abteilungen`).
+  Option „KI-Aufgabe für unbekannte Einträge“ (leer = aus). Fehler halten den Abgleich nicht auf (erneut nach einer
+  Stunde).
+* **Aus Korrekturen lernen:** Wer die Nummer eines Eintrags von Hand ändert, behält sie, und die Abteilung gilt künftig
+  für diesen Eintrag (vor Wörterbuch und KI), auch für „W:“-Einträge. Bisher hätte der nächste Abgleich die Nummer
+  zurückgesetzt bzw. den Wunsch-Eintrag als fremd behandelt.
+* Sensor „Wünsche im Angebot“: Attribut `abteilungen` (Anzahl von Hand / per KI, Einträge ohne Abteilung, KI-Fehler).
+
+# Home-Assistant-Integration 0.9.1 → 0.10.0
+
+* **Einkaufsliste nach Abteilungen sortiert** (Wunsch): Die Cookidoo-App sortiert „Zusätzliche Einkäufe“ nach
+  Alphabet und Zahlen (Home Assistant kann dort nicht verschieben). Jeder Eintrag bekommt vorn die Nummer seiner
+  Abteilung, zweistellig mit Punkt: „01. Kartoffeln“, „03. Butter / …“, „08. W: Duplo / …“, „11. Toilettenpapier“.
+  Alle 155 Begriffe des Wörterbuchs haben eine Abteilung (`abteilung` in begriffe.json); unbekannte Einträge über die
+  Suchbegriffe vom Rig ihrer Angebote, sonst „12. Sonstiges“. Optionen: an/aus (aus entfernt die Nummern) und die
+  Reihenfolge der Abteilungen. Von Hand geänderte Einträge werden mit Nummer erkannt, nicht doppelt nummeriert.
+
+# Home-Assistant-Integration 0.9.0 → 0.9.1
+
+* **„*“ je Wunsch statt je Begriff** (gefragt: ab wann gibt es Sterne, Pfanner Eistee 0,99 € statt 1,29 €): Home
+  Assistant holt alle 6 Stunden die Angebotsdatenbank des Pi (`angebote.csv`, alle Wochen) und vergleicht jedes Angebot
+  mit den früheren Angeboten für genau diesen Wunsch bzw. Eintrag (gleiche Suche). „*“, wenn der Grundpreis (App-Preis
+  eingerechnet) höchstens so hoch ist wie in jeder früheren Woche; ohne Grundpreis auf beiden Seiten der Preis. Ein
+  früheres Angebot genügt (vorher: drei Wochen und Vergleich mit allen Eistees). Kein Pi-Update nötig.
+* **Produktart-Regel** (gemeldet: „W: KINDER Bueno / … · Eis Kaufland 3,99“): Spezielle Wünsche (Marken, Produkte)
+  passen nicht mehr auf Angebote, die eine andere Produktart aus dem Wörterbuch nennen (Kinder Bueno Eis, Kerrygold
+  Cheddar, Milka-Eis, Cordon bleu mit Gouda). „Oder“-Angebote mit der eigenen Art und Formwörter nach Süßwaren
+  („Milka Schoko Eier“) passen weiter; allgemeine Begriffe sind nicht betroffen. An allen echten Angeboten entfielen
+  sieben Treffer.
+
+# Angebotsfinder 0.9.18 → 0.9.19
+
+* **Rig wurde nach langem Wochenlauf nicht heruntergefahren** (6.12.: ganze Woche mit 2259 Artikeln, Bildprüfung und
+  2121 Suchbegriffe von morgens bis nach 16 Uhr). Die Anforderung „Rig wird gebraucht“ galt nur 2,5 Stunden; danach
+  galt sie als erledigt, das Herunterfahren entfiel und die Steckdose blieb an. Jetzt fährt der Pi das Rig nach der
+  Arbeit herunter, solange der Wochenlauf es angefordert hat – egal wie lange es dauerte; während das Rig arbeitet,
+  wird die Anforderung laufend verlängert.
+
+# Angebotsfinder 0.9.17 → 0.9.18 und Home-Assistant-Integration 0.8.4 → 0.9.0
+
+* **„*“ vor Bestpreisen** (Wunsch): „Butter / *Kerrygold Penny 1,66“ – so günstig (Grundpreis, App-Preis eingerechnet)
+  wie in keiner Woche davor. Der Pi schreibt dazu in `preisliste.csv` je Begriff den günstigsten Grundpreis der Wochen
+  vor der neuesten und deren Anzahl; Home Assistant setzt den Stern erst ab drei Wochen Verlauf. Gilt für Wünsche,
+  Einkaufsliste, hochgeholte Rezeptzutaten und Rezeptvorschläge.
+* **„W:“ statt „Wunsch:“** (Wunsch). Wer den alten Vorsatz eingestellt hatte, bekommt automatisch „W:“; vorhandene
+  Einträge werden umbenannt.
+* **Neues Paket behält eine vom Rig geprüfte Woche** und schreibt nur die Ausgaben neu (Tabelle, Datenbank,
+  Preisverlauf, Preisliste) – ohne Rig. Neu auswerten mit `AF_NEU_AUSWERTEN=1`.
+* Mit dabei aus 0.8.2/0.8.3: korrigierte Wörterliste (Eier, Müsli, Toilettenpapier, Lauch, Nudeln, Essig, Wein …) und
+  genauere Anweisung an das Rig für Suchbegriffe (gilt für neue Artikel; schon vergebene Begriffe bleiben gespeichert,
+  damit der Sonntagslauf nicht noch einmal über eine Stunde Suchbegriffe vergibt).
+# Home-Assistant-Integration 0.8.3 → 0.8.4
+
+* Der Link „Dokumentation“ der Integration in Home Assistant führte auf eine 404-Seite, weil er auf den Branch `main`
+  zeigte, den es im Repository nicht gibt. Er zeigt jetzt auf `HEAD`, also immer auf den Standardzweig, wie auch immer
+  der heißt.
+
+# Home-Assistant-Integration 0.8.2 → 0.8.3
+
+* Gemeldet: Küchentücher als Toilettenpapier. Ursache: Das Rig hatte „Regina Küchentücher“ auch den Suchbegriff
+  „Toilettenpapier“ gegeben. Ein Treffer nur über Suchbegriffe zählt jetzt nicht, wenn das Angebot erkennbar etwas
+  anderes ist: ein Wort, das der Begriff ausschließt (Toilettenpapier: Küchentücher, Küchenrolle), ein Wort eines
+  anderen bekannten Begriffs im Artikelnamen (Küchentücher -> Küchenrolle) oder eine andere Gattung als erster
+  Suchbegriff. „Toilettenpapier oder Küchentücher“ (beides im Namen) passt weiter, ebenso M&M's zu Schokolinsen.
+* Pi (mit dem nächsten Paket): genauere Anweisung an das Rig für Suchbegriffe („Küchentücher sind kein
+  Toilettenpapier“ …) für neue Artikel.
+
+# Home-Assistant-Integration 0.8.1 → 0.8.2
+
+* Gemeldet am 3.12.: „Eier / Michel alkohol-freier Kaufland“ – „alkoholfreier“ endet auf „-eier“ und galt als
+  Zusammensetzung mit Eier; „Müsli / Chicken Kaufland“ – „Crunchy“ war ein Müsli-Wort (jetzt nur „Crunchy Müsli“);
+  „Toilettenpapier / Tempo“ – feuchtes Toilettenpapier zählt nicht mehr als Toilettenpapier (wer „feuchtes
+  Toilettenpapier“ schreibt, findet es: ein Ausschluss, den der Eintrag selbst nennt, gilt für ihn nicht).
+* Alle Begriffe an den echten Angeboten aller Wochen durchgesehen (Treffer über zusammengesetzte Wörter) und
+  korrigiert: Lauch ≠ Knoblauch, Nudeln ≠ Zahnpasta, Essig ≠ „flüssig“/„durchlässig“, Wein ≠ Schwein/Wildschwein/
+  Christrose/Rosen, Eis ≠ Götterspeise/Puffreis/„teilweise“, Deo ≠ Fensterrollo, Spülung ≠ Mundspülung,
+  Pudding ≠ Géramont, Kekse ≠ Knabbergebäck, Reis ≠ Puffreis, Milch ≠ Müllermilch.
+* Pi (Preisverlauf, Preisliste): gleiche Wörterliste, kommt mit dem nächsten Angebotsfinder-Paket.
+
+# Angebotsfinder 0.9.16 → 0.9.17 und Home-Assistant-Integration 0.8.0 → 0.8.1
+
+* **Produktwelten** (gemeldet: „Eier“ fand Schoko-Eier): Angebote aus den Welten Süßwaren (Schoko, Nougat, Marzipan,
+  Praline, Fruchtgummi, Lakritz, Kakao, Ü-Ei …), Tierfutter (Hunde, Katzen …), Spirituosen (Likör, Whisky …) und
+  Körperpflege (Shampoo, Duschgel, Spülung …) passen nur, wenn die Suche selbst dazugehört – im eigenen Text
+  („Schokoeier“) oder über ihren Begriff (Kekse kennt Schokokekse, Eis Schokoladeneis). Bei bekannten Begriffen zählen
+  Artikelname, Beschreibung und Suchbegriffe vom Rig; bei Marken und unbekannten Wünschen nur das getroffene Wort, damit
+  „Milka“ weiter „Milka Schokolade“ findet. Gilt für Wunschliste, Einkaufsliste, Rezeptvorschläge, Preisverlauf und
+  Preisliste. An den echten Angeboten aller Wochen (2746) entfielen genau vier Treffer, alle zu Recht:
+  Marzipankartoffeln (Kartoffeln), Kuchenglasur Kakao/Vollmilch (Milch), Hundesnack mit Huhn (Hähnchen),
+  Whisky „Cask Finish“ (Spülmaschinentabs).
+
+# Angebotsfinder 0.9.15 → 0.9.16 und Home-Assistant-Integration 0.7.0 → 0.8.0
+
+* **Steckdose des Rigs** (Wunsch: Rig nur bei Bedarf an): Der Wochenlauf meldet Bedarf in `zustand/rig-strom.json`,
+  Home Assistant schaltet die gewählte Steckdose ein, der Pi wartet bis zu 10 Minuten auf das Rig, prüft, vergibt
+  Suchbegriffe und fährt es per SSH herunter (`sudo -n systemctl poweroff`). Home Assistant schaltet erst aus, wenn
+  der Pi meldet, dass das Rig eine Minute lang weder auf Ollama noch auf SSH antwortet, und nur, wenn es selbst
+  eingeschaltet hat. Gescheitertes Herunterfahren: Strom bleibt an, Fehler auf dem Sensor „Rig“. Höchstens zwei
+  Anforderungen je Woche. Kein Home-Assistant-Schlüssel auf dem Pi. Getestet mit simuliertem SSH und echter
+  Home-Assistant-Testumgebung, nicht mit dem echten Rig und der Eve-Steckdose.
+* Einkaufsliste (gemeldet am 2.12.): „Kinderschokolade“ ist eine Marke – nur noch Treffer im Artikelnamen, keine
+  Suchbegriffe vom Rig (kam „FIN CARRÉ“ und eine K-Classic-Schokolade); „Ferrero kinder Schokolade“ (getrennt
+  geschrieben) wird jetzt gefunden. Kein Kurzname „Grill-oder“ (aus „Grill- oder Ofenkäse“) und „Dtsch“ („Dtsch.“) mehr.
+  Weitere Marken in der Liste `MARKEN` (abgleich.py).
+
+# Angebotsfinder 0.9.14 → 0.9.15 und Home-Assistant-Integration 0.6.0 → 0.7.0
+
+* **Gesamtkosten je Gericht** (Wunsch): Der Pi schreibt `preisliste.csv` (Richtpreise je Begriff aus den Prospekten
+  aller Wochen der Datenbank: typischer Angebots-Grundpreis, Normalpreis aus Streichpreisen). Nur Artikel, die genau
+  das Produkt sind („Hähnchen-Gyros mit Zwiebeln“ zählt nicht für Zwiebeln, „Milchreis“ nicht für Reis), mindestens
+  zwei Angebote, Ausreißer und unglaubhafte Streichpreise („statt 49,00“ für Tomaten) weg. Geprüft an der echten
+  Datenbank vom 30.11. (2746 Angebote): 54 Begriffe mit Richtpreis.
+* Home Assistant liest die Preisliste neben der Angebotstabelle und rechnet je Rezept `gesamt` (Angebote anteilig +
+  Zutaten ohne Angebot zum typischen Prospektpreis × Rezeptmenge) und `pro_portion`; was keinen Preis hat, steht unter
+  `ohne_preis` und die Summe gilt als „ca.“.
+* **Neue Dashboard-Karte** (HOMEASSISTANT.md): Tabelle mit Rang, Rezept (Link), Angeboten, Kasse, gesamt, pro Portion;
+  die fünf besten zum Aufklappen mit jeder Zutat; Auswahl und Knopf „Auf die Einkaufsliste“. Im Test wird die Karte
+  als YAML gelesen und mit der Vorlagen-Engine von Home Assistant gerendert (die bisherige Karte nutzte `content: >`;
+  YAML faltet dabei Zeilen zusammen – Überschriften und Listen liefen ineinander).
+
+# Home-Assistant-Integration 0.5.0 → 0.6.0
+
+* **Merkliste** als Quelle für Rezeptvorschläge (Cookidoo „Meine Rezepte → Merkliste“). Die Cookidoo-Bibliothek von
+  Home Assistant kennt sie nicht; gelesen wird dieselbe Adresse wie in der Web-App (GET /organize/<Sprache>/api/bookmark)
+  mit der Anmeldung der Cookidoo-Integration (abgelaufene Anmeldung wird erneuert). Inoffiziell: Schlägt das fehl,
+  steht der Fehler im Sensor, gespeicherte Rezepte bleiben, neuer Versuch nach etwa einer Stunde.
+* Rezepte werden **im Hintergrund** geladen (beim ersten Mal alle einzeln, mit kurzer Pause zwischen den Abrufen;
+  danach nur neue); der Abgleich der Listen wartet nicht darauf. Sensor-Attribut `rezepte_werden_geladen`.
+* **Vorrat** als Freitextfeld (Standard „Wasser, Salz, Pfeffer, Eiswürfel“); „Öl“ gilt auch für Olivenöl, „Salz“ für
+  Meersalz, aber nicht für Salzbrezeln.
+* **Kosten:** „an der Kasse“ (ganze Packungen, so viele wie das Rezept braucht: 600 g Butter = 3 × 250 g) und „fürs
+  Rezept“ anteilig über den Grundpreis (Rezeptmenge in g/kg/ml/l; sonst zählt die Packung, Kennzeichen „ca.“).
+  Ersparnis je Packung.
+
+# Home-Assistant-Integration 0.4.0 → 0.5.0
+
+* **Rezeptvorschläge aus Cookidoo-Listen** (Wunsch: aus der Ideen-Liste Rezepte vorschlagen, die möglichst viele
+  Angebote nutzen). In den Optionen Cookidoo-Listen wählen (eigene Listen und gespeicherte Sammlungen; die Anmeldung
+  kommt von der Cookidoo-Integration). Sensor „Rezeptvorschläge“: je Rezept Zutaten im Angebot (mit Angebot), Summe der
+  Angebotspreise, Ersparnis gegenüber dem Streichpreis, Zutaten ohne Angebot; die meisten Angebotszutaten zuerst.
+  Auswahl „Rezept wählen“ und Knopf „Rezept auf die Einkaufsliste“ (setzt die Zutaten auf die Cookidoo-Einkaufsliste);
+  Aktion `rezept_einkaufen`. Markdown-Karte in HOMEASSISTANT.md. Rezeptdetails werden zwischengespeichert, Listen
+  höchstens alle 6 Stunden neu gelesen.
+* Grenzen: Gesamtkosten eines Rezepts sind nicht berechenbar (keine Normalpreise); Lesezeichen und selbst erstellte
+  Rezepte liest die Cookidoo-Schnittstelle nicht.
+* Getestet gegen echtes Home Assistant mit simuliertem Cookidoo (Listen, Rezeptdetails, abgelaufene Anmeldung,
+  Auswahl und Knopf, Karte mit der Vorlagen-Engine von Home Assistant gerendert). Gegen das echte Cookidoo nicht.
+
+# Home-Assistant-Integration 0.3.0 → 0.4.0
+
+* **Rezeptzutaten im Angebot hochholen** (Wunsch: Preise auch für Zutaten aus Cookidoo-Rezepten, in der Cookidoo-App
+  sichtbar). Die Zutatenliste lässt sich über Home Assistant nur abhaken. Optional die Cookidoo-Zutatenliste wählen:
+  Zutaten im Angebot kommen als „Butter, 250 g / Kerrygold Penny 2,22“ in „Zusätzliche Einkäufe“ und werden in der
+  Zutatenliste abgehakt (nichts doppelt). Angebot vorbei: „Butter, 250 g“ bleibt in „Zusätzliche Einkäufe“. Kopie
+  gelöscht -> Zutat zurück ins Rezept; Zutat in der App wieder aufgehakt -> unveränderte Kopie weg; danach wird diese
+  Zutat nicht erneut geholt. Getestet gegen echtes Home Assistant mit drei lokalen To-do-Listen (Cookidoo selbst nicht).
+* Änderungen an der Zutatenliste lösen den Abgleich ebenfalls nach wenigen Sekunden aus.
+
+# Home-Assistant-Integration 0.2.1 → 0.3.0
+
+* **Normale Einträge der Einkaufsliste werden mit Angeboten ergänzt** (wie in „Einkaufsliste 0.2.0“): „Butter“ ->
+  „Butter / Kerrygold Penny 2,22“. Angebot vorbei: wieder „Butter“. Text nach einem Komma ist eine Notiz („Kartoffeln,
+  kleines Netz“ sucht Kartoffeln). Von Hand geänderte Einträge: der neue Text gilt. Wunsch-Einträge bleiben außen vor;
+  steht ein Wunsch schon normal auf der Liste, wird der normale Eintrag ergänzt statt ein zweiter angelegt. Gleiche
+  Regeln wie bei Wünschen (nur Treffer im Artikelnamen oder über die Suchbegriffe vom Rig). Option „Einkaufsliste mit
+  Angeboten ergänzen“ (Standard an); ausgeschaltet nimmt sie die eigenen Ergänzungen zurück.
+* **Abgleich kurz nach jeder Änderung** an Wunsch- oder Einkaufsliste (neuer oder gelöschter Eintrag, nach etwa
+  5 Sekunden), zusätzlich wie bisher alle 15 Minuten. „Jetzt abgleichen“ läuft sofort, ohne Wartezeit.
+* Sensor-Attribut `einkaufsliste_im_angebot`: normale Einträge mit Angeboten.
+* Getestet gegen echtes Home Assistant 2026.2 (zwei lokale To-do-Listen): ergänzen, sofort nach neuem Eintrag,
+  Angebot vorbei, Option aus.
+
+# Home-Assistant-Integration 0.2.0 → 0.2.1
+
+* **Kein irreführender Hersteller bei speziellen Wünschen** (gemeldet: „Wunsch: Duplo / Ferrero Penny 1,99 · Kinder
+  Rewe 1,99“ – im Prospekt stand „Ferrero Duplo oder Kinder Riegel“). Steht das Wunschwort selbst im Artikelnamen,
+  kommt davor kein Hersteller mehr: „Wunsch: Duplo / Penny 1,99 · Rewe 1,99“. Eine Sorte direkt dahinter bleibt
+  („Wunsch: M&M's / Peanut Penny 1,99“). Ein Kurzname, der nur den Wunsch wiederholt, entfällt („Pfanner Eistee / Lidl
+  1,29“ statt „/ Pfanner Lidl 1,29“). Allgemeine Wünsche zeigen weiter die Marke („Butter / Kerrygold Penny 2,22“).
+* Ohne Kurznamen erscheint je Händler das günstigste Angebot (bis zu „Angebote je Wunsch“, Standard 2).
+
+# Änderungen 0.9.13 → 0.9.14
+
+* **Wochenlauf sonntags für die kommende Woche** (Wunsch: REWE veröffentlicht bis Samstagabend, sonntags früh liegen
+  alle Prospekte vor): crontab sonntags stündlich 07:30–21:30, Stichtag der kommende Montag. Abgelaufene Prospekte
+  zählen nie (ein Händler ohne neuen Prospekt fehlt, statt mit der Vorwoche zu erscheinen). Erscheint im Laufe des
+  Sonntags noch ein Prospekt für die Woche, wird neu ausgewertet; Rig-Antworten und Suchbegriffe kommen dabei aus dem
+  Speicher. Ohne Prospekt für die neue Woche startet nichts (der Lauf der Vorwoche bleibt stehen).
+* **Keine Seitenbilder mehr für die Textebene:** Bisher renderte jeder Lauf alle ausgewählten Seiten als Bild und
+  Einzel-PDF („Neue Seite rendern · 37/400“), obwohl die Angebotstabelle direkt aus der PDF-Textebene liest. Gerendert
+  wird nur noch, wenn wirklich der OCR-Weg für reine Bildprospekte gebraucht wird.
+* **Neues Paket ohne neuen Abruf:** War die Woche fertig aus der Textebene ausgewertet, wertet ein neues Programmpaket
+  dieselben Prospektseiten mit dem neuen Programm aus (Sekunden) statt neu abzurufen und auszuwählen. Rig-Antworten
+  und Suchbegriffe kommen aus dem Speicher.
+* Der Wochenlauf aus der crontab wartet nie auf Uploads und startet nie den OCR-/Jetson-Weg (niemand am Terminal);
+  er versucht es eine Stunde später erneut.
+
+# Änderungen 0.9.12 → 0.9.13
+
+* **Wochenlauf ohne Startblock:** Die crontab des Pi startet montags ab 07:30 die Auswertung der ganzen Woche (alle
+  Seiten der Wochenprospekte), danach Bildprüfung und Suchbegriffe auf dem Rig. Ist das Rig aus, steht die Tabelle
+  trotzdem; stündliche Versuche bis 21:30 holen die Rig-Schritte nach, sobald es eingeschaltet ist. Fertig geprüfte
+  Wochen werden nicht noch einmal ausgewertet. Kein Jetson (tagsüber Spracherkennung). Protokoll `zustand/wochenlauf.log`;
+  Zeit einstellbar in `quellen.json` → `zeitplan.wochenlauf`. Der Pi merkt sich die Rig-Adresse (`zustand/rig/adresse.json`).
+* **Suchbegriffe vom Rig:** Nach der Bildprüfung vergibt das Rig (Textmodell) je angezeigtem Artikel Einkaufsbegriffe
+  („Kerrygold Original“ → Butter, „M&M'S Peanut“ → Schokolinsen, Schokolade; „Kerrygold Extra“ → Streichfett). Sie
+  stehen unter dem Artikel in der Tabelle, in der neuen CSV-Spalte „Suchbegriffe“ und gelten im Preisverlauf und in der
+  Home-Assistant-Integration. Gespeichert je Artikeltext: bekannte Artikel behalten ihre Begriffe in späteren Wochen
+  auch ohne Rig; gefragt werden nur neue. Ein Fehler dabei hält die Tabelle nicht auf.
+* **Preisverlauf je Kalenderwoche:** Wochen heißen „KW 49 · 30.11.–05.12.2026“, Wochen ohne Angebot zu einem Begriff
+  stehen als „kein Angebot“ im Verlauf, dasselbe Angebot mehrfach erfasst (mehrere Läufe, zwei Prospekte) zählt einmal.
+* Datenbank: Werden alle Zeilen einer Prospektseite nachträglich ausgeblendet, verschwinden auch ihre alten Einträge.
+* Abgleich (Home Assistant, Preisverlauf): Ein Suchbegriff vom Rig zählt wie ein Treffer im Artikelnamen, auch wenn das
+  Wort sonst nur im Kleingedruckten steht. Marken mit „&“ bleiben geschrieben, wie sie sind („M&M“, nicht „M&m“).
+* Home-Assistant-Integration 0.2.0 (nutzt die Spalte „Suchbegriffe“; ältere Tabellen ohne die Spalte gehen weiter).
+
+# Änderungen 0.9.11 → 0.9.12
+
+* **Prüfprotokoll** unter der Angebotstabelle („Warum nicht bestätigt?“, aufklappbar): jede ausgeblendete und jede
+  „bitte prüfen“-Zeile mit Händler, Seite, Preis, Grund (z. B. „Zuordnung nicht eindeutig“, „Grundpreis passt nicht“,
+  „ab-Preis passt nicht zu Varianten“) und den Antworten der Bildmodelle.
+* **Kein Artikelname = ausgeblendet:** Zeilen, deren „Artikel“ nur aus Zahlen, Einheiten, Verpackungs- oder
+  Rabattwörtern besteht („1,00 € Rabatt2)“, „Ø: ca. 24 cm, ca. 7 L“, „4 x je 150-180-g-Dose“), erscheinen nicht mehr
+  als „bitte prüfen“ (in der Woche vom 30.11. vier solche Zeilen).
+* **Preisverlauf** (`preisverlauf.html`, Link oben in der Tabelle): je Begriff (Butter, Kaffee, Käse …) das günstigste
+  Angebot jeder Woche aus der Angebotsdatenbank, verglichen über den Grundpreis (€/kg, €/l), dazu „bestes Angebot
+  bisher“ und „diese Woche“; freie Suche nach Marken. Welche Angebote zu einem Begriff gehören, entscheidet dasselbe
+  Wörterbuch wie in der Home-Assistant-Integration (Butter findet Kerrygold-Butter, aber keine Erdnussbutter).
+  Die Datenbank wächst mit jedem Lauf; vollständige Wochen mit `AF_ALLE_SEITEN=1`.
+* **Rossmann** eingeschaltet (`quellen.json`). Hinweis: weekli zeigt unter „Rossmann“ für Bleckede nur BUDNI-Prospekte
+  (Barendorf); kaufDA führt den Rossmann-Prospekt nur als Seitenbilder. Ob rossmann.de selbst ein PDF mit Textebene
+  liefert, zeigt das Abrufprotokoll des nächsten Laufs.
+* Home-Assistant-Integration: „Crema“ ist kein Kaffee-Begriff mehr (fand Ramazzotti Crema Cappuccino).
+
+# Änderungen 0.9.10 → 0.9.11
+
+* **Feste Adresse der Fortschrittsseite:** Port und Zugangsteil der Webansicht bleiben über Neustarts und neue Pakete
+  gleich (gespeichert in `zustand/preview-060.json`). So findet Home Assistant die Angebotstabelle immer unter derselben
+  URL (`…/angebotstabelle.csv`). Ist der Port belegt, gibt es einen neuen Port mit gleichem Zugangsteil.
+* **Home-Assistant-Integration „Angebote-Wunschliste“** im Repository (`custom_components/angebote_wunschliste`,
+  Anleitung `HOMEASSISTANT.md`): Wünsche von einer To-do-Liste kommen als „Wunsch: …“ auf die Einkaufsliste (z. B.
+  Cookidoo „Zusätzliche Einkäufe“), sobald sie im Angebot sind; Angebote aus „bitte prüfen“-Zeilen mit „(unsicher)“.
+  Abgleichlogik aus „Einkaufsliste 0.2.0“ übernommen. Getestet gegen echtes Home Assistant 2026.2 (`tests_ha/`).
+  Nicht Teil des Pi-Pakets.
+
+# Änderungen 0.9.9 → 0.9.10
+
+Befund 0.9.7 (30.11., 140 Artikel auf 18 neuen Seiten): Die Rig-Prüfung mit gemma4 + qwen3.5 bestätigte nur 7 von 40
+offenen Zeilen. gemma4 hatte rund 30 davon bestätigt, aber **qwen3.5 wurde nur zu 9 Zeilen gefragt**: Die Auswahl für
+das zweite Modell bekam die Antworten aller Zeilen statt nur der eigenen (Programmfehler, nur mit zwei Modellen
+sichtbar). Behoben und mit einem Test für zwei Modelle abgesichert; die schon gegebenen Antworten liegen gespeichert
+vor, ein neuer Lauf fragt nur die fehlenden nach.
+
+Am Seitenbild geprüft (PENNY S. 43): alle 7 Zeilen richtig, 5 davon waren ausgeblendet.
+
+# Änderungen 0.9.8 → 0.9.9
+
+**Drei Stufen statt zwei** (Wunsch: Zwischenstufe mit praxisnahen Regeln):
+
+| Anzeige | Regel | Referenzmessung (414 offene Zeilen, gemma4 + qwen3.5) |
+|---|---|---|
+| verlässlich | Rechenprobe oder Rig bestätigt, oder eindeutige Lage ohne Widerspruch | 349 vom Rig bestätigt, alle richtig |
+| **bitte prüfen** | nicht bestätigt, aber nichts spricht klar dagegen – „bitte prüfen“ hinter dem Artikel | 52 von 54 richtig (96 %) |
+| ausgeblendet | beide Bildmodelle wählen in beiden Reihenfolgen dieselbe andere Beschreibung, oder kein Artikeltext | 3 von 11 wirklich falsch |
+
+* Tabelle (HTML), CSV (Artikel mit „– bitte prüfen“, neue Spalte „Anzeige“) und Datenbank (Status `pruefen`) führen die
+  mittlere Stufe; die Zusammenfassung zählt „bitte prüfen“ und „ausgeblendet“ getrennt.
+* Ehrlich: Die ausgeblendete Stufe ist das stärkste verfügbare Zeichen für einen Fehler, aber kein Beweis – auf den
+  Referenzseiten waren dort 8 von 11 Zeilen trotzdem richtig.
+
+# Änderungen 0.9.7 → 0.9.8
+
+* **Ganze Woche auswerten:** `AF_ALLE_SEITEN=1` im Startblock wertet alle Angebotsseiten der aktuell gültigen
+  Prospekte aus statt der Stichprobe von 3 Seiten je Händler – auch Seiten, die in früheren Testläufen schon verwendet
+  wurden. (Bisher ließ der Modus „alle“ bereits verwendete Seiten weg.) Seiten ohne Textebene (bei Lidl der größte Teil
+  des Hauptprospekts) bleiben weiterhin außen vor.
+* Die Ausschnitte für die Rig-Prüfung liegen auf der SD-Karte/SSD des Pi statt im Arbeitsspeicher (bei einer ganzen
+  Woche mehrere hundert Zeilen).
+
+# Änderungen 0.9.6 → 0.9.7
+
+Befund 0.9.6 (30.11., 140 Artikel, 131 angezeigt, 9 ausgeblendet). Am Seitenbild geprüft: 78 angezeigte Zeilen auf
+9 Seiten, alle richtig. Die ausgeblendeten Zeilen dieser Seiten waren aber zum Teil richtig. Drei Leseprobleme behoben:
+
+* **Mengenspanne kein Preis:** „versch. Sorten, für 0,75 - 1 L“ wurde als Variante zu 0,75 € gelesen; die Zeile fiel
+  wegen „ab-Preis passt nicht zu den Varianten“ aus, obwohl die Rechenprobe stimmte (EDEKA Maggi 0,79). Jetzt bestätigt.
+* **Lidl „kg-Preis = 16.49“** ist ein Grundpreis (Ware nach Gewicht), keine Variante. Die Rechenprobe läuft damit;
+  passt sie nicht (Bioland-Käse ca. 209 g zu 3,09 bei kg-Preis 16,49), bleibt die Zeile zu Recht ausgeblendet.
+* **Preis ohne Beschreibung:** Steht in derselben Zeile genau ein freier Artikeltext ohne anderen Preis dazwischen
+  (PENNY Silikonartikel 3,99: Name links unten, Preis rechts unten, Bild dazwischen), wird er vorgeschlagen. Die Zeile
+  bleibt „unsicher“, bis die Bildprüfung auf dem Rig sie bestätigt.
+* Alle zehn Referenzsätze: 3 Zeilen mehr durch die Rechenprobe bestätigt, weiterhin 0 falsch bestätigt und 0 falsch
+  „wahrscheinlich“.
+* Die Kurzdiagnose enthält jetzt auch die Antworten der Rig-Prüfung zur Wochentabelle (`rig/woche/`).
+
+# Änderungen 0.9.5 → 0.9.6
+
+Befund aus dem 0.9.5-Lauf (30.11., 10:38): Die Wochentabelle wurde zum ersten Mal auf dem Rig geprüft (qwen3.5:27b):
+5 Zeilen geprüft, alle 5 bestätigt, 26 von 34 Artikeln angezeigt. Zwei Fehler:
+
+* **qwen3-vl:32b läuft auf dem Rig nicht:** Mit 896er-Bildern scheitert es an „cudaMalloc failed: out of memory“ auf der
+  ersten Grafikkarte und liefert sonst leere Antworten – alle 98 Antworten ungültig, je Frage bis zu einer Minute.
+  Die Messung bricht ein Modell jetzt ab, sobald mindestens die Hälfte von 20 Antworten ungültig ist, und nennt den
+  häufigsten Fehler in der Auswertung. Danach geht es mit dem nächsten Modell weiter (gemma4:31b, mistral-small3.2:24b).
+* **Nur ALDI und Kaufland in der Seitenauswahl:** Die ab Montag gültigen Prospekte von EDEKA, PENNY, LIDL und REWE
+  wurden schon am Wochenende davor abgerufen und liegen im Archiv unter der Vorwoche. Die Auswahl nahm nur Aufträge der
+  jüngsten Abrufwoche. Jetzt zählen die beiden jüngsten Abrufwochen; welcher Prospekt gilt, entscheidet wie bisher das
+  Gültigkeitsdatum.
+
+# Änderungen 0.9.4 → 0.9.5
+
+**Das Rig prüft jetzt die Wochentabelle.** Erste Rig-Messung (qwen3.5:27b auf 3 Grafikkarten, 32 GB): 2,5 s je Antwort
+statt 39–84 s auf dem Jetson. Nach Korrektur der Auswertung (siehe unten) bestätigt die neue Regel auf den ersten 100
+offenen Referenzzeilen 90 von 99 richtigen Zeilen und keine falsche; die einzige falsche Zeile hat das Modell abgelehnt.
+
+* **Bildprüfung auf dem Rig statt auf dem Jetson**, sobald das Rig erreichbar ist (`AF_RIG=<IP>`, die von der Messung
+  gefundene Adresse oder Suche im Heimnetz; `AF_OHNE_RIG=1` schaltet zurück). Ausschnitte mit 896 Bildpunkten, dieselben
+  Fragen wie auf dem Jetson. **Regel:** Eine nur wegen der Lage offene Zeile wird bestätigt, wenn jedes Modell in beiden
+  Reihenfolgen der Preisfrage die eigene Beschreibung wählt und die Gegenfrage keinen anderen Preis nennt („nicht
+  erkennbar“ ist erlaubt). Eine „wahrscheinliche“ Zeile wird ausgeblendet, sobald ein Modell eine andere Beschreibung wählt.
+* **Modelle der Wochenprüfung** aus der Messung: die bis zu zwei besten fertig gemessenen Modelle, die auf den
+  Referenzseiten höchstens 1 % falsch bestätigen (`AF_RIG_PRUEFMODELLE` legt sie fest); bis dahin qwen3.5:27b. Das zweite
+  Modell fragt nur Zeilen, die das erste bestätigt hat. Antworten werden je Bild gespeichert, ein Neustart setzt fort.
+* **Vorrang:** Während die Wochentabelle geprüft wird, pausiert die Messung (sonst lädt Ollama bei jeder Frage zwei
+  Modelle im Wechsel). Ein neues Programmpaket beendet die Messung des alten Pakets; sie setzt mit gespeicherten
+  Antworten fort.
+* **Fehler in der Auswertung 0.9.4 behoben:** Sammelzeilen der Referenz („Kochtopf ab 19,99“, „Taschen ab 2,99“) zählten
+  als falsch zugeordnet, obwohl sie richtig sind. Dadurch erschienen drei Bestätigungen als Fehler (Fehlerquote 3,5 %
+  statt 0 %). Sie zählen jetzt weder richtig noch falsch, wie in `pruefstand/csv_messung.py`. Neue Regel „woche“ in der
+  Auswertung entspricht genau der Wochenprüfung.
+* **Seitenauswahl:** Reichen die unbenutzten Angebotsseiten eines Händlers nicht, werden bereits verwendete Seiten der
+  aktuellen Prospekte erneut gewählt (KW49: vorher nur ALDI und Kaufland, weil die übrigen Seiten in Testläufen
+  verbraucht waren).
+
+# Änderungen 0.9.3 → 0.9.4
+
+**Rig-Messung der großen Bildmodelle.** Die beiden kleinen Modelle auf dem Jetson treffen 68–79 %; für die
+Zielrichtung 99 % braucht es Modelle der 30- bis 70-Milliarden-Klasse. Dafür steht jetzt ein Rechner mit sechs
+Grafikkarten bereit (2 × RTX 3060 12 GB, 3 × RTX 3070 8 GB, RTX 2070 Super 8 GB = 56 GB Grafikspeicher), auf dem Ollama
+die Schichten eines Modells über alle Karten verteilt. Mit `AF_RIG_MESSUNG=1` im Startblock:
+
+* Der Pi **findet das Rig selbst** (Port 11434 im eigenen Heimnetz, ohne den Jetson; oder `AF_RIG=<IP>`) und sucht
+  alle 2 Minuten weiter, falls das Rig noch nicht läuft.
+* **Aufgaben aus allen von Hand geprüften Referenzseiten** im Prospektarchiv des Pi (`pruefstand/rig_referenz.json`,
+  146 Seiten; lokal ergeben sie 600 Angebote, davon 417 offene Zeilen): Preisfrage in zwei Reihenfolgen (p1, p2),
+  Gegenfrage (n1) und freies Lesen des Produktnamens (l1), Ausschnitte mit 896 Bildpunkten. Von den durch die
+  Rechenprobe bestätigten Zeilen jede vierte zur Kalibrierung. 2034 Fragen je Modell.
+* **Modelle laden sich selbst auf das Rig** (einmaliger, kostenloser Download aus dem Ollama-Verzeichnis, danach alles
+  lokal): qwen3.5:27b, qwen3-vl:32b-instruct, gemma4:31b, qwen2.5vl:72b, mistral-small3.2:24b (`AF_RIG_MODELLE`
+  ändert die Liste). Reicht der Speicherplatz nicht, entfernt die Messung nur Modelle, die sie selbst geladen und schon
+  gemessen hat. Ein Modell, das zu mehr als der Hälfte auf der CPU liegt oder über 3 Minuten je Antwort braucht, wird
+  übersprungen.
+* Jede Antwort wird sofort gespeichert; ein Neustart (oder ein Neustart des Rigs) setzt fort. Die Messung läuft als
+  eigener Hintergrundprozess und übersteht Laufwechsel; Stand auf der Fortschrittsseite („Rig-Messung: …“).
+* **Auswertung gegen die Referenz** (`rig/auswertung.txt`, auch in der Kurzdiagnose): Treffer je Frage, Regeln wie
+  „p1, p2 und n1 bestätigen“ mit Fehlerquote und 95-%-Obergrenze, Paare von Modellen, Korrekturvorschläge und die
+  Schätzung, wie oft ein Modell eine falsche Zuordnung bestätigen würde.
+* Die Fragen liegen jetzt in `jetson/fragen.py`; Jetson und Rig fragen wortgleich.
+
+An der Wochentabelle ändert die Messung nichts. Erst wenn ein Modell (oder ein Paar) auf den Referenzseiten die 99 %
+sicher erreicht, übernimmt das Rig die Bildprüfung im Wochenlauf.
+
+# Änderungen 0.9.2 → 0.9.3
+
+Achte Pi-Tabelle (0.9.2, 16 Seiten mit Text, 171 Angebote, am Seitenbild geprüft) mit der **ersten echten Bildprüfung**
+auf dem Jetson: 167 richtig (97,7 %), **0 von 103 bestätigten Zeilen falsch**, alle 30 „wahrscheinlichen“ richtig.
+Die Bildprüfung hat 14 Zeilen hochgestuft – alle 14 richtig. Aber: Einzeln lagen die Modelle nur bei 68 % (Gemma) bzw.
+77–79 % (Qwen) richtig, ein Drittel der Antworten kippte schon bei vertauschter Antwortreihenfolge, und Uneinigkeit
+traf 22 richtige Zeilen und nur einen echten Fehler. Fehler beheben können die beiden kleinen Modelle so nicht.
+Laufzeit 4,3 Stunden für 56 Zeilen (Gemma 39 s, Qwen 84 s je Antwort; der Bildteil rechnet auf der CPU).
+
+* **Die Tabelle zeigt nur noch verlässliche Zeilen** (bestätigt und wahrscheinlich; auf neuen Seiten über drei Läufe
+  0 von 263 bzw. 3 von 99 falsch). Unsichere Zeilen erscheinen weder in Tabelle, CSV noch Datenbank, nur in der
+  Diagnose (`angebotstabelle-alle.csv`). Widersprechen die Bildmodelle einer „wahrscheinlichen“ Zeile mehrheitlich,
+  wird sie ebenfalls ausgeblendet (lieber weglassen als falsch zeigen).
+* Gemma fragt zuerst (doppelt so schnell), Qwen nur noch Zeilen, denen Gemma zugestimmt hat.
+* **Messlauf der Bildmodelle** (`AF_MESSLAUF=1`): auf 16 von Hand geprüften Seiten (153 Angebote) zwei neue Fragearten –
+  „Was zeigt das Produktfoto?“ mit weiß abgedecktem Text und „Welcher Produktname gehört zum markierten Preis?“ frei
+  gelesen – sowie die Preisfrage in voller Auflösung. Auswertung `pruefstand/messlauf_auswertung.py`. Erst wenn eine
+  Regel mindestens 99 % trifft, kommt sie in den Wochenlauf.
+* Lesefehler der achten Tabelle: App-Plakette über dem Preis darunter (EDEKA Lindt), Lidl-Plus-Normalpreis nicht
+  durchgestrichen (Amaryllis), REWE „0,50 € Bonus“ ist kein Preis, umbrochener Grundpreis „(1 kg =“ / „666.00)“,
+  Bildseiten werden nicht gewählt, sobald der Prospekt irgendwo Text hat (Lidl ab 30.11.: nur 6 von 78 Seiten mit Text).
+* Stand auf allen zehn Referenzsätzen (1251 Angebote): 0 falsch bestätigt, 0 falsch wahrscheinlich.
+
+# Änderungen 0.9.1 → 0.9.2
+
+Befund aus dem 0.9.1-Lauf (Diagnose vom 29.11., 07:07): Tabelle in gut 4 Minuten fertig (137 Artikel, frische Seiten
+der Woche ab 30.11.), die Bildprüfung startete aber nicht – die SSH-Anmeldung am Jetson wartete gut 6 Minuten auf ein
+Passwort im Terminal und brach dann ab. Danach blieb die Webseite auf „Passwort eingeben“ stehen, und ein erneuter
+Start hätte die Bildprüfung nicht nachgeholt.
+
+* Unbeaufsichtigter Jetson-Start: Ist `AF_JETSON_PASSWORT` im Startblock gesetzt, meldet sich der Pi ohne Terminal an
+  (SSH über SSH_ASKPASS, `sudo -S` über die Standardeingabe). Das Passwort steht nur in der Umgebung des Laufs – in
+  keiner Datei des Pakets, keinem Protokoll, keiner Diagnose und nicht in Git.
+* Ohne Passwort: deutlicher Hinweis mit Signalton, bis zu drei Anmeldeversuche, der fehlgeschlagene Schritt steht auf
+  der Webseite. Den Startblock erneut auszuführen holt die Bildprüfung nach (die Tabelle bleibt).
+* Wochenwahl: von der Folgewoche nur die nächste, nicht schon die übernächste (ALDI und Lidl hatten Seiten aus
+  zwei Wochen gemischt).
+
+Textlesung (Fehlerbilder der siebten Pi-Tabelle, Prospekte ab 30.11.):
+* Ein Preis für zwei Artikel (ALDI Orangen 1 kg (kg = 1.99) und Clementinen 750 g (kg = 2.65), beide 1.99): der Text
+  ohne eigenen Preis bekommt ihn, wenn die Rechenprobe für beide Artikel aufgeht – sonst nicht (REWE: Milchschnitte
+  5 x 28 g x 14.21 ergab zufällig den Preis des Mandeldrinks daneben).
+* Plaketten sind keine Produktnamen: „Weitere / Varianten erhältlich“, „Farbvariante“, „Im Aufsteller … erhältlich“,
+  „Gutes für alle.“. Gleich lautende Beschreibungen („Multimedia-Zubehör / Versch. Modelle; Stück“) sind dagegen
+  keine wiederholten Plaketten.
+* Zweite Größe unter einem Preis mit gleich gebauter Größenangabe („Ca. 150–175 cm hoch“ / „Ca. 175–200 cm hoch“)
+  wird Variante desselben Artikels.
+* Zuordnung mit Ablehnungsoption: Ein Preis ohne passenden Text bleibt ohne Beschreibung, statt einen passenden Preis
+  von seinem Text zu verdrängen (PENNY: Grafik „ab 3.99“ schob „Knusperlen 2.99“ auf die Ritter-Tanne).
+* Text in eng anliegenden gefüllten Kästchen ist eine Bildbeschriftung („Hosen gewebt, Flanell“, „Im Alu-Rahmen-Koffer
+  59-teilig“) und keine Artikelbeschreibung.
+* ALDI-Hinweis „Aktionsartikel stehen nur in begrenzter Anzahl …“ und Copyright-Zeilen sind Rechtstexte.
+
+Siebte Pi-Tabelle (0.9.1, 18 frische Seiten der Woche ab 30.11., am Seitenbild geprüft, 139 Angebote): 132 richtig
+gefunden (95,0 %), **0 von 66 bestätigten Zeilen falsch**, 1 falsch „wahrscheinlich“ (ALDI Google-Play-Karte mit dem
+Namen „Im Aufsteller …“). Automatisch bestätigt 47,5 % (viele Non-Food-Seiten: Haushalt, Kleidung, Pflanzen).
+Mit 0.9.2 auf denselben Seiten: 136 gefunden, 67 bestätigt, 0 falsch bestätigt, 0 falsch wahrscheinlich.
+
+| Paket | richtig gefunden | bestätigt, aber falsch | automatisch bestätigt |
+|---|---|---|---|
+| 0.8.3 | 142/149 (95,3 %) | 0/91 (0 %) | |
+| 0.8.4 | 119/131 (90,8 %) | 2/93 (2,2 %) | |
+| 0.8.5 | 143/151 (94,7 %) | 0/94 (0 %) | 62,3 % |
+| 0.9.1 | 132/139 (95,0 %) | 0/66 (0 %) | 47,5 % |
+
+* Stand auf allen neun Referenzsätzen (1081 Angebote): 0 falsch bestätigt, 0 falsch wahrscheinlich.
+
+# Änderungen 0.9.0 → 0.9.1
+
+Befund aus dem ersten 0.9.0-Lauf (Diagnose vom 29.11.): Unter 18 gewählten Seiten war eine Lidl-Vollbildseite ohne
+Textebene. Deshalb lief **der ganze Lauf in den alten OCR-/Bildweg** (56 min OCR auf dem Pi, danach freie Bildlesung
+auf dem Jetson: 233 von 532 Anfragen in 11 Stunden, Pause im Nachtfenster). Die neue Bildprüfung startete gar nicht.
+Gemessen: Der Jetson rechnet den Bildteil der Modelle auf der CPU (Einstellung aus dem Ausgangsstand); ein
+896×896-Bild braucht 275 s, eine alte Bildanfrage 70–280 s.
+
+* Bildseiten ohne Textebene in einem Prospekt mit Textebene werden bei der Seitenauswahl übersprungen (es gibt genug
+  andere Angebotsseiten). Einzelne Bildseiten schicken den Lauf nicht mehr in den OCR-Weg; der läuft nur noch, wenn
+  keine Seite eine Textebene hat (reine Bildprospekte).
+* Bildprüfung schlanker: Ausschnitte höchstens 576 statt 896 Bildpunkte (der CPU-Bildteil wird dadurch mehrfach
+  schneller), die zweite Reihenfolge der Preisfrage direkt nach der ersten (gleiches Bild), geprüft werden nur Zeilen,
+  die dadurch hochgestuft werden können. Gegenprüfung bestätigter Zeilen nur mit `AF_BILD_GEGENPRUEFUNG=1`.
+* Fortschritt zeigt die gemessene Dauer je Antwort und die geschätzte Restzeit.
+* Rahmen liegt ganz außerhalb des Textes (verdeckte vorher bei kleinen Ausschnitten Buchstaben).
+* Die Kurzdiagnose enthält jetzt auch Angebotstabelle (CSV/JSON), Bildprüfplan und Bildprüfbericht.
+
 # Änderungen 0.8.5 → 0.9.0
 
 **Neu: Bildprüfung auf dem Jetson.** Nach der Angebotstabelle prüfen Qwen (qwen3.5:4b) und Gemma (gemma4:e2b) lokal auf

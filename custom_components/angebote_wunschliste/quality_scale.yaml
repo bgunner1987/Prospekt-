@@ -1,0 +1,108 @@
+rules:
+  # Bronze
+  action-setup:
+    status: done
+    comment: Aktionen werden in async_setup registriert (services.py) und prüfen, ob ein Eintrag geladen ist.
+  appropriate-polling:
+    status: done
+    comment: >-
+      Abgleich alle 15 Minuten und kurz nach Änderungen an den Listen; die Angebote ändern sich wöchentlich. Kein Feld
+      in der Oberfläche; ein vor 0.14.0 eingestelltes Intervall gilt weiter. Rig-Stand jede Minute, nur mit Steckdose.
+  brands:
+    status: done
+    comment: Eigenes Symbol im Ordner brand/ der Integration.
+  common-modules: done
+  config-flow-test-coverage: done
+  config-flow: done
+  dependency-transparency:
+    status: exempt
+    comment: Keine Python-Abhängigkeiten (requirements leer).
+  docs-actions: done
+  docs-conditions:
+    status: exempt
+    comment: Keine eigenen Bedingungen.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: Keine eigenen Auslöser.
+  entity-event-setup:
+    status: done
+    comment: Entitäten abonnieren nur den Koordinator (CoordinatorEntity); Listen-Beobachter hängen am Eintrag (async_on_unload).
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup:
+    status: done
+    comment: Einrichten prüft die Angebotstabelle (ConfigEntryNotReady); der erste Abgleich läuft nach dem Start.
+  unique-config-entry:
+    status: done
+    comment: Jede Kombination aus Wunsch- und Einkaufsliste nur einmal.
+
+  # Silver
+  action-exceptions: done
+  config-entry-unloading: done
+  docs-configuration-parameters: done
+  docs-installation-parameters: done
+  entity-unavailable:
+    status: done
+    comment: >-
+      Schalter und Sensor für die Märkte bleiben verfügbar: Die Wahl liegt in Home Assistant und gilt auch ohne Pi.
+  integration-owner: done
+  log-when-unavailable: done
+  parallel-updates: done
+  reauthentication-flow:
+    status: exempt
+    comment: >-
+      Keine Anmeldung: Tabelle im lokalen Netz; Cookidoo und KI-Aufgabe laufen über ihre eigenen Integrationen.
+  test-coverage:
+    status: done
+    comment: Jedes Modul über 95 % (tests_ha zusammen mit tests/test_ha_*.py und tests/test_rezepte.py).
+
+  # Gold
+  devices: done
+  diagnostics: done
+  discovery-update-info:
+    status: exempt
+    comment: Der Angebotsfinder meldet sich nicht im Netz, es gibt nichts zu entdecken.
+  discovery:
+    status: exempt
+    comment: Der Angebotsfinder meldet sich nicht im Netz; seine Adresse enthält einen Schlüssel, den nur er kennt.
+  docs-data-update: done
+  docs-examples: done
+  docs-known-limitations: done
+  docs-supported-devices: done
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  docs-use-cases: done
+  dynamic-devices:
+    status: exempt
+    comment: Genau ein festes Dienst-Gerät je Eintrag.
+  entity-category:
+    status: exempt
+    comment: Alle Entitäten sind Haupt-Entitäten (Wünsche, Rezepte, Märkte, Stand des Rigs), keine Kategorie passt.
+  entity-device-class:
+    status: done
+    comment: Für Zahl der Wünsche und Rezepte, Märkte und Rig-Stand gibt es keine passende Geräteklasse.
+  entity-disabled-by-default:
+    status: exempt
+    comment: Keine Entität ändert sich oft oder ist selten nützlich; Zusätze entstehen nur, wenn sie eingestellt sind.
+  entity-translations: done
+  exception-translations: done
+  icon-translations: done
+  reconfiguration-flow: done
+  repair-issues:
+    status: done
+    comment: Hinweis, wenn eine eingestellte Liste, KI-Aufgabe oder Steckdose nicht mehr existiert.
+  stale-devices:
+    status: exempt
+    comment: Genau ein festes Dienst-Gerät je Eintrag.
+
+  # Platinum
+  async-dependency:
+    status: exempt
+    comment: Keine Python-Abhängigkeiten (requirements leer).
+  inject-websession: done
+  strict-typing: done

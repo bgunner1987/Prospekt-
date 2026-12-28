@@ -34,7 +34,25 @@ def lines_for(root, state, plan, python=sys.executable):
     for value in plan.get('uhrzeiten', ['06:40']):
         hour, minute = value.split(':')
         out.append(f'{int(minute)} {int(hour)} * * {days} {command} {MARK}')
+    # Wochenlauf (0.9.13): einmal je Woche die ganze Woche auswerten, Bildprüfung und Suchbegriffe auf dem Rig.
+    # "Mo 07:30-21:30": stündliche Versuche bis 21:30, bis das Rig eingeschaltet ist; danach tut jeder Versuch nichts.
+    line = wochenlauf_line(root, state, plan.get('wochenlauf'), python)
+    if line:
+        out.append(line)
     return out
+
+
+def wochenlauf_line(root, state, text, python=sys.executable):
+    if not text or not (Path(root) / 'client.py').is_file():
+        return None
+    tag, zeit = text.split()
+    tage = {'Mo': 1, 'Di': 2, 'Mi': 3, 'Do': 4, 'Fr': 5, 'Sa': 6, 'So': 0}
+    von, _, bis = zeit.partition('-')
+    hour, minute = (int(x) for x in von.split(':'))
+    hours = f'{hour}-{int(bis.split(":")[0])}' if bis and int(bis.split(':')[0]) > hour else str(hour)
+    wlog = Path(state) / 'wochenlauf.log'
+    return (f'{minute} {hours} * * {tage[tag]} AF060_STATE={shlex.quote(str(state))} {shlex.quote(python)} -I -B '
+            f'{shlex.quote(str(Path(root) / "client.py"))} wochenlauf >> {shlex.quote(str(wlog))} 2>&1 {MARK}')
 
 
 def install(root, state, plan):

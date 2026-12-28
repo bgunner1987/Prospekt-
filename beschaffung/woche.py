@@ -558,32 +558,40 @@ def select(job, mode='alle', per_retailer=3, done=(), density=None, min_prices=M
                     f"({', '.join(f'S.{n}: {c}' for _, n, c in sorted(own)[:12])})")
         return kept
     chosen = []
-    for retailer in sorted({p['retailer'] for p in pages}):
-        own = sorted((p for p in pages if p['retailer'] == retailer), key=lambda p: (p['pdf_sha256'], p['pdf_page_1based']))
+    # 0.9.5: Reichen die unbenutzten Angebotsseiten eines Händlers nicht, werden bereits verwendete Seiten derselben
+    # Prospekte erneut gewählt (jeder Lauf wertet sie neu aus; vorher blieben Händler ohne neue Seiten ganz weg).
+    for retailer in sorted({p['retailer'] for p in job['seiten']}):
+        key = lambda p: (p['pdf_sha256'], p['pdf_page_1based'])  # noqa: E731
+        fresh = sorted((p for p in pages if p['retailer'] == retailer), key=key)
+        again = sorted((p for p in job['seiten'] if p['retailer'] == retailer and key(p) in done), key=key)
         if density is None:
             # Titelseite (Seite 1) enthält meist kaum Einzelpreise; Stichprobe beginnt dahinter.
+            own = fresh
             if own and own[0]['pdf_page_1based'] == 1 and len(own) > per_retailer + 1:
                 own = own[1:]
             if len(own) <= per_retailer:
-                chosen += own
+                chosen += own + again[:per_retailer - len(own)]
                 continue
             picks = sorted({round((i + 1) * len(own) / (per_retailer + 1)) - 1 for i in range(per_retailer)})
             chosen += [own[i] for i in picks]
             continue
-        found, skipped = [], []
-        for index in spread_order(len(own)):
-            page = own[index]
-            count = density(page)
-            if count is not None and count >= min_prices:
-                found.append(dict(page, preise_auf_seite=count))
+        found, skipped, reused = [], [], 0
+        for group in (fresh, again):
+            for index in spread_order(len(group)):
                 if len(found) == per_retailer:
                     break
-            else:
-                skipped.append((page['pdf_page_1based'], count))
+                page = group[index]
+                count = density(page)
+                if count is not None and count >= min_prices:
+                    found.append(dict(page, preise_auf_seite=count))
+                    reused += group is again
+                else:
+                    skipped.append((page['pdf_page_1based'], count))
         if log:
-            log(f"{retailer}: {len(found)} Angebotsseiten gewählt, {len(skipped)} Seiten ohne Angebote übersprungen "
-                f"({', '.join(f'S.{n}: {c}' for n, c in sorted(skipped)[:12])})")
-        chosen += sorted(found, key=lambda p: (p['pdf_sha256'], p['pdf_page_1based']))
+            log(f"{retailer}: {len(found)} Angebotsseiten gewählt"
+                + (f" (davon {reused} schon früher verwendet)" if reused else '')
+                + f", {len(skipped)} Seiten ohne Angebote übersprungen ({', '.join(f'S.{n}: {c}' for n, c in sorted(skipped)[:12])})")
+        chosen += sorted(found, key=key)
     return chosen
 
 

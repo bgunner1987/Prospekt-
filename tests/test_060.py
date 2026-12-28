@@ -632,6 +632,25 @@ class ReselectionTests(unittest.TestCase):
         self.assertFalse({p['pdf_page_1based'] for p in again} & set(numbers))
         self.assertTrue({p['pdf_page_1based'] for p in again} <= offers)
 
+    def test_used_pages_fill_up_when_no_fresh_offer_pages_remain(self):
+        pages = [{'retailer': 'LIDL', 'pdf_sha256': 'a' * 64, 'pdf_page_1based': n} for n in range(1, 11)]
+        offers = {2, 5, 8}
+        notes = []
+        chosen = woche.select({'seiten': pages}, 'stichprobe', 3, done={('a' * 64, n) for n in range(1, 11)},
+                              density=lambda p: 12 if p['pdf_page_1based'] in offers else 0, log=notes.append)
+        self.assertEqual({p['pdf_page_1based'] for p in chosen}, offers)
+        self.assertIn('davon 3 schon früher verwendet', notes[0])
+        mixed = woche.select({'seiten': pages}, 'stichprobe', 3, done={('a' * 64, 2), ('a' * 64, 5)},
+                             density=lambda p: 12 if p['pdf_page_1based'] in offers else 0)
+        self.assertEqual({p['pdf_page_1based'] for p in mixed}, offers)  # erst die neue Seite 8, dann zwei bekannte
+
+    def test_whole_week_mode_from_start_block(self):
+        import quellen
+        self.assertEqual(quellen.selection_choice({'auswahl': {'modus': 'stichprobe'}}, env={})['modus'], 'stichprobe')
+        self.assertEqual(quellen.selection_choice({'auswahl': {'modus': 'stichprobe'}}, env={'AF_ALLE_SEITEN': '1'})['modus'], 'alle')
+        pages = [{'retailer': 'LIDL', 'pdf_sha256': 'a' * 64, 'pdf_page_1based': n} for n in range(1, 6)]
+        self.assertEqual(len(woche.select({'seiten': pages}, 'alle', 3, done=(), density=lambda p: 12)), 5)
+
     def test_retailer_without_offer_pages_contributes_nothing(self):
         pages = [{'retailer': 'ROSSMANN', 'pdf_sha256': 'b' * 64, 'pdf_page_1based': n} for n in range(1, 6)]
         self.assertEqual(woche.select({'seiten': pages}, 'stichprobe', 3, density=lambda p: 1), [])
@@ -688,13 +707,14 @@ class ReselectionTests(unittest.TestCase):
             def job(name, week, retailer, n):
                 (state / 'auftraege' / name).write_text(json.dumps({'id': name, 'woche': week, 'seiten': [
                     {'retailer': retailer, 'pdf_sha256': retailer * 4, 'pdf_path': str(pdf), 'pdf_page_1based': i} for i in range(1, n + 1)]}))
-            job('a.json', '2026-KW47', 'ALT', 3)
+            job('0.json', '2026-KW46', 'ALT', 5)
+            job('a.json', '2026-KW47', 'VORWOCHE', 3)  # schon am Wochenende davor abgerufen, gilt ab Montag
             job('b.json', '2026-KW48', 'PENNY', 4)
             job('c.json', '2026-KW48', 'REWE', 2)
             merged = quellen._week_pages(state)
             self.assertEqual(merged['woche'], '2026-KW48')
-            self.assertEqual(sorted({p['retailer'] for p in merged['seiten']}), ['PENNY', 'REWE'])
-            self.assertEqual(len(merged['seiten']), 6)
+            self.assertEqual(sorted({p['retailer'] for p in merged['seiten']}), ['PENNY', 'REWE', 'VORWOCHE'])
+            self.assertEqual(len(merged['seiten']), 9)
 
 
 class JetsonJobSwitchTests(unittest.TestCase):
@@ -814,7 +834,7 @@ class PaketwechselTests(unittest.TestCase):
     def test_client_start_checks_package_before_resuming(self):
         source = (ROOT / 'client.py').read_text()
         main = source[source.index('def main():'):]
-        self.assertLess(main.index('foreign_run(STATE,RELEASE,code)'), main.index("read(STATE/'complete.json',{}).get('version')"),
+        self.assertLess(main.index('foreign_run(STATE,RELEASE,code)'), main.index("done=read(STATE/'complete.json',{})"),
                         'Paketprüfung vor der Fertig-Prüfung, sonst zeigt ein neues Paket das alte Ergebnis')
         self.assertLess(main.index('claim_run(STATE,RELEASE,code)'), main.index('prepare_weekly_sources(ROOT,STATE,progress)'))
 
