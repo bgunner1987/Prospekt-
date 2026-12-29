@@ -679,6 +679,29 @@ class Suchbegriffe(unittest.TestCase):
         self.assertEqual(rig.suchbegriffe_ergaenzen(self.state, env={'AF_RIG': self.fake.url}, say=lambda t: None), 0)
         self.assertEqual(len(self.fake.chats), asked)                              # nichts doppelt gefragt
 
+    def test_dead_model_is_retried_then_replaced(self):
+        """0.9.37 (28.12.): „timed out waiting for llama-server to start“ – nicht jede Anfrage einzeln ins Leere laufen lassen."""
+        env = {'AF_RIG': self.fake.url, 'AF_RIG_PRUEFMODELLE': 'qwen3-vl:32b-instruct,gemma4:31b'}
+        for name in ('qwen3-vl:32b-instruct', 'gemma4:31b'):
+            self.fake.models[name] = dict(self.fake.models['qwen3.5:27b'], name=name)
+        real, asked, dead = rig.text_chat, [], {'qwen3-vl:32b-instruct', 'gemma4:31b', 'qwen3.5:27b'}
+
+        def chat(url, model, *a, **k):
+            asked.append(model)
+            if model in dead:
+                raise rig.ModelFailure('HTTP 500: {"error":"timed out waiting for llama-server to start - "}')
+            return real(url, model, *a, **k)
+        with patch.object(rig, 'WEEK_RETRY_PAUSE', 0), patch.object(rig, 'text_chat', chat):
+            self.assertRaises(rig.RigCrash, rig.suchbegriffe_ergaenzen, self.state, env=env, say=lambda t: None)
+            self.assertEqual(asked, ['qwen3-vl:32b-instruct'] * 2 + ['gemma4:31b'] * 2 + ['qwen3.5:27b'] * 2)
+            self.assertFalse(rig.priority_active(self.state))
+            asked.clear()
+            dead.discard('gemma4:31b')
+            self.assertGreater(rig.suchbegriffe_ergaenzen(self.state, env=env, say=lambda t: None), 0)
+        self.assertEqual(asked[:3], ['qwen3-vl:32b-instruct'] * 2 + ['gemma4:31b'])
+        self.assertEqual(self.table()['zusammenfassung']['suchbegriffe']['modell'], 'gemma4:31b')
+        self.assertIn('Pfanne|Bratpfanne', (self.state / 'angebotstabelle.csv').read_text(encoding='utf-8-sig'))
+
     def test_unreachable_rig_raises_and_table_stays(self):
         before = (self.state / 'angebotstabelle.csv').read_bytes()
         self.assertRaises(rig.RigGone, rig.suchbegriffe_ergaenzen, self.state, env={'AF_RIG': 'http://127.0.0.1:1'}, say=lambda t: None)

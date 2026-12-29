@@ -5,8 +5,8 @@
       "sha256": "210eccb0b0807a8aeeedb2d7657d3daa64980a240b1d92badd27a73fcc167ee5"
     },
     "CHANGELOG.md": {
-      "bytes": 100822,
-      "sha256": "b6b6d3fcf93e6dd3f2f60f97ac450f1f67df486cd784d6b91ae39f13818f73cc"
+      "bytes": 101579,
+      "sha256": "f6f17e3c3568f2915946c5ef7b9e200df2608420507751da511f55131fcd7a19"
     },
     "README.md": {
       "bytes": 36338,
@@ -57,8 +57,8 @@
       "sha256": "ce6086fce0a7e72214e694aaf7fc4b7f6dd5c289d503c6579883190349d233da"
     },
     "angebote/rig.py": {
-      "bytes": 87682,
-      "sha256": "8de6d09275a79e1a75fa95d446d548d3d8bf0e084bddae00113ac75c4a4e0fad"
+      "bytes": 89467,
+      "sha256": "49db9bba006e5efae28d2b8e86f76d500a17cde2b5bd5cfc43e3cc917619cbfe"
     },
     "angebote/rigstrom.py": {
       "bytes": 10933,
@@ -169,8 +169,8 @@
       "sha256": "7cecb35deaaec42385ecdf4c3b90809587a0204e70dce226866c63b12e81365c"
     },
     "client.py": {
-      "bytes": 53116,
-      "sha256": "89faa99d444df7fb6663941f58247f96f2db81f083ae639707d9e2a48468f286"
+      "bytes": 53369,
+      "sha256": "7e3782ad3ce4b99e377b4ce88558d8b066e17343f74126feb5629a3de95827b6"
     },
     "core/server.py": {
       "bytes": 10592,
@@ -450,7 +450,7 @@
     },
     "testplan.json": {
       "bytes": 11672,
-      "sha256": "c37ef8c602a54696b06ebd0a289bb125c72620a991b6066be2faaaa82e0921fd"
+      "sha256": "740f08e5581cafc1a761ca723e26fb07786361576a453d6e2b00408d79e39870"
     },
     "tests/fixtures/seed/baseline.json": {
       "bytes": 1405893,
@@ -549,8 +549,8 @@
       "sha256": "922556964801df4244181d2950061daba99d866f353912d2e9a7ed2daaf17598"
     },
     "tests/test_rig.py": {
-      "bytes": 65756,
-      "sha256": "8fcd0e30bf20a622be496152d2f10fd798bd5a8fbb523740485fb9b4daf217cb"
+      "bytes": 67397,
+      "sha256": "41d3be232bb4606cd9a4dd3ee00c1a5e4c22edc75a353b176589446f67682c9a"
     },
     "tests/test_seitenblick.py": {
       "bytes": 18945,
@@ -561,13 +561,13 @@
       "sha256": "5dc7ef495d171f4ea63274d41136d7d4d3ff1aaf505184810cbd62d18c88d31f"
     },
     "tests/test_wochenlauf.py": {
-      "bytes": 27808,
-      "sha256": "c9e7e1da1dd0bda55dfb3e46b9b1f53c12b60fb2adf8f248cd89cc795728a94a"
+      "bytes": 29123,
+      "sha256": "bd082fc637db5b1abe059683126b438f16276a3fc1d505e354d7fca973de18eb"
     },
     "util.py": {
       "bytes": 5395,
-      "sha256": "e0ea1d05e9418463e14026e42e1af9f31bb31b2e59e02e2539fe89d017258194"
+      "sha256": "b7f7bf3adca5f8b53a1ab21dc1d7da7d85dc620d783264c8eee9b81732304ad8"
     }
   },
-  "version": "0.9.36"
+  "version": "0.9.37"
 }

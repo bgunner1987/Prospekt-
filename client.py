@@ -396,8 +396,11 @@ def rig_check_process():
         except Exception as exc:
             record={'status':'fehlgeschlagen','art':'rig','fehler':str(exc)[:1500],'zeit':time.time()}
             atomic(STATE/'bildpruefung-fehler.json',record)
-            progress('Angebotstabelle fertig, Bildprüfung auf dem Rig angehalten: '+str(exc)[:200]+'. Der nächste Wochenlauf (sonntags stündlich) oder der Startblock setzt fort.'
-                     +_rig_freigeben(say),state='complete');return
+            # 0.9.37: Suchbegriffe trotzdem vergeben (Text, ohne Bild); ohne sie findet Home Assistant neue Artikel schlecht
+            tags='' if isinstance(exc,rig.RigGone) else _suchbegriffe(rig,say)
+            text=('Angebotstabelle fertig, Bildprüfung auf dem Rig angehalten: '+str(exc)[:200]+'. Der nächste Wochenlauf (sonntags stündlich) oder der Startblock setzt fort.'
+                  +tags+_rig_freigeben(say))
+            progress(text,state='complete');print(text,flush=True);return
         tags=_suchbegriffe(rig,say)
         tags+=_rig_freigeben(say)
         done=read(STATE/'complete.json',{}) or {'version':VERSION,'outcome':'complete','modus':'pdf_textebene'}

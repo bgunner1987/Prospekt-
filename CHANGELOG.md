@@ -1,3 +1,13 @@
+# Angebotsfinder 0.9.36 → 0.9.37
+
+* **Suchbegriffe auch, wenn die Bildprüfung abbricht:** In der Nacht zum 29.12. fiel qwen3-vl auf dem Rig aus („timed out
+  waiting for llama-server to start“). Damit entfielen auch die Suchbegriffe: ALDI 7 von 209 Artikeln, Kaufland 57 von 636.
+  Jetzt werden sie trotzdem vergeben. Fällt das erste Modell auch dafür aus, übernimmt das nächste der Wochenprüfung,
+  zuletzt qwen3.5:27b, falls es auf dem Rig liegt.
+* Ein ausgefallenes Modell wird einmal neu geladen; danach werden nicht mehr alle übrigen Anfragen einzeln versucht.
+* Der Grund eines Abbruchs steht auch in `zustand/rigcheck.log`.
+* Bestätigt am Pi: Mit 0.9.35/0.9.36 kam das Original-PDF von Kaufland (636 Angebote), LIDL hat 369, ALDI 209.
+
 # Angebotsfinder 0.9.35 → 0.9.36
 
 * **LIDL 61 statt 338 Angebote, ALDI 5 statt rund 250** (Wochenlauf am Montag, 28.12.): Die Auswahl berücksichtigte nur

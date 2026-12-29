@@ -1504,6 +1504,30 @@ def suchbegriffe_aus_cache(state, rows):
     return n
 
 
+def _tag_answer(url, model, user, fmt, num_predict, say):
+    """Eine Anfrage nach Suchbegriffen. Fällt das Modell aus oder antwortet nicht: entladen, Pause, noch ein Versuch, dann
+    RigCrash. Bis 0.9.36 wurde jede Anfrage einzeln übersprungen – bei einem toten Modell je bis zu 10 Minuten."""
+    for attempt in (1, 2):
+        try:
+            return text_chat(url, model, TAG_SYSTEM, user, fmt, num_predict)
+        except (ModelFailure, OSError) as exc:
+            if isinstance(exc, ModelFailure) and not transient(exc):
+                raise
+            if attempt == 2:
+                raise RigCrash(f'{model} auf dem Rig ausgefallen ({str(exc)[:160]})') from None
+            say(f'{model}: Ausfall auf dem Rig ({str(exc)[:100]}), Modell neu laden, neuer Versuch in {WEEK_RETRY_PAUSE} s')
+            unload(url, model)
+            time.sleep(WEEK_RETRY_PAUSE)
+
+
+def _tag_models(state, url, env):
+    """Modelle für die Suchbegriffe, der Reihe nach: die der Wochenprüfung, dann das bewährte Standardmodell. Nur schon
+    geladene Modelle; das erste gilt immer (wie bisher)."""
+    wanted = list(dict.fromkeys([*check_models(state, env)[0], *DEFAULT_CHECK]))
+    have = tags(url)
+    return [m for i, m in enumerate(wanted) if i == 0 or full_name(m) in have]
+
+
 def suchbegriffe(state, url, model, rows, say=print, batch=20):
     """Setzt row['suchbegriffe'] für alle rows. Antworten je Artikeltext in rig/suchbegriffe.json (über Wochen gültig);
     gefragt werden nur unbekannte Texte. Liefert die Anzahl neu gefragter Artikel."""
@@ -1523,9 +1547,11 @@ def suchbegriffe(state, url, model, rows, say=print, batch=20):
         fmt = {'type': 'object', 'required': keys, 'additionalProperties': False,
                'properties': {k: {'type': 'array', 'maxItems': 5, 'items': {'type': 'string', 'maxLength': 40}} for k in keys}}
         try:
-            reply = text_chat(url, model, TAG_SYSTEM, user, fmt, 40 * len(part))
+            reply = _tag_answer(url, model, user, fmt, 40 * len(part), say)
             antwort = json.loads((reply.get('message') or {}).get('content') or '{}')
-        except (ModelFailure, ValueError, OSError) as exc:
+        except RigCrash:
+            raise
+        except (ModelFailure, ValueError) as exc:
             say(f'Suchbegriffe: Anfrage übersprungen ({str(exc)[:80]})')
             continue
         for n, r in enumerate(part):
@@ -1555,10 +1581,20 @@ def suchbegriffe_ergaenzen(state, env=None, say=print):
     table = _read(Path(state) / 'angebotstabelle.json')
     if not table:
         return 0
-    model = check_models(state, env)[0][0]
+    rows, models = [r for r in table['angebote'] if visible(r)], _tag_models(state, url, env)
     claim_priority(state)
     try:
-        neu = suchbegriffe(state, url, model, [r for r in table['angebote'] if visible(r)], say)
+        for i, model in enumerate(models):
+            try:
+                neu = suchbegriffe(state, url, model, rows, say)
+                break
+            except RigCrash as exc:
+                if i + 1 == len(models):
+                    # was bis zum Ausfall beantwortet ist, trotzdem in die Tabelle
+                    if suchbegriffe_aus_cache(state, rows):
+                        write_outputs(state, table)
+                    raise
+                say(f'{str(exc)[:200]} – Suchbegriffe mit {models[i + 1]}')
     finally:
         release_priority(state)
     table['zusammenfassung']['suchbegriffe'] = {'modell': model, 'neu_gefragt': neu, 'zeit': time.time()}

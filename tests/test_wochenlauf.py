@@ -170,6 +170,24 @@ class Wochenlauf(unittest.TestCase):
                 self.assertTrue((state / 'suchbegriffe-fehler.json').is_file())
 
 
+    def test_search_terms_even_when_the_image_model_crashes(self):
+        """0.9.37 (28.12.): qwen3-vl fiel aus, 7 von 209 ALDI-Artikeln hatten Suchbegriffe."""
+        import client
+        from angebote import rig
+        for fehler, soll in ((rig.RigCrash('qwen3-vl auf dem Rig ausgefallen'), 1), (rig.RigGone('weg'), 0)):
+            with tempfile.TemporaryDirectory() as tmp:
+                state = Path(tmp)
+                with unittest.mock.patch.object(client, 'STATE', state), unittest.mock.patch.object(client, 'register'), \
+                        unittest.mock.patch('quellen._fitz'), unittest.mock.patch.object(client, 'progress'), \
+                        unittest.mock.patch.object(rig, 'weekly_check', side_effect=fehler), \
+                        unittest.mock.patch.object(rig, 'suchbegriffe_ergaenzen', return_value=209) as terms, \
+                        unittest.mock.patch.object(client, '_rig_freigeben', return_value=' Rig aus.') as off:
+                    client.rig_check_process()
+                self.assertEqual((terms.call_count, off.call_count), (soll, 1), str(fehler))
+                self.assertTrue((state / 'bildpruefung-fehler.json').is_file())
+                self.assertFalse((state / 'complete.json').is_file())  # der nächste Wochenlauf holt die Bildprüfung nach
+
+
 class RigStrom(unittest.TestCase):
     """0.9.16: Steckdose des Rigs über Home Assistant – Pi meldet Bedarf und sicheres Aus (zustand/rig-strom.json)."""
 
